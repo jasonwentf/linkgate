@@ -3,17 +3,14 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
+
+	"linkgate/cmd/internal/winkernel"
 
 	"golang.org/x/sys/windows"
 )
@@ -75,15 +72,13 @@ func (t *tray) windowsChildRunning() bool {
 }
 
 func startWindowsKernel(t *tray, kernel, config string) error {
-	cmd := exec.Command(kernel, "-config", config)
-	cmd.Dir = filepath.Dir(kernel)
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
+	cmd := winkernel.Command(kernel, config)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	done := make(chan struct{})
 	t.kernelChild = &kernelChild{process: cmd.Process, done: done}
-	if err := rememberWindowsKernel(kernel, config, uint32(cmd.Process.Pid)); err != nil {
+	if err := winkernel.Remember(kernel, config, uint32(cmd.Process.Pid)); err != nil {
 		trayLog("无法记录内核进程身份；重开托盘后不会尝试停止该进程")
 	}
 	go func() {
@@ -96,101 +91,6 @@ func startWindowsKernel(t *tray, kernel, config string) error {
 		}
 	}()
 	return nil
-}
-
-// A plain tray exit leaves the child running. Remember only processes this tray
-// launched, so a later tray can stop one without trusting a PID or name alone.
-type windowsKernelIdentity struct {
-	PID     uint32
-	Created windows.Filetime
-}
-
-func windowsKernelIdentityPath(kernel, config string) string {
-	root := os.Getenv("LOCALAPPDATA")
-	if root == "" {
-		return ""
-	}
-	key := sha256.Sum256([]byte(strings.ToLower(kernel) + "\x00" + strings.ToLower(config)))
-	return filepath.Join(root, "Linkgate", "logs", fmt.Sprintf("tray-kernel-%x.json", key[:16]))
-}
-
-func windowsProcessIdentity(handle windows.Handle, pid uint32, kernel string) (windowsKernelIdentity, error) {
-	var identity windowsKernelIdentity
-	var name [32768]uint16
-	n := uint32(len(name))
-	if err := windows.QueryFullProcessImageName(handle, 0, &name[0], &n); err != nil {
-		return identity, err
-	}
-	if !strings.EqualFold(windows.UTF16ToString(name[:n]), kernel) {
-		return identity, errors.New("内核程序路径不匹配")
-	}
-	var exited, usedKernel, usedUser windows.Filetime
-	if err := windows.GetProcessTimes(handle, &identity.Created, &exited, &usedKernel, &usedUser); err != nil {
-		return identity, err
-	}
-	identity.PID = pid
-	return identity, nil
-}
-
-func rememberWindowsKernel(kernel, config string, pid uint32) error {
-	path := windowsKernelIdentityPath(kernel, config)
-	if path == "" {
-		return errors.New("LOCALAPPDATA unavailable")
-	}
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
-		return err
-	}
-	defer windows.CloseHandle(h)
-	identity, err := windowsProcessIdentity(h, pid, kernel)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	data, err := json.Marshal(identity)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0600)
-}
-
-func stopRememberedWindowsKernel(kernel, config string) (bool, error) {
-	path := windowsKernelIdentityPath(kernel, config)
-	if path == "" {
-		return false, nil
-	}
-	var want windowsKernelIdentity
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil || json.Unmarshal(data, &want) != nil || want.PID == 0 {
-		return false, errors.New("无法读取托盘记录的内核身份")
-	}
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, want.PID)
-	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
-		return false, nil // PID is no longer in use.
-	}
-	if err != nil {
-		return false, errors.New("无法打开内核进程以停止")
-	}
-	defer windows.CloseHandle(h)
-	actual, err := windowsProcessIdentity(h, want.PID, kernel)
-	if err != nil || actual != want {
-		return false, nil // Stale PID, never terminate a different process.
-	}
-	if state, err := windows.WaitForSingleObject(h, 0); err == nil && state == windows.WAIT_OBJECT_0 {
-		return true, nil
-	}
-	if err := windows.TerminateProcess(h, 1); err != nil {
-		return false, errors.New("无法终止已确认归属的内核")
-	}
-	if state, err := windows.WaitForSingleObject(h, 5000); err != nil || state != windows.WAIT_OBJECT_0 {
-		return false, errors.New("等待内核进程退出超时")
-	}
-	return true, nil
 }
 
 func stopWindowsKernel(t *tray) error {
@@ -209,7 +109,7 @@ func stopWindowsKernel(t *tray) error {
 	exe, exeErr := os.Executable()
 	config, configErr := filepath.Abs(t.settings.configPath)
 	if exeErr == nil && configErr == nil {
-		if stopped, err := stopRememberedWindowsKernel(filepath.Join(filepath.Dir(exe), "linkgate.exe"), config); stopped || err != nil {
+		if stopped, err := winkernel.StopRemembered(filepath.Join(filepath.Dir(exe), "linkgate.exe"), config); stopped || err != nil {
 			return err
 		}
 	}

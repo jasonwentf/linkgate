@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
+	"linkgate/cmd/internal/winkernel"
 	"linkgate/internal/app"
 )
 
@@ -448,6 +449,11 @@ if ($env:LINKGATE_INSTALL_WITH_TRAY -eq 'true' -and $env:LINKGATE_INSTALL_AUTOST
 		return fmt.Errorf("未能配置托盘启动项或写入安装状态；请重试: %w", err)
 	}
 	if windowsInstall.start && windowsInstall.tray {
+		// A tray can stay alive without onReady in a headless session. Start and
+		// check the kernel independently, before inviting the tray to connect.
+		if err := ensureWindowsInstalledKernel(cfg, configPath, values); err != nil {
+			return err
+		}
 		values["MIGRATED_TASK"] = strconv.FormatBool(state.Task != nil)
 		_, err = windowsPowerShell(windowsAssertProcessOwner+`
 $trays = @(Get-Process -Name 'linkgate-tray' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:LINKGATE_INSTALL_TRAY })
@@ -472,25 +478,60 @@ if (@(Get-Process -Name 'linkgate-tray' -ErrorAction SilentlyContinue | Where-Ob
 		if err != nil {
 			return err
 		}
-		if !cfg.Admin.Disabled {
-			if err := waitWindowsKernel(cfg, configPath); err != nil {
-				return err
-			}
-			if windowsInstall.openPanel {
-				values["PANEL"] = windowsAdminURL(cfg) + "/__linkgate/ui"
-				if _, err := windowsPowerShell("Start-Process $env:LINKGATE_INSTALL_PANEL", values); err != nil {
-					return fmt.Errorf("内核已运行，但自动打开面板失败: %w", err)
-				}
+		if windowsInstall.openPanel && !cfg.Admin.Disabled {
+			values["PANEL"] = windowsAdminURL(cfg) + "/__linkgate/ui"
+			if _, err := windowsPowerShell("Start-Process $env:LINKGATE_INSTALL_PANEL", values); err != nil {
+				return fmt.Errorf("内核已运行，但自动打开面板失败: %w", err)
 			}
 		}
 	}
 	fmt.Println("Linkgate 安装完成。配置与内核日志保留在用户的 .linkgate 目录。")
-	if !windowsInstall.tray || cfg.Admin.Disabled {
-		fmt.Println("内核不会由托盘自动启动；如需运行，请手动启动 linkgate.exe 并指定配置。")
-	} else {
-		fmt.Println("内核由托盘无窗口启动；不会在运行期自动重启。")
+	if windowsInstall.start && windowsInstall.tray {
+		fmt.Println("已请求无窗口启动内核。")
+	}
+	if windowsInstall.autostart {
+		fmt.Println("下次登录时由托盘无窗口启动内核；不会在运行期自动重启。")
 	}
 	return nil
+}
+
+func ensureWindowsInstalledKernel(cfg *app.Config, configPath string, values map[string]string) error {
+	// A previously running instance might have been stopped by legacy task cleanup.
+	state, err := inspectWindowsInstall(values)
+	if err != nil {
+		return fmt.Errorf("无法核验内核启动前的运行状态: %w", err)
+	}
+	if state.Task != nil {
+		return fmt.Errorf("发现 Linkgate 计划任务仍存在，未启动第二个内核")
+	}
+	executable := values["EXE"]
+	if err := verifyWindowsProcessOwners(state.Processes, executable, state.SID, state.SessionID, false); err != nil {
+		return err
+	}
+	running, err := classifyWindowsProcesses(state.Processes, os.Getpid(), executable, configPath)
+	if err != nil {
+		return err
+	}
+	var done <-chan error
+	if !running {
+		if err := checkWindowsPorts(cfg); err != nil {
+			return fmt.Errorf("未启动新内核: %w", err)
+		}
+		cmd := winkernel.Command(executable, configPath)
+		if err := cmd.Start(); err != nil {
+			return fmt.Errorf("无法无窗口启动内核: %w", err)
+		}
+		if err := winkernel.Remember(executable, configPath, uint32(cmd.Process.Pid)); err != nil {
+			fmt.Fprintln(os.Stderr, "无法保存内核进程身份，托盘将不能通过菜单停止此内核。")
+		}
+		exited := make(chan error, 1)
+		go func() { exited <- cmd.Wait() }()
+		done = exited
+	}
+	if cfg.Admin.Disabled {
+		return nil
+	}
+	return waitWindowsKernel(cfg, configPath, done)
 }
 
 func uninstallWindows(state windowsState, values map[string]string) error {
@@ -554,7 +595,7 @@ func checkWindowsPorts(cfg *app.Config) error {
 	for _, address := range addresses {
 		l, err := net.Listen("tcp", address)
 		if err != nil {
-			return fmt.Errorf("Linkgate 监听端口不可用（可能被旧实例或其他程序占用），请先退出旧实例并检查配置；未修改启动项或计划任务: %w", err)
+			return fmt.Errorf("Linkgate 监听端口不可用（可能被旧实例或其他程序占用），请先退出旧实例并检查配置: %w", err)
 		}
 		l.Close()
 	}
@@ -607,13 +648,24 @@ func healthyWindowsKernel(cfg *app.Config, configPath string) bool {
 	return sameWindowsPath(app.ExpandPath(status.ConfigPath), configPath)
 }
 
-func waitWindowsKernel(cfg *app.Config, configPath string) error {
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
+func waitWindowsKernel(cfg *app.Config, configPath string, childDone <-chan error) error {
+	deadline := time.NewTimer(20 * time.Second)
+	defer deadline.Stop()
+	poll := time.NewTicker(250 * time.Millisecond)
+	defer poll.Stop()
+	for {
 		if healthyWindowsKernel(cfg, configPath) {
 			return nil
 		}
-		time.Sleep(250 * time.Millisecond)
+		select {
+		case err := <-childDone:
+			if err != nil {
+				return fmt.Errorf("内核就绪前退出，请检查内核日志: %w", err)
+			}
+			return fmt.Errorf("内核就绪前退出，请检查内核日志")
+		case <-deadline.C:
+			return fmt.Errorf("内核未在 20 秒内通过管理接口检查，请检查内核日志与配置")
+		case <-poll.C:
+		}
 	}
-	return fmt.Errorf("托盘未能连接内核；请查看 %%LOCALAPPDATA%%\\Linkgate\\logs\\tray.log 和 ~/.linkgate/kernel.log，修复后在托盘中选择「重试连接」")
 }

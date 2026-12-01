@@ -5,6 +5,24 @@ import (
 	"testing"
 )
 
+func TestWindowsImmediateStartDoesNotDependOnTray(t *testing.T) {
+	installer := readSilentInstallerSource(t, "cmd/linkgate/install_windows.go")
+	branch := strings.Index(installer, "if windowsInstall.start && windowsInstall.tray {")
+	kernel := strings.Index(installer, "ensureWindowsInstalledKernel(cfg, configPath, values)")
+	tray := strings.Index(installer, "Start-Process -FilePath $env:LINKGATE_INSTALL_TRAY")
+	if branch < 0 || kernel <= branch || tray <= kernel {
+		t.Fatal("immediate install must start and check the kernel before starting the tray")
+	}
+	shared := readSilentInstallerSource(t, "cmd/internal/winkernel/process_windows.go")
+	if !strings.Contains(shared, "CreationFlags: windows.CREATE_NO_WINDOW") || strings.Contains(shared, "DETACHED_PROCESS") {
+		t.Fatal("only the shared kernel launcher should use CREATE_NO_WINDOW")
+	}
+	traySource := readSilentInstallerSource(t, "cmd/linkgate-tray/bootstrap_windows.go")
+	if !strings.Contains(installer, "winkernel.Remember(") || !strings.Contains(traySource, "winkernel.StopRemembered(") {
+		t.Fatal("the tray must be able to stop an installer-started kernel")
+	}
+}
+
 func TestWindowsTrayRegistrationAndPersistentDiagnosticContract(t *testing.T) {
 	windows := readSilentInstallerSource(t, "cmd/linkgate/install_windows.go")
 	for _, want := range []string{"cleanupWindowsLegacyTask", "Get-ScheduledTask", "$owner -ne $sid", "Disable-ScheduledTask", "Stop-ScheduledTask", "Unregister-ScheduledTask", "windowsTrayRegistration", "RegistrationMethod = $env:LINKGATE_INSTALL_REGISTRATION_METHOD", "install-state.json", "decodeWindowsOutput(out)"} {
