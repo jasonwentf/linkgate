@@ -95,8 +95,8 @@ See `configs/linkgate.example.yaml` for the full field reference.
 
 ### macOS
 
-1. Download `Linkgate-x.y.z.dmg` (for example `Linkgate-0.3.0.dmg`) from [Releases](https://github.com/jasonwentf/linkgate/releases), double-click to mount it, and drag `Linkgate.app` into **Applications**.
-2. Launch `Linkgate.app` from **Applications** (do not run it directly from the mounted DMG, or the tray will refuse to register with `launchd`). Because the app is unsigned and unnotarized, Gatekeeper will block the first launch: right-click `Linkgate.app` in Applications, choose **Open**, and click **Open** again in the confirmation dialog. You only need to do this once.
+1. Download `Linkgate-x.y.z.dmg` (for example `Linkgate-0.4.0.dmg`) from [Releases](https://github.com/jasonwentf/linkgate/releases), double-click to mount it, and drag `Linkgate.app` into **Applications**.
+2. Launch `Linkgate.app` from **Applications** (do not run it directly from the mounted DMG, or the tray will refuse to register with `launchd`). Because the app is unsigned and unnotarized, Gatekeeper will block the first launch. On recent macOS versions, open **System Settings → Privacy & Security**, find the "Linkgate was blocked" notice, and click **Open Anyway** (on older versions you can right-click the app and choose **Open**). You only need to do this once.
 3. On first launch, the tray registers the kernel as a user `LaunchAgent`, starts it in the background, and shows the Linkgate icon in the menu bar.
 
 For command-line installs, prebuilt `.tar.gz` archives are still included in each release, and `./scripts/install-macos.sh` (with `./scripts/uninstall-macos.sh`) remains available.
@@ -107,18 +107,24 @@ For command-line installs, prebuilt `.tar.gz` archives are still included in eac
 
 For Windows 10/11 x64, use the graphical setup wizard. No Go toolchain or administrator account is needed.
 
-1. Download `Linkgate-Setup-x.y.z-win64.exe` from [Releases](https://github.com/jasonwentf/linkgate/releases), for example `Linkgate-Setup-0.3.0-win64.exe`.
+1. Download `Linkgate-Setup-x.y.z-win64.exe` from [Releases](https://github.com/jasonwentf/linkgate/releases), for example `Linkgate-Setup-0.4.0-win64.exe`.
 2. Double-click the installer. Because the binary is unsigned, SmartScreen will prompt "Windows protected your PC". Click **More info**, then **Run anyway**.
-3. Step through the wizard from the welcome page (**Next** three times, then **Install**). Auto-start on logon and the system tray are checked by default. On the completion page, keep **Launch Linkgate and open panel** checked and click **Finish**.
+3. Step through the wizard from the welcome page (**Next** three times, then **Install**). "Start the tray and kernel at sign-in" is checked by default. On the completion page, keep **Launch Linkgate and open panel** checked and click **Finish**.
 4. A colored Linkgate icon stays in the bottom-right system tray (click `^` if Windows hides it). On a fresh install, `~/.linkgate\config.yaml` starts with an empty `groups` list, and the panel guides you through adding your services and routes.
 
-Files are installed to `%LOCALAPPDATA%\Linkgate`. Under the hood, the installer calls the self-install subcommand `linkgate.exe -install` (and `linkgate.exe -uninstall` when uninstalling). The kernel runs in the background as a current-user S4U scheduled task without popping up a black console window, and the tray runs as a `windowsgui` process. Existing config and token files are kept on reinstall.
+Files are installed to `%LOCALAPPDATA%\Linkgate`. `linkgate.exe -install` no longer registers a scheduled task. When you enable "Start the tray and kernel at sign-in", a shortcut in your Startup folder opens the tray at sign-in. The tray starts the kernel without a console window if no instance is already using the management port. It will not restart a stopped kernel on its own; choose **重试连接** (Retry connection) to try again.
 
-**Portable ZIP and updates.** Releases also retain `linkgate_x.y.z_windows_amd64.zip` as a portable fallback; its `install.bat` calls `linkgate.exe -install` internally. Updates still go through `check-update.bat` and `update.bat` in `%LOCALAPPDATA%\Linkgate`.
+Reinstalling or upgrading keeps your configuration and token. If an older Linkgate scheduled task belongs to your Windows account and this installation, the installer removes it. A console window may still flash during setup; the tray-started kernel does not keep one open. Tray diagnostics are in `%LOCALAPPDATA%\Linkgate\logs\tray.log`.
+
+**Portable ZIP and updates.** Releases also retain `linkgate_x.y.z_windows_amd64.zip` as a portable fallback (binaries and example config only; it does not register startup entries — use the wizard installer for installation). In the tray menu, choose **检查更新** (Check for updates), then open the release page if a newer version is available. The tray does not download or install updates for you.
 
 ### Linux
 
-Copy the binary, config, and `deploy/linkgate.service`, then `systemctl enable --now linkgate`. The unit uses `ProtectSystem=strict` with only `/etc/linkgate` and `/var/lib/linkgate` writable.
+From the source tree, run `make build` and copy `bin/linkgate` to `/usr/bin/linkgate`. Create `/etc/linkgate` and `/var/lib/linkgate`, copy `configs/linkgate.example.yaml` to `/etc/linkgate/config.yaml`, and edit it for your setup. Copy `deploy/linkgate.service` to `/etc/systemd/system/`, then run `sudo systemctl daemon-reload` and `sudo systemctl enable --now linkgate`. The unit checks the config before starting and uses `ProtectSystem=strict` with only `/etc/linkgate` and `/var/lib/linkgate` writable.
+
+When upgrading from a `.deb` or `.rpm` package at version 0.3.0 or earlier, the old package's removal script stops and disables Linkgate once. On RPM systems this can happen after the new package has tried to restart it. After the upgrade finishes, run `sudo systemctl enable --now linkgate` once if you want the service running.
+
+When upgrading from this release or later, the installer restarts Linkgate only if it is running. A stopped service stays stopped, even if enabled at boot. Upgrades do not change whether Linkgate starts at boot.
 
 ## Management API
 

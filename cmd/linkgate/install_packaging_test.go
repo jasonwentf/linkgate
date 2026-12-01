@@ -89,7 +89,7 @@ func TestInnoInstallerStaticContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	for _, want := range []string{"PrivilegesRequired=lowest", `DefaultDirName={localappdata}\Linkgate`, "AppId={{", "OutputBaseFilename=Linkgate-Setup-{#MyAppVersion}-win64", "[Tasks]", `Name: "autostart"`, `Name: "tray"`, "立即启动 Linkgate 并打开面板", "DisableDirPage=yes", "UsePreviousAppDir=no", "CurUninstallStepChanged", "-Phase Uninstall", "if FileExists(ExpandConstant('{app}\\linkgate.exe'))", "PrepareToInstall", "ewWaitUntilTerminated", "CurStep = ssInstall", "DeinitializeSetup", "{code:TrayArguments}"} {
+	for _, want := range []string{"PrivilegesRequired=lowest", `DefaultDirName={localappdata}\Linkgate`, "AppId={{", "OutputBaseFilename=Linkgate-Setup-{#MyAppVersion}-win64", "[Tasks]", "立即启动 Linkgate 并打开面板", "DisableDirPage=yes", "UsePreviousAppDir=no", "CurUninstallStepChanged", "-Phase Uninstall", "if FileExists(ExpandConstant('{app}\\linkgate.exe'))", "PrepareToInstall", "ewWaitUntilTerminated", "CurStep = ssInstall", "DeinitializeSetup", "{code:TrayArguments}"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing Inno contract: %s", want)
 		}
@@ -100,8 +100,16 @@ func TestInnoInstallerStaticContract(t *testing.T) {
 	if strings.Contains(text, "CurStep = ssPostInstall then begin") {
 		t.Fatal("critical configuration must not run in the nonfatal post-install hook")
 	}
-	if strings.Contains(text, "unchecked") {
-		t.Fatal("installer defaults must be checked")
+	_, taskSection, _ := strings.Cut(strings.ReplaceAll(text, "\r\n", "\n"), "\n[Tasks]\n")
+	taskSection, _, _ = strings.Cut(taskSection, "\n[")
+	var tasks []string
+	for _, line := range strings.Split(taskSection, "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, ";") {
+			tasks = append(tasks, line)
+		}
+	}
+	if len(tasks) != 1 || !strings.HasPrefix(tasks[0], `Name: "autostart";`) || strings.Contains(tasks[0], "unchecked") {
+		t.Fatalf("installer must offer a single default-checked autostart task: %q", tasks)
 	}
 	icon := filepath.Join("..", "..", "cmd", "linkgate-tray", "icons", "tray-win.ico")
 	if _, err := os.Stat(icon); err != nil {
@@ -124,8 +132,14 @@ func TestWindowsInstallerTransactionContract(t *testing.T) {
 		t.Fatal("missing read-only preparation phase")
 	}
 	prepare := helper[start:end]
-	if !strings.Contains(prepare, "New-LinkgateSnapshot") || strings.Contains(prepare, "Stop-LinkgateInstallation") || strings.Contains(prepare, "Remove-Item") || strings.Contains(prepare, "Unregister-ScheduledTask") {
-		t.Fatal("preparation changed live startup state")
+	if !strings.Contains(prepare, "Set-Content -LiteralPath $OptionsFile") || strings.Contains(prepare, "Stop-LinkgateInstallation") || strings.Contains(prepare, "Remove-Item") || strings.Contains(prepare, "Unregister-ScheduledTask") {
+		t.Fatal("preparation must save resolved options without changing live startup state")
+	}
+	_, configure, _ := strings.Cut(helper, "} elseif ($Phase -eq 'Configure')")
+	snapshot := strings.Index(configure, "New-LinkgateSnapshot")
+	stop := strings.Index(configure, "Stop-LinkgateInstallation")
+	if snapshot < 0 || stop <= snapshot {
+		t.Fatal("configuration must snapshot original state before stopping it")
 	}
 	if !strings.Contains(helper, "Restore-LinkgateSnapshot $InstallDir $SnapshotDir") {
 		t.Fatal("configuration failure lacks rollback")
@@ -135,10 +149,6 @@ func TestWindowsInstallerTransactionContract(t *testing.T) {
 		if !strings.Contains(transaction, want) {
 			t.Fatalf("missing transaction snapshot/restore field: %s", want)
 		}
-	}
-	updater := read("deploy/windows/update.ps1")
-	if strings.Index(updater, "New-LinkgateSnapshot") > strings.Index(updater, "Stop-LinkgateInstallation") || !strings.Contains(updater, "Restore-LinkgateSnapshot $InstallDir $backup") {
-		t.Fatal("update migration is not transactional")
 	}
 	workflow := read(".github/workflows/release-windows.yml")
 	if strings.Contains(workflow, "--sort=-version") || !strings.Contains(workflow, "LINKGATE_TRIGGER_REF") || !strings.Contains(workflow, "$published.Count -ne 1") || !strings.Contains(workflow, "release.published_at") {

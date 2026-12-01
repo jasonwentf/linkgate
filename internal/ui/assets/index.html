@@ -379,6 +379,20 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 .field.toggle .effect { margin-left: 6px; }
 .theme-row { display: flex; align-items: center; gap: 12px; clear: both; }
 .theme-row select { min-height: 32px; min-width: 140px; }
+.update-row { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; clear: both; }
+.update-version { color: var(--muted); font-size: 12px; }
+.update-version b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.update-result { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-top: 12px; font-size: 13px; overflow-wrap: anywhere; }
+.update-result svg { width: 14px; height: 14px; stroke-width: 2.2; }
+.update-result.good { color: var(--ok); }
+.update-result.info { color: var(--accent); font-weight: 500; }
+.update-result.warn { color: var(--warn); }
+.update-result.muted { color: var(--muted); }
+.update-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.update-cmd { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; min-height: 32px; padding: 2px 2px 2px 12px; background: var(--field); border-radius: var(--r-ctl); }
+.update-cmd code { font-family: var(--mono); font-size: 12px; white-space: nowrap; overflow-x: auto; min-width: 0; }
+.update-note { width: 100%; color: var(--muted); font-size: 12px; font-weight: 400; overflow-wrap: anywhere; }
+.update-meta { color: var(--muted); font-size: 11px; margin-top: 10px; }
 
 /* ---------- YAML dialog ---------- */
 #yamlDialog { width: min(880px,calc(100% - 32px)); }
@@ -1218,6 +1232,82 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       $("uaError").textContent = err.message; $("uaError").hidden = false; uaEdit.busy = false;
     } finally { mutationBusy = false; $("uaFields").inert = false; loading($("uaSave"), false, "保存规则"); $("uaCancel").disabled = false; $("uaClose").disabled = false; await poll(); }
   });
+  // Software update: only an explicit click hits the network; opening settings just reads the cached snapshot.
+  const RELEASES = "https://github.com/jasonwentf/linkgate/releases";
+  Object.assign(icons, { check: "M5 12.5l4.5 4.5L19 7.5", alert: "M12 9v4 M12 17h.01 M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", arrowUp: "M12 19V5 M5 12l7-7 7 7" });
+  // Every request/poll takes a new generation; only the latest generation on the live settings page may render or schedule.
+  let updateBox = null, updateGen = 0;
+  const updateLive = box => settingsView && box === updateBox && $("settingsFields").contains(box.root);
+  const updateCurrent = (box, gen) => gen === updateGen && updateLive(box);
+  // Chrome freezes the UA to "Linux x86_64", so only Client Hints or an explicit ARM platform string count as detection.
+  let updateArch = /aarch64|arm64|armv8/i.test(navigator.platform || "") ? "arm64" : null;
+  navigator.userAgentData?.getHighEntropyValues?.(["architecture", "bitness"]).then(v => { if (v.bitness === "64" && v.architecture === "arm") updateArch = "arm64"; else if (v.bitness === "64" && v.architecture === "x86") updateArch = "amd64"; }).catch(() => {});
+  const hhmm = t => { const d = new Date(t); if (!hasTime(t) || isNaN(d)) return ""; const p = n => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}`; };
+  function ago(t) { const d = new Date(t); if (!hasTime(t) || isNaN(d)) return ""; const s = (Date.now() - d) / 1000; return s < 60 ? "刚刚" : s < 3600 ? Math.floor(s / 60) + " 分钟前" : s < 86400 ? Math.floor(s / 3600) + " 小时前" : dateTime(t); }
+  function updateSection() {
+    const root = make("fieldset", "settings-section"), row = make("div", "update-row"), version = make("span", "update-version"), check = button("检查更新", "small", () => checkUpdate());
+    root.append(make("legend", null, "软件更新"), make("p", "section-desc", "只有点「检查更新」才会联网，向 GitHub Releases 查询最新版本；不会自动下载或安装。"));
+    row.append(version, check); const result = make("div", "update-result muted"), actions = make("div", "update-actions"), meta = make("p", "update-meta");
+    result.setAttribute("role", "status"); actions.hidden = true; meta.hidden = true; root.append(row, result, actions, meta);
+    clearTimeout(updateBox?.timer); updateGen++; updateBox = { root, version, check, result, actions, meta, timer: null }; renderUpdate(null); return root;
+  }
+  function releaseButton(s) { const url = /^https:\/\/github\.com\//.test(s?.release_url || "") ? s.release_url : RELEASES; return button("打开 Releases 页面", "small", () => window.open(url, "_blank", "noopener")); }
+  function commandBox(cmd) {
+    const box = make("div", "update-cmd"), copy = button("复制", "small quiet", async () => {
+      try { await navigator.clipboard.writeText(cmd); copy.textContent = "已复制"; } catch (_) { copy.textContent = "复制失败"; }
+      clearTimeout(copy.timer); copy.timer = setTimeout(() => { copy.textContent = "复制"; }, 1500);
+    }, "复制命令");
+    box.append(make("code", null, cmd), copy); return box;
+  }
+  function updateError(err) {
+    const kind = err?.kind, mins = Math.max(1, Math.ceil((Number(err?.retry_after) || 0) / 60));
+    if (kind === "ratelimit") return Number(err?.retry_after) > 0 ? `请求过于频繁，请 ${mins} 分钟后重试` : "请求过于频繁，请稍后重试";
+    return { network: "无法连接 GitHub，请检查网络", timeout: "连接 GitHub 超时", server: "GitHub 暂时不可用", parse: "无法识别返回的版本信息" }[kind] || err?.message || "未知错误";
+  }
+  function renderUpdate(s, failure) {
+    const box = updateBox; if (!box) return;
+    const state = failure ? "error" : ["idle","checking","uptodate","available","error"].includes(s?.state) ? s.state : "idle";
+    const current = lastStatus?.version || s?.current || "—", latest = s?.latest || "—", note = text => make("p", "update-note", text);
+    box.version.replaceChildren("当前版本 ", make("b", null, current));
+    if (state === "checking") { if (!box.check.disabled) loading(box.check, true, "正在检查…"); } else if (box.check.disabled) loading(box.check, false, "检查更新");
+    box.result.className = "update-result " + ({ uptodate: "good", available: "info", error: "warn" }[state] || "muted"); box.result.replaceChildren(); box.result.title = "";
+    box.actions.replaceChildren(); box.actions.hidden = true;
+    if (state === "idle") box.result.append("尚未检查");
+    else if (state === "checking") box.result.append("正在查询最新版本…");
+    else if (state === "uptodate") { const at = hhmm(s?.checked_at); box.result.append(icon("check"), `已是最新版本 ${s?.latest || current}` + (at ? ` · 检查于 ${at}` : "")); }
+    else if (state === "available") {
+      box.result.append(icon("arrowUp"), `发现新版本 ${latest}（当前 ${s?.current || current}）`);
+      const method = s?.install_method, a = box.actions;
+      // Release page exists before its assets finish uploading; install commands would point at missing files.
+      if (s?.asset_ready === false) a.append(note("安装包准备中，稍后再试"), releaseButton(s));
+      else if (method === "brew") a.append(commandBox("brew upgrade --cask linkgate"));
+      else if (method === "deb" || method === "rpm") {
+        const ver = String(s?.latest || "").replace(/^v/, "") || "x.y.z", arch = updateArch || "amd64";
+        a.append(note(`从 Releases 页面下载 .${method} 后，在所在目录执行：`), commandBox(method === "deb" ? `sudo apt install ./linkgate_${ver}_${arch}.deb` : `sudo dnf install ./linkgate_${ver}_${arch}.rpm`), releaseButton(s));
+        if (!updateArch) a.append(note("无法识别本机架构，命令按 amd64 填写；ARM 设备请把 amd64 换成 arm64。"));
+      }
+      else a.append(releaseButton(s));
+      a.hidden = false;
+    } else {
+      const err = failure || s?.error; box.result.append(icon("alert"), "检查失败：" + updateError(err)); if (err?.message) box.result.title = err.message;
+      if (err?.kind !== "ratelimit") { box.actions.append(button("重试", "small", () => checkUpdate())); box.actions.hidden = false; }
+    }
+    if (s?.message && state !== "error") box.result.append(note(s.message));
+    const seen = ago(s?.checked_at); box.meta.hidden = !seen; box.meta.textContent = seen ? "最后检查：" + seen : ""; if (seen) box.meta.title = dateTime(s.checked_at);
+  }
+  async function requestUpdate(box, path, opts, onError) {
+    clearTimeout(box.timer); box.timer = null; const gen = ++updateGen;
+    let s; try { s = await api(path, opts); } catch (e) { if (updateCurrent(box, gen)) onError(e); return; }
+    if (!updateCurrent(box, gen)) return;
+    renderUpdate(s);
+    if (s?.state === "checking") box.timer = setTimeout(() => { if (updateCurrent(box, gen)) requestUpdate(box, "/update/status", {}, e => renderUpdate(null, { message: e.message })); }, 2000);
+  }
+  function loadUpdate() { const box = updateBox; if (box) requestUpdate(box, "/update/status", {}, e => { renderUpdate(null); box.result.replaceChildren("暂时读取不到更新状态：" + e.message); }); }
+  function checkUpdate() {
+    const box = updateBox; if (!updateLive(box) || box.check.disabled) return;
+    renderUpdate({ state: "checking" });
+    requestUpdate(box, "/update/check", { method: "POST" }, e => renderUpdate(null, { message: e.message }));
+  }
   let settingsState = null;
   const atPath = (obj, path) => path.split(".").reduce((o,k) => o?.[k], obj);
   function putPath(obj, path, value) { const parts = path.split("."); let cursor = obj; parts.slice(0,-1).forEach(k => { cursor[k] ||= {}; cursor = cursor[k]; }); cursor[parts.at(-1)] = value; }
@@ -1262,6 +1352,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         settingsState.inputs.set(f.path, { input, hint, effect:f.effect, initial: input.type === "checkbox" ? input.checked : input.value, type: numeric ? "number" : typeof value });
       });
       const privacy=make("fieldset","settings-section");privacy.append(make("legend",null,"存储与隐私"),make("p","section-desc",`事件、UA 聚合与计数只在内存，重启清零。配置/.bak 与令牌会写盘。请求体超过 ${lastStats?.storage?.spill_threshold ?? "配置阈值"} 字节可写临时文件；日志文件 ${lastStats?.storage?.log_file_configured?"已配置":"未配置（服务管理器仍可能收集 stdout）"}。本版保持这些默认值，不修改存储策略。`));$("settingsFields").append(privacy);
+      $("settingsFields").append(updateSection()); loadUpdate();
       const appearance=make("fieldset","settings-section"),theme=make("select");appearance.append(make("legend",null,"面板偏好 · 仅此浏览器"));const themeRow=make("div","theme-row");theme.setAttribute("aria-label","面板主题");[["system","跟随系统"],["light","浅色"],["dark","暗色"]].forEach(([v,t])=>{const o=make("option",null,t);o.value=v;theme.append(o)});theme.value=preferences.read("theme","system");theme.onchange=()=>applyTheme(theme.value);themeRow.append(theme,make("span","field-hint","主题、排序与抽屉偏好仅存在 localStorage，不写内核业务数据。"));appearance.append(themeRow);$("settingsFields").append(appearance);
       $("settingsSave").disabled = false;
     } catch (e) { $("settingsError").textContent = e.message; $("settingsError").hidden = false; }

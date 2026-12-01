@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/xml"
 	"fmt"
 	"strings"
 )
@@ -13,6 +12,8 @@ var windowsInstall = struct {
 	start     bool
 	dryrun    bool
 	openPanel bool
+	preflight bool
+	targetDir string
 }{autostart: true, tray: true, start: true}
 
 type windowsTask struct {
@@ -21,9 +22,8 @@ type windowsTask struct {
 	Arguments        string `json:"Arguments"`
 	WorkingDirectory string `json:"WorkingDirectory"`
 	ActionCount      int    `json:"ActionCount"`
+	LogonTrigger     bool   `json:"LogonTrigger"`
 	LogonType        string `json:"LogonType"`
-	Autostart        bool   `json:"Autostart"`
-	Enabled          bool   `json:"Enabled"`
 }
 
 type windowsProcess struct {
@@ -31,6 +31,20 @@ type windowsProcess struct {
 	Path        string `json:"Path"`
 	CommandLine string `json:"CommandLine"`
 	ConfigPath  string `json:"-"`
+	OwnerSID    string `json:"OwnerSID"`
+	SessionID   uint32 `json:"SessionID"`
+}
+
+func verifyWindowsProcessOwners(processes []windowsProcess, executable, sid string, session uint32, allowTaskSession bool) error {
+	for _, p := range processes {
+		if !sameWindowsPath(p.Path, executable) {
+			continue
+		}
+		if sid == "" || p.OwnerSID != sid || (p.SessionID != session && !(allowTaskSession && p.SessionID == 0)) {
+			return fmt.Errorf("同目录 Linkgate 进程属于其他用户或会话，或无法核验归属；未停止进程或修改启动项")
+		}
+	}
+	return nil
 }
 
 func sameWindowsPath(a, b string) bool {
@@ -85,33 +99,4 @@ func configFromWindowsArgs(args []string, defaultPath string) string {
 		}
 	}
 	return config
-}
-
-// S4U 不储存密码、不进入交互桌面。可访问本地文件与普通 TCP/HTTP，
-// 但不能使用当前登录凭据访问 UNC/集成认证上游；这类上游需显式配置认证。
-func windowsTaskXML(sid, executable, config, directory string, autostart bool) string {
-	escape := func(s string) string {
-		var b strings.Builder
-		_ = xml.EscapeText(&b, []byte(s))
-		return b.String()
-	}
-	trigger := ""
-	if autostart {
-		trigger = "<LogonTrigger><Enabled>true</Enabled><UserId>" + escape(sid) + "</UserId></LogonTrigger>"
-	}
-	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Linkgate 当前用户后台内核</Description></RegistrationInfo>
-  <Triggers>%s</Triggers>
-  <Principals><Principal id="Author"><UserId>%s</UserId><LogonType>S4U</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-  <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>true</Hidden>
-    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <RestartOnFailure><Interval>PT1M</Interval><Count>255</Count></RestartOnFailure>
-  </Settings>
-  <Actions Context="Author"><Exec><Command>%s</Command><Arguments>%s</Arguments><WorkingDirectory>%s</WorkingDirectory></Exec></Actions>
-</Task>`, trigger, escape(sid), escape(executable), escape(`-config "`+config+`"`), escape(directory))
 }

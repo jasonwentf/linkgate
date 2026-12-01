@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
 	"net"
 	"net/http"
@@ -79,13 +81,15 @@ func windowsPowerShell(script string, values map[string]string) ([]byte, error) 
 }
 
 type windowsState struct {
-	SID        string           `json:"SID"`
-	Task       *windowsTask     `json:"Task"`
-	Processes  []windowsProcess `json:"Processes"`
-	TrayTarget string           `json:"TrayTarget"`
+	SID           string           `json:"SID"`
+	SessionID     uint32           `json:"SessionID"`
+	Task          *windowsTask     `json:"Task"`
+	Processes     []windowsProcess `json:"Processes"`
+	TrayProcesses []windowsProcess `json:"TrayProcesses"`
+	TrayTarget    string           `json:"TrayTarget"`
 }
 
-func inspectWindowsInstall() (windowsState, error) {
+func inspectWindowsInstall(values map[string]string) (windowsState, error) {
 	out, err := windowsPowerShell(`
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -98,16 +102,34 @@ if ($null -ne $t) {
     if ($owner -ne $sid) {
         try { $owner = (New-Object Security.Principal.NTAccount($owner)).Translate([Security.Principal.SecurityIdentifier]).Value } catch { throw '无法确认计划任务所有者，拒绝修改。' }
     }
-    $task = @{ UserID = $owner; ActionCount = @($t.Actions).Count; Execute = $t.Actions[0].Execute; Arguments = $t.Actions[0].Arguments; WorkingDirectory = $t.Actions[0].WorkingDirectory; LogonType = [string]$t.Principal.LogonType; Autostart = (@($t.Triggers).Count -gt 0); Enabled = ($t.State -ne 'Disabled') }
+    $logon = @($t.Triggers | Where-Object { $null -ne $_ -and $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }).Count -gt 0
+    $task = @{ LogonTrigger = $logon; LogonType = [string]$t.Principal.LogonType; UserID = $owner; ActionCount = @($t.Actions).Count; Execute = $t.Actions[0].Execute; Arguments = $t.Actions[0].Arguments; WorkingDirectory = $t.Actions[0].WorkingDirectory }
 }
-$processes = @(Get-CimInstance Win32_Process -Filter "Name='linkgate.exe'" | Where-Object { $_.ProcessId -ne [int]$env:LINKGATE_INSTALL_SELF } | ForEach-Object { @{ PID = [int]$_.ProcessId; Path = [string]$_.ExecutablePath; CommandLine = [string]$_.CommandLine } })
+function Read-LinkgateProcesses([string]$Name, [string]$Expected) {
+    Get-CimInstance Win32_Process -Filter ("Name='" + $Name + "'") |
+        Where-Object { $_.ProcessId -ne [int]$env:LINKGATE_INSTALL_SELF } | ForEach-Object {
+            $process = $_
+            $ownerSid, $commandLine = '', ''
+            if ([string]$process.ExecutablePath -eq $Expected) {
+                if ($Name -eq 'linkgate.exe') { $commandLine = [string]$process.CommandLine }
+                try {
+                    $owner = Invoke-CimMethod -InputObject $process -MethodName GetOwnerSid
+                    if ($owner.ReturnValue -eq 0) { $ownerSid = [string]$owner.Sid }
+                } catch { } # No result means ownership cannot be proven.
+            }
+            @{ PID = [int]$process.ProcessId; Path = [string]$process.ExecutablePath; CommandLine = $commandLine; OwnerSID = $ownerSid; SessionID = [uint32]$process.SessionId }
+        }
+}
+$processes = @(Read-LinkgateProcesses 'linkgate.exe' $env:LINKGATE_INSTALL_EXE)
+$trays = @(Read-LinkgateProcesses 'linkgate-tray.exe' $env:LINKGATE_INSTALL_TRAY)
+$session = [System.Diagnostics.Process]::GetCurrentProcess().SessionId
 $trayTarget = ''
 $shortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Linkgate Tray.lnk'
 if (Test-Path -LiteralPath $shortcut) { $trayTarget = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath }
 # -NonInteractive 的 powershell.exe 会把管道输出序列化成 CLIXML；
 # JSON 必须经 [Console]::WriteLine 直写 stdout 绕开序列化。
-[Console]::WriteLine((@{ SID = $sid; Task = $task; Processes = $processes; TrayTarget = $trayTarget } | ConvertTo-Json -Depth 5 -Compress))
-`, nil)
+[Console]::WriteLine((@{ SID = $sid; SessionID = $session; Task = $task; Processes = $processes; TrayProcesses = $trays; TrayTarget = $trayTarget } | ConvertTo-Json -Depth 5 -Compress))
+`, values)
 	var state windowsState
 	if err == nil {
 		err = unmarshalWindowsState(out, &state)
@@ -119,18 +141,11 @@ if (Test-Path -LiteralPath $shortcut) { $trayTarget = (New-Object -ComObject WSc
 			if parseErr != nil {
 				continue
 			}
-			config := configFromWindowsArgs(args, app.DefaultPath())
-			if config == "" {
-				continue
+			config := app.ExpandPath(configFromWindowsArgs(args, ""))
+			// The task's working directory cannot establish a live process's CWD.
+			if filepath.IsAbs(config) {
+				p.ConfigPath = filepath.Clean(config)
 			}
-			config = app.ExpandPath(config)
-			if !filepath.IsAbs(config) {
-				if state.Task == nil || !sameWindowsPath(state.Task.Execute, p.Path) || state.Task.WorkingDirectory == "" {
-					continue
-				}
-				config = filepath.Join(state.Task.WorkingDirectory, config)
-			}
-			p.ConfigPath = filepath.Clean(config)
 		}
 	}
 	return state, err
@@ -175,75 +190,146 @@ func parseWindowsCommandLine(commandLine string) ([]string, error) {
 	return args, nil
 }
 
-func registerWindowsTask(xmlPath string, values map[string]string, autostart bool) (windowsRegistrationResult, error) {
-	values["AUTOSTART"] = strconv.FormatBool(autostart)
-	return registerWindowsTaskWithFallback(func(method windowsRegistrationMethod) error {
-		if method == windowsRegisterXML {
-			out, err := windowsCommand("schtasks.exe", "/Create", "/TN", "Linkgate", "/XML", xmlPath, "/F").CombinedOutput()
-			if err != nil {
-				return fmt.Errorf("%w\n%s", err, decodeWindowsOutput(out))
-			}
-			return nil
-		}
-		values["LOGON_TYPE"] = "S4U"
-		if method == windowsRegisterInteractive {
-			values["LOGON_TYPE"] = "Interactive"
-		}
+func removeWindowsLegacyTask(state windowsState, values map[string]string) error {
+	return cleanupWindowsLegacyTask(state.Task, state.SID, values["EXE"], func(task *windowsTask) error {
+		values["TASK_ARGUMENTS"] = task.Arguments
+		values["TASK_WORKING_DIRECTORY"] = task.WorkingDirectory
 		_, err := windowsPowerShell(`
-try {
-    $existing = $null
-    try { $existing = Get-ScheduledTask -TaskName 'Linkgate' -TaskPath '\' -ErrorAction Stop } catch {
-        if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw }
-    }
-    if ($null -ne $existing) {
-        $owner = $existing.Principal.UserId
-        if ($owner -ne $env:LINKGATE_INSTALL_SID) { $owner = (New-Object Security.Principal.NTAccount($owner)).Translate([Security.Principal.SecurityIdentifier]).Value }
-        if ($owner -ne $env:LINKGATE_INSTALL_SID -or @($existing.Actions).Count -ne 1 -or $existing.Actions[0].Execute -ne $env:LINKGATE_INSTALL_EXE) { throw '任务属于其他用户或目录，拒绝覆盖。' }
-    }
-    $action = New-ScheduledTaskAction -Execute $env:LINKGATE_INSTALL_EXE -Argument ('-config "' + $env:LINKGATE_INSTALL_CONFIG + '"') -WorkingDirectory $env:LINKGATE_INSTALL_DIR
-    $principal = New-ScheduledTaskPrincipal -UserId $env:LINKGATE_INSTALL_SID -LogonType $env:LINKGATE_INSTALL_LOGON_TYPE -RunLevel Limited
-    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 255 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
-    $parameters = @{ TaskName = 'Linkgate'; TaskPath = '\'; Action = $action; Principal = $principal; Settings = $settings; Force = $true }
-    if ($env:LINKGATE_INSTALL_AUTOSTART -eq 'true') { $parameters.Trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:LINKGATE_INSTALL_SID }
-    Register-ScheduledTask @parameters | Out-Null
-    $registered = Get-ScheduledTask -TaskName 'Linkgate' -TaskPath '\' -ErrorAction Stop
-    if ([string]$registered.Principal.LogonType -ne $env:LINKGATE_INSTALL_LOGON_TYPE) { throw '注册后的任务登录类型不符合预期。' }
-} catch {
-    [Console]::Error.WriteLine($_.Exception.ToString())
-    exit 1
+$t = $null
+try { $t = Get-ScheduledTask -TaskName 'Linkgate' -TaskPath '\' -ErrorAction Stop } catch {
+    if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw }
 }
+if ($null -eq $t) { return }
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$owner = $t.Principal.UserId
+if ($owner -ne $sid) { $owner = (New-Object Security.Principal.NTAccount($owner)).Translate([Security.Principal.SecurityIdentifier]).Value }
+if ($sid -ne $env:LINKGATE_INSTALL_SID -or $owner -ne $sid -or @($t.Actions).Count -ne 1 -or
+    ([string]$t.Actions[0].Execute).Replace('/', '\') -ne $env:LINKGATE_INSTALL_EXE.Replace('/', '\') -or
+    [string]$t.Actions[0].Arguments -cne [string]$env:LINKGATE_INSTALL_TASK_ARGUMENTS -or
+    [string]$t.Actions[0].WorkingDirectory -cne [string]$env:LINKGATE_INSTALL_TASK_WORKING_DIRECTORY) {
+    throw '计划任务的所有者、程序、参数或工作目录已变化，拒绝修改。'
+}
+# Disable the trigger first, then stop only if there are live instances.
+$scheduler = New-Object -ComObject 'Schedule.Service'
+$scheduler.Connect()
+$registered = $scheduler.GetFolder('\').GetTask('Linkgate')
+if ($t.State -ne 'Disabled') { Disable-ScheduledTask -InputObject $t | Out-Null }
+if ($registered.GetInstances(0).Count -gt 0) {
+    Stop-ScheduledTask -InputObject $t
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    while ($registered.GetInstances(0).Count -gt 0) {
+        if ([DateTime]::UtcNow -ge $deadline) { throw '旧计划任务未停止，未注销。' }
+        Start-Sleep -Milliseconds 100
+    }
+}
+Unregister-ScheduledTask -InputObject $t -Confirm:$false
 `, values)
-		return err
+		if err != nil {
+			return fmt.Errorf("停止或注销旧 Linkgate 计划任务失败；未写入新启动项: %w", err)
+		}
+		return nil
 	})
 }
 
-func retainWindowsRegistrationDiagnostic(result windowsRegistrationResult) string {
-	text := result.Diagnostics
-	if windowsInteractiveTask(result.LogonType) {
-		text += "\n" + windowsInteractiveWarning
-	}
-	if text == "" {
-		return ""
-	}
-	home, err := os.UserHomeDir()
+func windowsLegacyTaskConfig(task *windowsTask) (string, error) {
+	args, err := parseWindowsCommandLine(`"linkgate.exe" ` + task.Arguments)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	dir := filepath.Join(home, ".linkgate", "install-errors")
-	if os.MkdirAll(dir, 0700) != nil {
-		return ""
+	config := app.ExpandPath(configFromWindowsArgs(args, ""))
+	if config != "" && !filepath.IsAbs(config) && filepath.IsAbs(task.WorkingDirectory) && filepath.VolumeName(config) == "" && !strings.HasPrefix(config, `\`) && !strings.HasPrefix(config, "/") {
+		config = filepath.Join(task.WorkingDirectory, config)
 	}
-	path := filepath.Join(dir, "registration-"+time.Now().UTC().Format("20060102-150405.000000000")+".log")
-	if os.WriteFile(path, []byte(text), 0600) != nil {
-		return ""
+	if !filepath.IsAbs(config) {
+		return "", fmt.Errorf("旧 Linkgate 计划任务的配置路径无法核验；未做修改")
 	}
-	return path
+	return filepath.Clean(config), nil
 }
 
-func runInstall(configPath string, uninstall bool) error {
-	executable, err := os.Executable()
+func verifyWindowsLegacyTaskConfig(task *windowsTask, configPath string) error {
+	if task == nil {
+		return nil
+	}
+	resolved, err := windowsLegacyTaskConfig(task)
 	if err != nil {
 		return err
+	}
+	if !sameWindowsPath(resolved, configPath) {
+		return fmt.Errorf("旧 Linkgate 计划任务使用其他配置，请使用原配置；未做修改")
+	}
+	return nil
+}
+
+func windowsUninstallConfig(dir, requested string, task *windowsTask, explicit bool) (string, error) {
+	if explicit {
+		return requested, nil
+	}
+	old, err := readWindowsInstallMetadata(dir)
+	if err != nil {
+		return "", fmt.Errorf("无法核验安装的配置路径；请显式指定 -config 后重试: %w", err)
+	}
+	if old != nil {
+		config := app.ExpandPath(old.Config)
+		if !filepath.IsAbs(config) {
+			return "", fmt.Errorf("安装状态缺少可核验的绝对配置路径；请显式指定 -config 后重试")
+		}
+		return filepath.Clean(config), nil
+	}
+	if task != nil {
+		return windowsLegacyTaskConfig(task)
+	}
+	return requested, nil
+}
+
+func validateWindowsInstallConfig(configPath string, running, preflight bool) (*app.Config, error) {
+	cfg, err := app.Load(configPath)
+	if errors.Is(err, os.ErrNotExist) {
+		if preflight {
+			return nil, nil
+		}
+		if err := writeExample(configPath); err != nil {
+			return nil, fmt.Errorf("初始化配置失败: %w", err)
+		}
+		cfg, err = app.Load(configPath)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("配置校验失败，请修正配置后重试: %w", err)
+	}
+	if cfg.Admin.Disabled && windowsInstall.autostart {
+		return nil, fmt.Errorf("配置已禁用管理接口，托盘无法判断内核是否运行。请启用管理接口或取消登录自启后重试；未修改启动项或计划任务")
+	}
+	if running {
+		if !preflight && !healthyWindowsKernel(cfg, configPath) {
+			return nil, fmt.Errorf("同目录内核尚未健康或实际配置不匹配，请先停止旧实例后重试；未修改启动项")
+		}
+	} else if err := checkWindowsPorts(cfg); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+// Recheck the live process before any Stop-Process; a path match alone does not establish ownership.
+const windowsAssertProcessOwner = `
+function Assert-LinkgateProcessOwner($Process, [bool]$AllowTaskSession) {
+    $owner = Invoke-CimMethod -InputObject $Process -MethodName GetOwnerSid
+    $session = [System.Diagnostics.Process]::GetCurrentProcess().SessionId
+    if ($owner.ReturnValue -ne 0 -or $owner.Sid -ne $env:LINKGATE_INSTALL_SID -or
+        ($Process.SessionId -ne $session -and -not ($AllowTaskSession -and $Process.SessionId -eq 0))) {
+        throw '同目录 Linkgate 进程属于其他用户或会话，或无法核验归属；拒绝停止。'
+    }
+}
+`
+
+func runInstall(configPath string, uninstall bool) error {
+	var executable string
+	var err error
+	if windowsInstall.preflight {
+		executable = filepath.Join(windowsInstall.targetDir, "linkgate.exe")
+	} else {
+		executable, err = os.Executable()
+		if err != nil {
+			return err
+		}
 	}
 	executable, err = filepath.Abs(executable)
 	if err != nil {
@@ -254,116 +340,99 @@ func runInstall(configPath string, uninstall bool) error {
 	if err != nil {
 		return err
 	}
+	if !uninstall {
+		if err := validateWindowsStartup(windowsInstall.autostart, windowsInstall.tray); err != nil {
+			return err
+		}
+	}
 	if windowsInstall.dryrun {
 		if uninstall {
-			fmt.Println("只读计划：核对任务所有者与程序路径 → 停任务 → 注销任务 → 删除本安装的托盘启动项 → 停同目录内核/托盘；保留配置与日志")
+			fmt.Println("只读计划：核对任务所有者、程序与配置 → 停任务 → 注销任务 → 删除本安装的托盘启动项 → 停同目录内核/托盘；保留配置与日志")
 		} else {
-			fmt.Println("只读计划：检查旧实例 → 缺配置则 -init → -check → 检查端口 → 注册 S4U 任务 → 按选项创建托盘启动项/立即启动")
-			fmt.Println(windowsTaskXML("S-1-5-21-当前用户", executable, configPath, directory, windowsInstall.autostart))
+			fmt.Println("只读计划：核对旧实例、任务与配置 → 缺配置则初始化 → 校验配置和端口 → 停用、停止并注销本安装的旧任务 → 按选项创建托盘启动项及立即启动；不注册计划任务")
 		}
 		return nil
 	}
-	state, err := inspectWindowsInstall()
+	values := map[string]string{"EXE": executable, "DIR": directory, "TRAY": filepath.Join(directory, "linkgate-tray.exe")}
+	state, err := inspectWindowsInstall(values)
 	if err != nil {
 		return fmt.Errorf("无法检查已有 Linkgate 安装: %w", err)
 	}
 	if err := verifyWindowsTask(state.Task, state.SID, executable); err != nil {
 		return err
 	}
-	values := map[string]string{"EXE": executable, "DIR": directory, "CONFIG": configPath, "TRAY": filepath.Join(directory, "linkgate-tray.exe"), "SID": state.SID}
-	if uninstall {
-		return uninstallWindows(state, values)
+	if !uninstall {
+		if err := verifyWindowsStartupMigration(directory, state.Task, state.TrayTarget, windowsFlagExplicit(flag.CommandLine, "install-tray", "install-autostart")); err != nil {
+			return err
+		}
 	}
-	// 同目录、同配置的健康实例可补做启动项与托盘；其他实例仍拒绝。
-	running, err := classifyWindowsProcesses(state.Processes, os.Getpid(), executable, configPath)
+	// S4U legacy tasks run in session 0; a verified task and matching owner/config are required.
+	allowTaskSession := state.Task != nil && strings.EqualFold(state.Task.LogonType, "S4U")
+	if err := verifyWindowsProcessOwners(state.Processes, executable, state.SID, state.SessionID, allowTaskSession); err != nil {
+		return err
+	}
+	if err := verifyWindowsProcessOwners(state.TrayProcesses, values["TRAY"], state.SID, state.SessionID, false); err != nil {
+		return err
+	}
+	processes := state.Processes
+	if uninstall {
+		processes = nil
+		for _, process := range state.Processes {
+			if sameWindowsPath(process.Path, executable) {
+				processes = append(processes, process)
+			}
+		}
+		if state.Task != nil || len(processes) > 0 {
+			configPath, err = windowsUninstallConfig(directory, configPath, state.Task, windowsFlagExplicit(flag.CommandLine, "config"))
+			if err != nil {
+				return err
+			}
+		}
+	}
+	if err := verifyWindowsLegacyTaskConfig(state.Task, configPath); err != nil {
+		return err
+	}
+	running, err := classifyWindowsProcesses(processes, os.Getpid(), executable, configPath)
 	if err != nil {
 		return err
+	}
+	values["CONFIG"], values["SID"] = configPath, state.SID
+	values["ALLOW_TASK_SESSION"] = strconv.FormatBool(allowTaskSession)
+	if uninstall {
+		values["KERNEL_PID"], values["KERNEL_COMMAND_LINE"] = "", ""
+		if running {
+			values["KERNEL_PID"] = strconv.Itoa(processes[0].PID)
+			values["KERNEL_COMMAND_LINE"] = processes[0].CommandLine
+		}
+		return uninstallWindows(state, values)
 	}
 	if state.TrayTarget != "" && !sameWindowsPath(state.TrayTarget, values["TRAY"]) {
 		return fmt.Errorf("Linkgate 托盘启动项属于其他安装目录，请先从原安装目录卸载；未做修改")
 	}
-	if windowsInstall.tray {
+	if windowsInstall.tray && !windowsInstall.preflight {
 		if _, err := os.Stat(values["TRAY"]); err != nil {
 			return fmt.Errorf("找不到托盘程序，请使用完整 Windows 安装包: %w", err)
 		}
 	}
-	if _, err := os.Stat(configPath); os.IsNotExist(err) {
-		if err := writeExample(configPath); err != nil {
-			return fmt.Errorf("初始化配置失败: %w", err)
-		}
-	} else if err != nil {
+	cfg, err := validateWindowsInstallConfig(configPath, running, windowsInstall.preflight)
+	if err != nil || windowsInstall.preflight {
 		return err
 	}
-	out, err := windowsCommand(executable, "-check", "-config", configPath).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("配置校验失败，请修正配置后重试: %w\n%s", err, decodeWindowsOutput(out))
-	}
-	cfg, err := app.Load(configPath)
-	if err != nil {
+	if err := removeWindowsLegacyTask(state, values); err != nil {
 		return err
 	}
-	if running {
-		if state.Task != nil && (!supportedWindowsTask(state.Task.LogonType) || !state.Task.Enabled || state.Task.Autostart != windowsInstall.autostart || !sameWindowsPath(state.Task.Arguments, `-config "`+configPath+`"`)) {
-			return fmt.Errorf("当前后台任务设置不同，请先停止内核再迁移任务或修改自启设置；未修改运行中的实例")
-		}
-		if !healthyWindowsKernel(cfg, configPath) {
-			return fmt.Errorf("同目录内核尚未健康或实际配置不匹配，请先停止旧实例后重试；未修改启动项")
-		}
-	} else if err := checkWindowsPorts(cfg); err != nil {
-		return err
-	}
-	xmlFile, err := os.CreateTemp("", "linkgate-task-*.xml")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(xmlFile.Name())
-	// schtasks /XML 只认 UTF-16：文件按 UTF-16LE + BOM 写。
-	xmlText := windowsTaskXML(state.SID, executable, configPath, directory, windowsInstall.autostart)
-	utf16 := utf16.Encode([]rune(xmlText))
-	buf := make([]byte, 2+len(utf16)*2)
-	buf[0], buf[1] = 0xFF, 0xFE
-	for i, c := range utf16 {
-		binary.LittleEndian.PutUint16(buf[2+i*2:], c)
-	}
-	_, writeErr := xmlFile.Write(buf)
-	closeErr := xmlFile.Close()
-	if writeErr != nil {
-		return writeErr
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	registration := windowsRegistrationResult{LogonType: "S4U"}
-	if running && state.Task != nil {
-		registration.LogonType = state.Task.LogonType
-	}
-	if !running || state.Task == nil {
-		registration, err = registerWindowsTask(xmlFile.Name(), values, windowsInstall.autostart)
-		if err != nil {
-			return err
-		}
-	}
-	if registration.Diagnostics != "" {
-		fmt.Printf("首选任务注册失败，已回退使用 %s。原始诊断：\n%s\n", registration.Method, registration.Diagnostics)
-	}
-	if windowsInteractiveTask(registration.LogonType) {
-		fmt.Println(windowsInteractiveWarning)
-	}
-	diagnosticPath := retainWindowsRegistrationDiagnostic(registration)
-	if diagnosticPath != "" {
-		fmt.Println("任务注册诊断已保留：", diagnosticPath)
-	}
-	values["LOGON_TYPE"] = registration.LogonType
-	values["REGISTRATION_METHOD"] = string(registration.Method)
-	values["REGISTRATION_DIAGNOSTIC"] = diagnosticPath
-	values["CREATE_TRAY"] = strconv.FormatBool(windowsInstall.tray)
+	values["REGISTRATION_METHOD"] = windowsTrayRegistration
 	values["WITH_TRAY"] = strconv.FormatBool(windowsInstall.tray)
 	values["AUTOSTART"] = strconv.FormatBool(windowsInstall.autostart)
 	_, err = windowsPowerShell(`
 $startup = [Environment]::GetFolderPath('Startup')
 $shortcut = Join-Path $startup 'Linkgate Tray.lnk'
 $ws = New-Object -ComObject WScript.Shell
-if ($env:LINKGATE_INSTALL_CREATE_TRAY -eq 'true' -and $env:LINKGATE_INSTALL_AUTOSTART -eq 'true') {
+if (Test-Path -LiteralPath $shortcut) {
+    $current = $ws.CreateShortcut($shortcut).TargetPath
+    if ($current.Replace('/', '\') -ne $env:LINKGATE_INSTALL_TRAY.Replace('/', '\')) { throw '托盘启动项属于其他安装，拒绝覆盖。' }
+}
+if ($env:LINKGATE_INSTALL_WITH_TRAY -eq 'true' -and $env:LINKGATE_INSTALL_AUTOSTART -eq 'true') {
     $sc = $ws.CreateShortcut($shortcut)
     $sc.TargetPath = $env:LINKGATE_INSTALL_TRAY
     $sc.Arguments = '-config "' + $env:LINKGATE_INSTALL_CONFIG + '"'
@@ -371,74 +440,101 @@ if ($env:LINKGATE_INSTALL_CREATE_TRAY -eq 'true' -and $env:LINKGATE_INSTALL_AUTO
     $sc.IconLocation = $env:LINKGATE_INSTALL_TRAY + ',0'
     $sc.Save()
 } elseif (Test-Path -LiteralPath $shortcut) {
-    $sc = $ws.CreateShortcut($shortcut)
-    if ($sc.TargetPath -ne $env:LINKGATE_INSTALL_TRAY) { throw '托盘启动项属于其他安装，拒绝覆盖。' }
     Remove-Item -LiteralPath $shortcut
 }
-@{ Config = $env:LINKGATE_INSTALL_CONFIG; Autostart = ($env:LINKGATE_INSTALL_AUTOSTART -eq 'true'); Tray = ($env:LINKGATE_INSTALL_WITH_TRAY -eq 'true'); LogonType = $env:LINKGATE_INSTALL_LOGON_TYPE; RegistrationMethod = $env:LINKGATE_INSTALL_REGISTRATION_METHOD; RegistrationDiagnostic = $env:LINKGATE_INSTALL_REGISTRATION_DIAGNOSTIC } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $env:LINKGATE_INSTALL_DIR 'install-state.json') -Encoding UTF8
+@{ Config = $env:LINKGATE_INSTALL_CONFIG; Autostart = ($env:LINKGATE_INSTALL_AUTOSTART -eq 'true'); Tray = ($env:LINKGATE_INSTALL_WITH_TRAY -eq 'true'); RegistrationMethod = $env:LINKGATE_INSTALL_REGISTRATION_METHOD } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $env:LINKGATE_INSTALL_DIR 'install-state.json') -Encoding UTF8
 `, values)
 	if err != nil {
-		return fmt.Errorf("内核任务已注册，但托盘启动项未完成；可重新安装或运行 -uninstall: %w", err)
+		return fmt.Errorf("未能配置托盘启动项或写入安装状态；请重试: %w", err)
 	}
-	if windowsInstall.start {
-		if !running {
-			out, err := windowsCommand("schtasks.exe", "/Run", "/TN", "Linkgate").CombinedOutput()
-			if err != nil {
-				return fmt.Errorf("启动内核任务失败: %w\n%s", err, decodeWindowsOutput(out))
-			}
-			if err := waitWindowsKernel(cfg, executable); err != nil {
-				return err
-			}
-		}
-		if windowsInstall.tray {
-			_, err = windowsPowerShell(`
-if (@(Get-Process -Name 'linkgate-tray' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:LINKGATE_INSTALL_TRAY }).Count -eq 0) {
+	if windowsInstall.start && windowsInstall.tray {
+		values["MIGRATED_TASK"] = strconv.FormatBool(state.Task != nil)
+		_, err = windowsPowerShell(windowsAssertProcessOwner+`
+$trays = @(Get-Process -Name 'linkgate-tray' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:LINKGATE_INSTALL_TRAY })
+# Direct -install migration may still have the old tray open. Restart only a same-path tray.
+if ($env:LINKGATE_INSTALL_MIGRATED_TASK -eq 'true') {
+    foreach ($tray in $trays) {
+        $live = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $tray.Id)
+        if ($null -eq $live) { continue }
+        if ($live.ExecutablePath -ne $env:LINKGATE_INSTALL_TRAY) { throw '原托盘身份已变化，拒绝停止。' }
+        Assert-LinkgateProcessOwner $live $false
+        Stop-Process -InputObject $tray -Force
+        if (-not $tray.WaitForExit(10000)) { throw '原托盘未退出，请先手动退出托盘再重试。' }
+    }
+    $trays = @()
+}
+if ($trays.Count -eq 0) {
     Start-Process -FilePath $env:LINKGATE_INSTALL_TRAY -ArgumentList ('-config "' + $env:LINKGATE_INSTALL_CONFIG + '"') -WorkingDirectory $env:LINKGATE_INSTALL_DIR
 }
-Start-Sleep -Milliseconds 1000
+Start-Sleep -Milliseconds 250
 if (@(Get-Process -Name 'linkgate-tray' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:LINKGATE_INSTALL_TRAY }).Count -eq 0) { throw '托盘启动后退出，请检查安装文件。' }
 `, values)
-			if err != nil {
+		if err != nil {
+			return err
+		}
+		if !cfg.Admin.Disabled {
+			if err := waitWindowsKernel(cfg, configPath); err != nil {
 				return err
 			}
-		}
-		if windowsInstall.openPanel && !cfg.Admin.Disabled {
-			values["PANEL"] = windowsAdminURL(cfg) + "/__linkgate/ui"
-			if _, err := windowsPowerShell("Start-Process $env:LINKGATE_INSTALL_PANEL", values); err != nil {
-				return fmt.Errorf("内核已运行，但自动打开面板失败: %w", err)
+			if windowsInstall.openPanel {
+				values["PANEL"] = windowsAdminURL(cfg) + "/__linkgate/ui"
+				if _, err := windowsPowerShell("Start-Process $env:LINKGATE_INSTALL_PANEL", values); err != nil {
+					return fmt.Errorf("内核已运行，但自动打开面板失败: %w", err)
+				}
 			}
 		}
 	}
-	if windowsInteractiveTask(registration.LogonType) {
-		fmt.Println("Linkgate 安装完成，使用可见窗口兼容模式；配置与日志保留在用户的 .linkgate 目录。")
+	fmt.Println("Linkgate 安装完成。配置与内核日志保留在用户的 .linkgate 目录。")
+	if !windowsInstall.tray || cfg.Admin.Disabled {
+		fmt.Println("内核不会由托盘自动启动；如需运行，请手动启动 linkgate.exe 并指定配置。")
 	} else {
-		fmt.Println("Linkgate 安装完成。配置与日志保留在用户的 .linkgate 目录；内核以 S4U 后台任务运行，无黑色窗口。")
+		fmt.Println("内核由托盘无窗口启动；不会在运行期自动重启。")
 	}
 	return nil
 }
 
 func uninstallWindows(state windowsState, values map[string]string) error {
-	if state.Task != nil {
-		// 停任务失败不能直接注销，避免留下不可管理的后台进程。
-		for _, args := range [][]string{{"/End", "/TN", "Linkgate"}, {"/Delete", "/TN", "Linkgate", "/F"}} {
-			out, err := windowsCommand("schtasks.exe", args...).CombinedOutput()
-			if err != nil {
-				return fmt.Errorf("停用或注销 Linkgate 任务失败: %w\n%s", err, decodeWindowsOutput(out))
-			}
-		}
+	if err := removeWindowsLegacyTask(state, values); err != nil {
+		return err
 	}
-	_, err := windowsPowerShell(`
+	_, err := windowsPowerShell(windowsAssertProcessOwner+`
+$allowTaskSession = $env:LINKGATE_INSTALL_ALLOW_TASK_SESSION -eq 'true'
+$kernels = @(Get-CimInstance Win32_Process -Filter "Name='linkgate.exe'" | Where-Object {
+    $_.ProcessId -ne [int]$env:LINKGATE_INSTALL_SELF -and $_.ExecutablePath -eq $env:LINKGATE_INSTALL_EXE
+})
+foreach ($kernel in $kernels) {
+    if ([string]$kernel.ProcessId -cne $env:LINKGATE_INSTALL_KERNEL_PID -or
+        [string]$kernel.CommandLine -cne $env:LINKGATE_INSTALL_KERNEL_COMMAND_LINE) {
+        throw '同目录内核进程或使用的配置已变化，拒绝停止。'
+    }
+    Assert-LinkgateProcessOwner $kernel $allowTaskSession
+}
 $shortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Linkgate Tray.lnk'
 if (Test-Path -LiteralPath $shortcut) {
     $ws = New-Object -ComObject WScript.Shell
     if ($ws.CreateShortcut($shortcut).TargetPath -eq $env:LINKGATE_INSTALL_TRAY) { Remove-Item -LiteralPath $shortcut }
 }
-foreach ($name in @('linkgate-tray', 'linkgate')) {
-    $expected = Join-Path $env:LINKGATE_INSTALL_DIR ($name + '.exe')
-    foreach ($p in @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne [int]$env:LINKGATE_INSTALL_SELF -and $_.Path -eq $expected })) {
-        Stop-Process -Id $p.Id -Force
-        if (-not $p.WaitForExit(10000)) { throw '同目录进程未退出，停止卸载。' }
+$trays = @(Get-Process -Name 'linkgate-tray' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:LINKGATE_INSTALL_TRAY })
+foreach ($p in $trays) {
+    $live = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $p.Id)
+    if ($null -eq $live) { continue }
+    if ($live.ExecutablePath -ne $env:LINKGATE_INSTALL_TRAY) { throw '同目录托盘身份已变化，拒绝停止。' }
+    Assert-LinkgateProcessOwner $live $false
+    Stop-Process -InputObject $p -Force
+    if (-not $p.WaitForExit(10000)) { throw '同目录托盘未退出，停止卸载。' }
+}
+foreach ($kernel in $kernels) {
+    $p = Get-Process -Id $kernel.ProcessId -ErrorAction SilentlyContinue
+    if ($null -eq $p) { continue }
+    $current = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $kernel.ProcessId)
+    if ($null -eq $current) { continue }
+    if ($p.Path -ne $env:LINKGATE_INSTALL_EXE -or $current.CreationDate -ne $kernel.CreationDate -or
+        $current.CommandLine -cne $env:LINKGATE_INSTALL_KERNEL_COMMAND_LINE) {
+        throw '同目录内核进程已变化，拒绝停止。'
     }
+    Assert-LinkgateProcessOwner $current $allowTaskSession
+    Stop-Process -InputObject $p -Force
+    if (-not $p.WaitForExit(10000)) { throw '同目录内核未退出，停止卸载。' }
 }
 `, values)
 	if err == nil {
@@ -458,7 +554,7 @@ func checkWindowsPorts(cfg *app.Config) error {
 	for _, address := range addresses {
 		l, err := net.Listen("tcp", address)
 		if err != nil {
-			return fmt.Errorf("Linkgate 监听端口不可用（可能被旧实例或其他程序占用），请先退出旧实例并检查配置；未注册任务: %w", err)
+			return fmt.Errorf("Linkgate 监听端口不可用（可能被旧实例或其他程序占用），请先退出旧实例并检查配置；未修改启动项或计划任务: %w", err)
 		}
 		l.Close()
 	}
@@ -511,37 +607,13 @@ func healthyWindowsKernel(cfg *app.Config, configPath string) bool {
 	return sameWindowsPath(app.ExpandPath(status.ConfigPath), configPath)
 }
 
-func waitWindowsKernel(cfg *app.Config, executable string) error {
-	client := &http.Client{Timeout: time.Second}
-	defer client.CloseIdleConnections()
+func waitWindowsKernel(cfg *app.Config, configPath string) error {
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
-		state, err := inspectWindowsInstall()
-		if err != nil {
-			return err
-		}
-		running := false
-		for _, p := range state.Processes {
-			if sameWindowsPath(p.Path, executable) {
-				running = true
-			}
-		}
-		if running {
-			if cfg.Admin.Disabled {
-				return nil
-			}
-			resp, err := client.Get(windowsAdminURL(cfg) + "/__linkgate/v1/health")
-			if err == nil {
-				resp.Body.Close()
-				if resp.StatusCode == http.StatusOK {
-					return nil
-				}
-			}
+		if healthyWindowsKernel(cfg, configPath) {
+			return nil
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	// 不让失败的首启每分钟重试；配置与任务保留，修复后可重新安装。
-	_, _ = windowsCommand("schtasks.exe", "/End", "/TN", "Linkgate").CombinedOutput()
-	_, _ = windowsCommand("schtasks.exe", "/Change", "/TN", "Linkgate", "/DISABLE").CombinedOutput()
-	return fmt.Errorf("内核启动后未通过健康检查，已停用任务以避免反复失败；请检查 ~/.linkgate/kernel.log 与配置端口，再重新安装")
+	return fmt.Errorf("托盘未能连接内核；请查看 %%LOCALAPPDATA%%\\Linkgate\\logs\\tray.log 和 ~/.linkgate/kernel.log，修复后在托盘中选择「重试连接」")
 }

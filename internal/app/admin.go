@@ -38,6 +38,7 @@ type AdminServer struct {
 	startedAt      time.Time
 	version        string
 	prober         Prober
+	updater        *updateService
 }
 
 // Prober 是即时探测能力（由 HealthMonitor 实现）。
@@ -66,7 +67,10 @@ func NewAdminServer(cfg *Config, engine *Engine, store *Store, events *EventLog,
 // SetVersion 让 main 把构建版本传给面板。
 func (a *AdminServer) SetVersion(v string) {
 	a.mu.Lock()
-	a.version = v
+	if a.version != v {
+		a.version = v
+		a.updater = nil
+	}
 	a.mu.Unlock()
 }
 
@@ -112,6 +116,8 @@ func (a *AdminServer) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/__linkgate/v1/health", a.handleHealth)
 	mux.HandleFunc("/__linkgate/v1/status", a.auth(a.handleStatus))
+	mux.HandleFunc("/__linkgate/v1/update/check", a.auth(a.handleUpdate(http.MethodPost)))
+	mux.HandleFunc("/__linkgate/v1/update/status", a.auth(a.handleUpdate(http.MethodGet)))
 	mux.HandleFunc("/__linkgate/v1/events", a.auth(a.handleEvents))
 	mux.HandleFunc("/__linkgate/v1/settings", a.auth(a.handleSettings))
 	mux.HandleFunc("/__linkgate/v1/stats", a.auth(a.handleStats))
@@ -248,6 +254,40 @@ func (a *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		PendingRestart: pending,
 		LastSeq:        a.events.LastSeq(),
 	})
+}
+
+func (a *AdminServer) handleUpdate(method string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		if a.cfg.Admin.Disabled {
+			a.mu.Unlock()
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method != method {
+			a.mu.Unlock()
+			w.Header().Set("Allow", method)
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 " + method})
+			return
+		}
+		if a.updater == nil {
+			a.updater = newUpdateService(a.version, a.events)
+		}
+		updater := a.updater
+		a.mu.Unlock()
+
+		if method == http.MethodGet {
+			writeJSON(w, http.StatusOK, updater.snapshot())
+			return
+		}
+		status := updater.start()
+		if status.State == "checking" {
+			w.Header().Set("Retry-After", "1")
+			writeJSON(w, http.StatusAccepted, status)
+			return
+		}
+		writeJSON(w, http.StatusOK, status)
+	}
 }
 
 func (a *AdminServer) handleEvents(w http.ResponseWriter, r *http.Request) {

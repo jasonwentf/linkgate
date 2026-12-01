@@ -2,67 +2,118 @@ package main
 
 import (
 	"errors"
-	"reflect"
+	"flag"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestWindowsRegistrationFallback(t *testing.T) {
-	methods := []windowsRegistrationMethod{windowsRegisterXML, windowsRegisterPowerShell, windowsRegisterInteractive}
-	for success := range methods {
-		t.Run(string(methods[success]), func(t *testing.T) {
-			var calls []windowsRegistrationMethod
-			result, err := registerWindowsTaskWithFallback(func(method windowsRegistrationMethod) error {
-				calls = append(calls, method)
-				if method == methods[success] {
-					return nil
+func TestWindowsLegacyTaskCleanup(t *testing.T) {
+	const sid, exe = "S-1-5-21-test", `C:\Linkgate\linkgate.exe`
+	owned := windowsTask{UserID: sid, Execute: `c:/linkgate/LINKGATE.EXE`, ActionCount: 1}
+	otherUser, otherInstall, otherActions := owned, owned, owned
+	otherUser.UserID, otherInstall.Execute, otherActions.ActionCount = "different-user", `C:\Portable\linkgate.exe`, 2
+	failed := errors.New("cleanup failed")
+	for _, tt := range []struct {
+		name     string
+		task     *windowsTask
+		remove   bool
+		fail     error
+		wantFail bool
+	}{
+		{name: "absent"},
+		{name: "same SID and path", task: &owned, remove: true},
+		{name: "stop failed", task: &owned, remove: true, fail: failed, wantFail: true},
+		{name: "another SID", task: &otherUser, wantFail: true},
+		{name: "another installation", task: &otherInstall, wantFail: true},
+		{name: "other actions", task: &otherActions, wantFail: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			err := cleanupWindowsLegacyTask(tt.task, sid, exe, func(task *windowsTask) error {
+				calls++
+				if task != tt.task {
+					t.Fatal("cleanup did not receive the verified task")
 				}
-				return errors.New("完整 stderr：拒绝访问\n详细信息第二行\n末尾标记")
+				return tt.fail
 			})
-			if err != nil || !reflect.DeepEqual(calls, methods[:success+1]) {
-				t.Fatalf("calls=%v err=%v", calls, err)
-			}
-			wantMode := "S4U"
-			if success == 2 {
-				wantMode = "Interactive"
-			}
-			if result.LogonType != wantMode || result.Method != methods[success] {
-				t.Fatalf("result=%+v", result)
-			}
-			if success > 0 && (!strings.Contains(result.Diagnostics, "第二行") || !strings.Contains(result.Diagnostics, "末尾标记")) {
-				t.Fatal("lost prior native stderr")
+			if (err != nil) != tt.wantFail || (calls == 1) != tt.remove || calls > 1 || tt.fail != nil && !errors.Is(err, tt.fail) {
+				t.Fatalf("calls=%d err=%v", calls, err)
 			}
 		})
 	}
 }
 
-func TestWindowsRegistrationAllFailuresPreserved(t *testing.T) {
-	_, err := registerWindowsTaskWithFallback(func(method windowsRegistrationMethod) error {
-		return errors.New(string(method) + " 拒绝访问\n" + strings.Repeat("完整中文原文", 2000) + "\n最后一行")
-	})
-	if err == nil {
-		t.Fatal("expected registration failure")
+func TestWindowsStartupMigrationRequiresExplicitChoice(t *testing.T) {
+	dir := t.TempDir()
+	legacy := []byte("\xef\xbb\xbf" + `{"Autostart":true,"Tray":false}`)
+	if err := os.WriteFile(filepath.Join(dir, "install-state.json"), legacy, 0600); err != nil {
+		t.Fatal(err)
 	}
-	for _, method := range []windowsRegistrationMethod{windowsRegisterXML, windowsRegisterPowerShell, windowsRegisterInteractive} {
-		if !strings.Contains(err.Error(), string(method)+" 拒绝访问") {
-			t.Fatalf("missing %s failure", method)
-		}
+	for _, tt := range []struct {
+		arg         string
+		wantConsent bool
+	}{
+		{},
+		{arg: "-install-start=false"},
+		{arg: "-install-tray=true", wantConsent: true},
+		{arg: "-install-tray", wantConsent: true},
+		{arg: "-install-autostart=true", wantConsent: true},
+		{arg: "-install-autostart=false", wantConsent: true},
+	} {
+		t.Run(tt.arg, func(t *testing.T) {
+			flags := flag.NewFlagSet("test", flag.ContinueOnError)
+			flags.Bool("install", false, "")
+			flags.Bool("install-tray", true, "")
+			flags.Bool("install-autostart", true, "")
+			flags.Bool("install-start", true, "")
+			args := []string{"-install"}
+			if tt.arg != "" {
+				args = append(args, tt.arg)
+			}
+			if err := flags.Parse(args); err != nil {
+				t.Fatal(err)
+			}
+			err := verifyWindowsStartupMigration(dir, nil, "", windowsFlagExplicit(flags, "install-tray", "install-autostart"))
+			if tt.wantConsent && err != nil || !tt.wantConsent && (err == nil || !strings.Contains(err.Error(), "显式指定")) {
+				t.Fatalf("consent=%t err=%v", tt.wantConsent, err)
+			}
+		})
 	}
-	if strings.Count(err.Error(), "最后一行") != 3 || strings.Count(err.Error(), "完整中文原文") != 6000 {
-		t.Fatal("stderr truncated")
+	if data, err := os.ReadFile(filepath.Join(dir, "install-state.json")); err != nil || string(data) != string(legacy) {
+		t.Fatal("preflight changed the old state")
 	}
 }
 
-func TestWindowsInteractiveCompatibilityMode(t *testing.T) {
-	for _, mode := range []string{"S4U", "Interactive", "InteractiveToken"} {
-		if !supportedWindowsTask(mode) {
-			t.Fatalf("healthy task cannot reenter: %s", mode)
+func TestWindowsStartupMigrationWithoutMetadata(t *testing.T) {
+	dir := t.TempDir()
+	if err := verifyWindowsStartupMigration(dir, nil, "", false); err != nil {
+		t.Fatalf("fresh installs accept defaults: %v", err)
+	}
+	task := &windowsTask{LogonTrigger: true}
+	if err := verifyWindowsStartupMigration(dir, task, "", false); err == nil {
+		t.Fatal("an old logon task without a tray startup entry requires an explicit choice")
+	}
+	if err := verifyWindowsStartupMigration(dir, task, `C:\Linkgate\linkgate-tray.exe`, false); err != nil {
+		t.Fatalf("a compatible old installation accepts defaults: %v", err)
+	}
+}
+
+func TestWindowsStartupSelection(t *testing.T) {
+	for _, autostart := range []bool{false, true} {
+		for _, tray := range []bool{false, true} {
+			err := validateWindowsStartup(autostart, tray)
+			if autostart && !tray {
+				if err == nil || !strings.Contains(err.Error(), "内核由托盘拉起") || !strings.Contains(err.Error(), "启用托盘或取消登录自启") {
+					t.Fatalf("a direct CLI request for autostart without the tray needs a clear error and a way out, got %v", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	if supportedWindowsTask("Password") || windowsInteractiveTask("S4U") {
-		t.Fatal("unexpected logon mode")
-	}
-	if !strings.Contains(windowsInteractiveWarning, "可见命令行窗口") || !strings.Contains(windowsInteractiveWarning, "关闭该窗口会停止内核") {
-		t.Fatal("degraded mode must warn about its visible window")
+	if windowsTrayRegistration != "tray-supervised" {
+		t.Fatal("unexpected install-state registration method")
 	}
 }

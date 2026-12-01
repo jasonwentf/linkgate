@@ -1,58 +1,75 @@
-﻿# Parser and pure-helper tests only. Does not install, stop processes, access
-# GitHub, register tasks, or read ~/.linkgate. Run with PowerShell 5.1+ / pwsh.
+﻿# Parser and pure-helper tests. No installation, user config or Windows state is touched.
 param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 foreach ($file in @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1')) {
     $tokens = $null
     $errors = $null
-    $null = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+    $null = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
     if ($errors.Count -gt 0) { throw ($errors | Out-String) }
 }
 . (Join-Path $PSScriptRoot 'common.ps1')
-foreach ($case in @(
-    @('0.2.2', '0.2.1', 1), @('v0.2.2', '0.2.2', 0),
-    @('0.10.0', '0.9.9', 1), @('0.2.2-next', '0.2.2', -1),
-    @('1.0.0-alpha.2', '1.0.0-alpha.10', -1),
-    @('1.0.0-alpha.10', '1.0.0-beta', -1),
-    @('1.0.0-1', '1.0.0-alpha', -1), @('1.0.0-alpha', '1.0.0-alpha.1', -1),
-    @('1.0.0+one', '1.0.0+two', 0), @('0.2.1', '0.2.2', -1)
-)) {
-    $actual = Compare-LinkgateVersion $case[0] $case[1]
-    if ($actual -ne $case[2]) { throw "Version comparison failed: $case => $actual" }
+$helper = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'setup-helper.ps1'), [ref]$tokens, [ref]$errors)
+foreach ($name in @('Resolve-InstallerAutostart', 'Assert-LinkgateRegistration')) {
+    $node = $helper.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $false)
+    $body = $node.Body.Extent.Text
+    Set-Item -Path "Function:$name" -Value ([scriptblock]::Create($body.Substring(1, $body.Length - 2)))
 }
-foreach ($invalid in @('garbage', '01.2.3', '1.2', '1.2.3-01', '1.2.3-alpha..1')) {
-    $rejected = $false
-    try { $null = ConvertTo-LinkgateVersion $invalid } catch { $rejected = $true }
-    if (-not $rejected) { throw "Accepted invalid version: $invalid" }
-}
-# Mock only OS boundaries to verify config recovery and task-owner checks.
+
 $testSid = 'S-1-5-21-test-only'
 $install = [IO.Path]::Combine([IO.Path]::GetTempPath(), 'linkgate-script-test')
-function Get-Content { return '{"Config":"custom-config.yaml"}' }
-function Get-ScheduledTask {
-    return [PSCustomObject]@{ Principal = [PSCustomObject]@{ UserId = $testSid }; Actions = @([PSCustomObject]@{ Execute = (Join-Path $install 'linkgate.exe'); Arguments = '-config "old custom config.yaml"' }) }
+$script:state = $null
+$script:task = $null
+$script:hasShortcut = $false
+$script:hasKernel = $false
+function Get-Content { return ($script:state | ConvertTo-Json) }
+function Get-ScheduledTask { return $script:task }
+function Get-LinkgateStartupShortcut { return (Join-Path $install 'mock-startup.lnk') }
+function Test-Path {
+    param($LiteralPath)
+    if ($LiteralPath -eq (Join-Path $install 'install-state.json')) { return $null -ne $script:state }
+    if ($LiteralPath -eq (Join-Path $install 'linkgate.exe')) { return $script:hasKernel }
+    if ($LiteralPath -eq (Get-LinkgateStartupShortcut)) { return $script:hasShortcut }
+    throw 'Unexpected path in test.'
 }
-# Get-LinkgateTask normally obtains the SID from WindowsIdentity; this adapter
-# replaces that expression for pure tests, without calling any Windows API.
 $taskBody = (Get-Command Get-LinkgateTask).ScriptBlock.ToString().Replace('[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value', '$testSid')
 Set-Item -Path Function:Get-LinkgateTask -Value ([scriptblock]::Create($taskBody))
-function Test-Path { return $true }
-if ((Get-LinkgateConfig $install) -ne 'custom-config.yaml') { throw 'Install state config path not retained.' }
-function Test-Path { return $false }
-if ((Get-LinkgateConfig $install) -ne 'old custom config.yaml') { throw 'Legacy task config path not recovered.' }
-function Get-ScheduledTask {
-    return [PSCustomObject]@{ Principal = [PSCustomObject]@{ UserId = $testSid }; Actions = @([PSCustomObject]@{ Execute = 'another-installation.exe'; Arguments = '' }) }
+
+if ((Resolve-InstallerAutostart $install 'keep') -ne 'true') { throw 'Fresh silent install should default to login startup.' }
+$script:hasKernel = $true
+if ((Resolve-InstallerAutostart $install 'keep') -ne 'false') { throw 'Unknown existing installation must not acquire auto-start.' }
+$script:task = [PSCustomObject]@{
+    State = 'Ready'
+    Principal = [PSCustomObject]@{ UserId = $testSid }
+    Actions = @([PSCustomObject]@{ Execute = (Join-Path $install 'linkgate.exe'); Arguments = '-config "old custom config.yaml"' })
+    Triggers = @([PSCustomObject]@{ Enabled = $true; CimClass = [PSCustomObject]@{ CimClassName = 'MSFT_TaskLogonTrigger' } })
 }
+if ((Get-LinkgateConfig $install) -ne 'old custom config.yaml') { throw 'Legacy task config path not recovered.' }
+$rejected = $false
+try { $null = Resolve-InstallerAutostart $install 'keep' } catch { $rejected = $_.Exception.Message -like '*不支持无托盘登录自启*' }
+if (-not $rejected) { throw 'Legacy task without a tray must not be silently translated.' }
+$script:hasShortcut = $true
+if ((Resolve-InstallerAutostart $install 'keep') -ne 'true') { throw 'Existing shortcut should preserve login startup.' }
+$script:hasShortcut = $false
+$script:task.Actions[0].Execute = 'another-installation.exe'
 $rejected = $false
 try { $null = Get-LinkgateTask $install } catch { $rejected = $true }
 if (-not $rejected) { throw 'Accepted a task targeting another installation.' }
-# 读取版本资源不会执行 EXE（尤其不能启动 windowsgui 托盘）。
-function Get-Item { return [PSCustomObject]@{ VersionInfo = [PSCustomObject]@{ FileVersion = '1.2.3-rc.1' } } }
-if ((Get-LinkgateVersion 'not-executed.exe' 'linkgate-tray') -ne '1.2.3-rc.1') { throw 'Tray FileVersion was not used.' }
-if ((Get-LinkgateVersion 'not-executed.exe' 'linkgate') -ne '1.2.3-rc.1') { throw 'Kernel FileVersion was not used.' }
-function Get-Item { return [PSCustomObject]@{ VersionInfo = [PSCustomObject]@{ FileVersion = '' } } }
+$script:task = $null
+
+$script:state = @{ Config = 'custom-config.yaml'; Autostart = $false; Tray = $true; RegistrationMethod = 'tray-supervised' }
+if ((Get-LinkgateConfig $install) -ne 'custom-config.yaml') { throw 'Install state config path not retained.' }
+if ((Resolve-InstallerAutostart $install 'keep') -ne 'false') { throw 'Silent reinstall should preserve disabled login startup.' }
+Assert-LinkgateRegistration $install @{ Config = 'custom-config.yaml'; Autostart = 'false' }
+$script:state.RegistrationDiagnostic = 'retired-field'
 $rejected = $false
-try { $null = Get-LinkgateVersion 'never-run-tray.exe' 'linkgate-tray' } catch { $rejected = $true }
-if (-not $rejected) { throw 'Missing tray resource did not fail without executing it.' }
-Write-Host 'PASS: PowerShell parser, semantic versions, config recovery, task isolation and FileVersion. Windows installation was not executed.'
+try { Assert-LinkgateRegistration $install @{ Config = 'custom-config.yaml'; Autostart = 'false' } } catch { $rejected = $true }
+if (-not $rejected) { throw 'Accepted retired registration metadata.' }
+$script:state = @{ Config = 'custom-config.yaml'; Autostart = $true; Tray = $false }
+$rejected = $false
+try { $null = Resolve-InstallerAutostart $install 'keep' } catch { $rejected = $_.Exception.Message -like '*不支持无托盘登录自启*' }
+if (-not $rejected) { throw 'Accepted unmappable prior metadata without a user selection.' }
+if ((Resolve-InstallerAutostart $install 'false') -ne 'false' -or (Resolve-InstallerAutostart $install 'true') -ne 'true') {
+    throw 'An explicit user choice should resolve incompatible legacy metadata.'
+}
+Write-Host 'PASS: PowerShell parser, config recovery, task ownership, startup migration, and tray registration validation.'

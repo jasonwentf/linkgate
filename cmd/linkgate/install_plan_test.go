@@ -1,9 +1,6 @@
 package main
 
 import (
-	"encoding/xml"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,76 +8,6 @@ import (
 
 	"linkgate/internal/app"
 )
-
-func TestWindowsTaskXML(t *testing.T) {
-	const exe = `C:\用户 & apps\Linkgate\linkgate.exe`
-	const config = `C:\用户 & apps\custom config.yaml`
-	const dir = `C:\用户 & apps\Linkgate`
-	for _, autostart := range []bool{false, true} {
-		t.Run(map[bool]string{false: "manual", true: "logon"}[autostart], func(t *testing.T) {
-			text := windowsTaskXML("S-1-5-21-test", exe, config, dir, autostart)
-			var task struct {
-				Principals struct {
-					Principal struct {
-						UserID    string `xml:"UserId"`
-						LogonType string
-						RunLevel  string
-					}
-				}
-				Triggers struct {
-					LogonTrigger []struct {
-						UserID string `xml:"UserId"`
-					}
-				}
-				Settings struct {
-					MultipleInstancesPolicy string
-					ExecutionTimeLimit      string
-					RestartOnFailure        struct {
-						Interval string
-						Count    int
-					}
-				}
-				Actions struct {
-					Exec struct {
-						Command          string
-						Arguments        string
-						WorkingDirectory string
-					}
-				}
-			}
-			decoder := xml.NewDecoder(strings.NewReader(text))
-			decoder.CharsetReader = func(charset string, input io.Reader) (io.Reader, error) {
-				if strings.EqualFold(charset, "UTF-16") {
-					return input, nil
-				}
-				return nil, fmt.Errorf("unexpected charset %s", charset)
-			}
-			if err := decoder.Decode(&task); err != nil {
-				t.Fatal(err)
-			}
-			p := task.Principals.Principal
-			if p.LogonType != "S4U" || p.UserID != "S-1-5-21-test" || p.RunLevel != "LeastPrivilege" {
-				t.Fatalf("principal: %+v", p)
-			}
-			if (len(task.Triggers.LogonTrigger) == 1) != autostart {
-				t.Fatal("logon trigger did not follow option")
-			}
-			if autostart && task.Triggers.LogonTrigger[0].UserID != p.UserID {
-				t.Fatal("logon belongs to another user")
-			}
-			a := task.Actions.Exec
-			if a.Command != exe || a.Arguments != `-config "`+config+`"` || a.WorkingDirectory != dir {
-				t.Fatalf("escaping: %+v", a)
-			}
-			if task.Settings.RestartOnFailure.Count != 255 || task.Settings.RestartOnFailure.Interval != "PT1M" || task.Settings.ExecutionTimeLimit != "PT0S" || task.Settings.MultipleInstancesPolicy != "IgnoreNew" {
-				t.Fatal("unexpected lifecycle settings")
-			}
-			if strings.Contains(text, "InteractiveToken") || strings.Contains(text, "Password") {
-				t.Fatal("interactive/password task")
-			}
-		})
-	}
-}
 
 func TestWindowsInstallIsolation(t *testing.T) {
 	exe := `C:\Linkgate\linkgate.exe`
@@ -110,6 +37,32 @@ func TestWindowsInstallIsolation(t *testing.T) {
 	}
 	if sameWindowsPath("", "") {
 		t.Fatal("unknown executable paths must not match")
+	}
+}
+
+func TestWindowsProcessOwners(t *testing.T) {
+	const exe, sid = `C:\Linkgate\linkgate.exe`, "current-sid"
+	for _, tt := range []struct {
+		name      string
+		path, sid string
+		session   uint32
+		s4u       bool
+		wantError bool
+	}{
+		{"current owner and session", exe, sid, 2, false, false},
+		{"known legacy S4U session", exe, sid, 0, true, false},
+		{"session zero without an S4U task", exe, sid, 0, false, true},
+		{"other session", exe, sid, 3, true, true},
+		{"other user", exe, "foreign-sid", 2, false, true},
+		{"unknown user", exe, "", 2, false, true},
+		{"portable process skipped for uninstall", `C:\Portable\linkgate.exe`, "", 0, false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			process := windowsProcess{Path: tt.path, OwnerSID: tt.sid, SessionID: tt.session}
+			if err := verifyWindowsProcessOwners([]windowsProcess{process}, exe, sid, 2, tt.s4u); (err != nil) != tt.wantError {
+				t.Fatalf("wanted error=%t, got %v", tt.wantError, err)
+			}
+		})
 	}
 }
 

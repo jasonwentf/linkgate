@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check Go formatting
+        run: |
+          unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
+          if [[ -n "$unformatted" ]]; then
+            printf 'Run gofmt on:\n%s\n' "$unformatted" >&2
+            exit 1
+          fi
+
+      - name: Go tests with race detector
+        run: go test ./... -race -count=1
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck
+
+      - name: Check shell scripts
+        run: |
+          # Lint the sourced version helper where both its outputs are used.
+          find deploy scripts -type f -name '*.sh' ! -path 'deploy/macos/version.sh' -print0 |
+            xargs -0 shellcheck -x -P SCRIPTDIR
+          shellcheck -a -x -P SCRIPTDIR deploy/macos/version-test.sh
+
+      - name: Test Linux package scripts
+        run: bash deploy/linux-packaging-test.sh
+
+      - name: Verify systemd unit
+        run: |
+          go build -o "$RUNNER_TEMP/linkgate" ./cmd/linkgate
+          sudo install -m 0755 "$RUNNER_TEMP/linkgate" /usr/bin/linkgate
+          systemd-analyze verify --recursive-errors=no deploy/linkgate.service

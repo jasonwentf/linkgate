@@ -116,7 +116,7 @@ func TestWindowsIconRejectsInvalidPNG(t *testing.T) {
 }
 
 func TestTrayVersionDefaultAndLdflags(t *testing.T) {
-	if version != "0.3.0" || version != app.Version {
+	if version != "0.4.0" || version != app.Version {
 		t.Fatalf("tray=%s app=%s", version, app.Version)
 	}
 	bin := filepath.Join(t.TempDir(), "linkgate-tray")

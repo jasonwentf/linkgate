@@ -21,7 +21,7 @@ try {
     $env:USERPROFILE = Join-Path $root 'fake-profile'
     $install = Join-Path $root 'fake-install'
     $temporary = Join-Path $session 'linkgate-configure-error.log'
-    $message = "schtasks XML: 拒绝访问`nPowerShell S4U: 完整原文第二行`n末尾标记"
+    $message = "清理旧 Linkgate 任务失败：拒绝访问`n托盘启动：完整原文第二行`n末尾标记"
     Save-InstallerError $message $temporary $install
     $name = 'is-test.tmp-linkgate-configure-error.log'
     $persistent = Join-Path (Join-Path $env:USERPROFILE '.linkgate\install-errors') $name
@@ -31,8 +31,19 @@ try {
         if (-not (Test-Path -LiteralPath $copy)) { throw 'Error copy did not survive temporary-file cleanup.' }
         if ((Get-Content -LiteralPath $copy -Raw).TrimEnd([char[]]"`r`n") -ne $message) { throw 'Persistent diagnostic was truncated or garbled.' }
     }
+    $untouched = Join-Path $root 'read-only-install'
+    $prepareError = Join-Path $session 'linkgate-prepare-error.log'
+    Save-InstallerError $message $prepareError $untouched -OutsideInstallDir
+    if ((Test-Path -LiteralPath $untouched) -or
+        -not (Test-Path -LiteralPath (Join-Path (Join-Path $env:USERPROFILE '.linkgate\install-errors') 'is-test.tmp-linkgate-prepare-error.log'))) {
+        throw 'Read-only rejection must persist its diagnostic without touching the installation.'
+    }
     # Native stderr 在 PS5.1 + Stop 下也不能提前终止或死锁；两路输出均超过管道缓冲区。
-    $shell = (Get-Command powershell.exe).Source
+    $shell = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+        (Get-Command powershell.exe).Source
+    } else {
+        (Get-Process -Id $PID).Path
+    }
     $script = '[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Console]::WriteLine("stdout中文" + ("o" * 100000)); [Console]::Error.WriteLine("stderr完整中文" + ("x" * 200000) + "末尾标记"); exit 23'
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
     $rejected = $false

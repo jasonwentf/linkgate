@@ -74,26 +74,13 @@ archives:
         formats: [none]
       - goos: darwin
         formats: [none]
+    # 便携 zip：纯二进制 + 文档 + 示例配置。0.4.0 起安装/更新脚本（bat/ps1）已退役，
+    # 安装走 Inno 向导，更新走托盘检查更新；便携包不提供注册启动项能力。
     files:
       - LICENSE
       - README.md
       - README.zh.md
       - configs/linkgate.example.yaml
-      - src: deploy/windows/common.ps1
-        dst: .
-        strip_parent: true
-      - src: deploy/windows/transaction.ps1
-        dst: .
-        strip_parent: true
-      - src: deploy/windows/install.ps1
-        dst: .
-        strip_parent: true
-      - src: deploy/windows/update.ps1
-        dst: .
-        strip_parent: true
-      - src: deploy/windows/*.bat
-        dst: .
-        strip_parent: true
   - id: unix-pkg
     ids: [kernel, tray]
     allow_different_binary_count: true # Linux is kernel-only.
@@ -147,6 +134,8 @@ release:
   header: |
     **Most-used downloads** — [Linkgate-Setup-{{ .Version }}-win64.exe](https://github.com/jasonwentf/linkgate/releases/download/v{{ .Version }}/Linkgate-Setup-{{ .Version }}-win64.exe)（Windows 向导安装器）· [Linkgate-{{ .Version }}.dmg](https://github.com/jasonwentf/linkgate/releases/download/v{{ .Version }}/Linkgate-{{ .Version }}.dmg)（macOS 拖拽安装）
   name_template: "v{{ .Version }}"
+  # rc/beta/alpha 等含预发布后缀的 tag 自动标为 prerelease，防止污染 releases/latest。勿删。
+  prerelease: auto
 
 snapshot:
   version_template: "{{ incpatch .Version }}-next"

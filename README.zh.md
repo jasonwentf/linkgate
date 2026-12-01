@@ -204,8 +204,8 @@ groups:
 
 ### macOS（launchd）
 
-1. 从 [Releases](https://github.com/jasonwentf/linkgate/releases) 下载 `Linkgate-x.y.z.dmg`（例如 `Linkgate-0.3.0.dmg`），双击挂载后将 `Linkgate.app` 拖入 **Applications**（应用程序）目录。
-2. 首次启动必须从 **Applications** 中双击打开，不能直接在挂载的 DMG 窗口里运行，否则托盘会拒绝注册 `launchd` 服务。由于应用尚未签名和公证，首次打开会被 Gatekeeper 拦截：请在 Applications 中右键点击 `Linkgate.app` 选择“打开”，在弹出的确认框中再次点击“打开”即可放行（只需操作一次）。
+1. 从 [Releases](https://github.com/jasonwentf/linkgate/releases) 下载 `Linkgate-x.y.z.dmg`（例如 `Linkgate-0.4.0.dmg`），双击挂载后将 `Linkgate.app` 拖入 **Applications**（应用程序）目录。
+2. 首次启动必须从 **Applications** 中双击打开，不能直接在挂载的 DMG 窗口里运行，否则托盘会拒绝注册 `launchd` 服务。由于应用尚未签名和公证，首次打开会被 Gatekeeper 拦截：请打开 **系统设置 → 隐私与安全性**，找到「已阻止 Linkgate」的提示并点击“仍要打开”（较早版本的 macOS 可以在 Applications 中右键点击 `Linkgate.app` 选择“打开”）。只需操作一次。
 3. 首次启动时，托盘会将内核注册为用户级 `LaunchAgent` 并在后台拉起，随后顶部菜单栏会出现 Linkgate 图标。
 
 如果习惯命令行安装，Releases 中仍保留 `tar.gz` 压缩包，仓库内的 `./scripts/install-macos.sh` 与 `./scripts/uninstall-macos.sh` 脚本也继续可用。
@@ -216,14 +216,16 @@ groups:
 
 Windows 10 与 Windows 11（64 位）推荐使用向导安装器，不需要安装 Go 环境，也不需要管理员权限。
 
-1. 打开 [Releases](https://github.com/jasonwentf/linkgate/releases)，下载 `Linkgate-Setup-x.y.z-win64.exe`（例如 `Linkgate-Setup-0.3.0-win64.exe`）。
+1. 打开 [Releases](https://github.com/jasonwentf/linkgate/releases)，下载 `Linkgate-Setup-x.y.z-win64.exe`（例如 `Linkgate-Setup-0.4.0-win64.exe`）。
 2. 双击运行安装器。由于安装器尚未签名，SmartScreen 会弹出“Windows 已保护你的电脑”，点击 **更多信息**，再点击 **仍要运行**。
-3. 从欢迎页起连续点击三次 **下一步**，再点击 **安装**。安装页默认勾选开机自启与创建托盘；在完成页保持勾选“立即启动 Linkgate 并打开面板”，点击 **完成**。
+3. 从欢迎页起连续点击三次 **下一步**，再点击 **安装**。安装页默认勾选「登录后自动启动托盘和内核」；在完成页保持勾选“立即启动 Linkgate 并打开面板”，点击 **完成**。
 4. 启动后，桌面右下角会常驻彩色的 Linkgate 托盘图标（若被折叠可先点托盘区的 `^` 箭头）。首次安装的配置文件位于 `~/.linkgate\config.yaml`，初始 `groups` 为空，按面板引导添加服务与线路即可。
 
-程序安装在 `%LOCALAPPDATA%\Linkgate`。安装器底层调用 `linkgate.exe -install`（卸载对应 `linkgate.exe -uninstall`）：内核以 S4U 计划任务在后台运行，不弹黑色命令行窗口；托盘是 `windowsgui` 程序。重装或升级时会自动保留已有的配置与令牌。
+程序安装在 `%LOCALAPPDATA%\Linkgate`。`linkgate.exe -install` 不再注册计划任务。勾选「登录后自动启动托盘和内核」后，Windows 通过启动文件夹的快捷方式打开托盘；若管理端口空闲，托盘会无窗口启动内核。运行中手动停止内核，不会被托盘自动拉起；需要时可点击「重试连接」。
 
-**便携包与更新**：Releases 里同时保留 `linkgate_x.y.z_windows_amd64.zip` 作为便携备选，包内的 `install.bat` 内部同样调用 `linkgate.exe -install`。版本检查与更新仍通过 `%LOCALAPPDATA%\Linkgate` 目录下的 `check-update.bat` 和 `update.bat` 完成。
+重装或升级会保留配置与令牌。若旧的 Linkgate 计划任务属于当前 Windows 用户和当前安装，安装器会移除它。安装期间命令行窗口仍可能短暂闪过，但托盘拉起的内核不会常驻黑框。托盘日志位于 `%LOCALAPPDATA%\Linkgate\logs\tray.log`。
+
+**便携包与更新**：Releases 仍保留 `linkgate_x.y.z_windows_amd64.zip` 作为便携备选（仅二进制与示例配置，不注册启动项；需要安装请使用向导安装器）。可在托盘菜单选择「检查更新」，有新版时打开发布页；托盘不会自动下载或安装更新。
 
 ### Linux（systemd）
 
@@ -231,7 +233,7 @@ Windows 10 与 Windows 11（64 位）推荐使用向导安装器，不需要安�
 
 ```bash
 make build
-sudo cp bin/linkgate /usr/local/bin/
+sudo cp bin/linkgate /usr/bin/linkgate
 sudo mkdir -p /etc/linkgate /var/lib/linkgate
 sudo cp configs/linkgate.example.yaml /etc/linkgate/config.yaml
 sudo vi /etc/linkgate/config.yaml
@@ -241,7 +243,11 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now linkgate
 ```
 
-随附的 `linkgate.service` 默认开启了 `ProtectSystem=strict` 沙箱保护，仅将 `/etc/linkgate` 与 `/var/lib/linkgate` 设为可写路径，既满足管理面板在线保存配置与生成 `.bak` 备份的需求，又限制了进程的额外文件系统权限。
+`linkgate.service` 会在启动前检查配置，并通过 `ProtectSystem=strict` 仅将 `/etc/linkgate` 和 `/var/lib/linkgate` 设为可写路径。
+
+从 0.3.0 或更早版本的 `.deb` 或 `.rpm` 包升级时，旧包的卸载脚本会停止并禁用 Linkgate 一次。在 RPM 系统上，这可能发生在新包尝试重启服务之后。升级完成后，如需继续运行服务，请执行一次 `sudo systemctl enable --now linkgate`。
+
+从本版本或更新版本升级时，只有正在运行的 Linkgate 才会重启。已经停止的服务不会启动，即使设置了开机自启。升级不会改变开机自启设置。
 
 ## 管理 API 参考
 

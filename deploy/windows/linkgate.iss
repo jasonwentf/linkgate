@@ -32,6 +32,7 @@ SolidCompression=yes
 CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
+SetupMutex=Linkgate.Setup
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -43,38 +44,34 @@ ButtonInstall=安装(&I)
 ButtonFinish=完成(&F)
 ButtonCancel=取消
 WelcomeLabel1=欢迎使用 [name] 安装向导
-WelcomeLabel2=本向导将为当前用户安装 [name/ver]。%n%n默认内核在后台运行；系统策略不允许 S4U 时，会明确提示启用可见窗口兼容模式。升级会停止本安装的内核与托盘；请先完成正在进行的请求。配置、令牌和日志不会被覆盖。
+WelcomeLabel2=本向导将为当前用户安装 [name/ver]。%n%n登录后启动托盘时，托盘会在无窗口模式下启动并监管内核。升级会停止本安装的内核与托盘；请先完成正在进行的请求。配置、令牌和日志不会被覆盖。
 WizardSelectDir=选择安装位置
 SelectDirDesc=将 [name] 安装在哪里？
 SelectDirLabel3=点击“下一步”继续，或点击“浏览”选择其他目录。
 WizardSelectTasks=选择附加任务
-SelectTasksDesc=需要安装哪些启动项？
-SelectTasksLabel2=勾选需要的选项，然后点击“下一步”。
+SelectTasksDesc=选择是否在登录时启动 Linkgate。
+SelectTasksLabel2=启用后，登录时托盘会无窗口启动内核；取消则不创建登录启动项，可在开始菜单手动启动。
 WizardReady=准备安装
 ReadyLabel1=已准备好在你的计算机上安装 [name]。
 ReadyLabel2a=点击“安装”继续，或点击“上一步”修改设置。
 WizardInstalling=正在安装
 InstallingLabel=正在安装 [name]，请稍候。
 FinishedHeadingLabel=[name] 安装完成
-FinishedLabelNoIcons=Linkgate 已安装。点击“完成”启动后台内核、托盘并打开面板，然后添加你自己的服务与线路。
-FinishedLabel=Linkgate 已安装。点击“完成”启动后台内核、托盘并打开面板，然后添加你自己的服务与线路。
+FinishedLabelNoIcons=Linkgate 已安装。也可以从开始菜单打开 Linkgate 托盘。
+FinishedLabel=Linkgate 已安装。也可以从开始菜单打开 Linkgate 托盘。
 
 [Tasks]
-Name: "autostart"; Description: "开机自启（当前用户登录后启动）"; Flags: checkedonce
-Name: "tray"; Description: "创建托盘（常驻系统通知区域）"; Flags: checkedonce
+Name: "autostart"; Description: "登录后自动启动托盘和内核"
 
 [Files]
 Source: "{#BinaryDir}\linkgate.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinaryDir}\linkgate-tray.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "common.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "transaction.ps1"; DestDir: "{app}"; Flags: ignoreversion
-Source: "update.ps1"; DestDir: "{app}"; Flags: ignoreversion
-Source: "update.bat"; DestDir: "{app}"; Flags: ignoreversion
-Source: "check-update.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "setup-helper.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Linkgate 托盘"; Filename: "{app}\linkgate-tray.exe"; Parameters: "{code:TrayArguments}"; WorkingDir: "{app}"; Check: CreateTrayIcon
+Name: "{group}\Linkgate 托盘"; Filename: "{app}\linkgate-tray.exe"; Parameters: "{code:TrayArguments}"; WorkingDir: "{app}"
 Name: "{group}\卸载 Linkgate"; Filename: "{uninstallexe}"
 
 [Run]
@@ -90,9 +87,9 @@ var
   CommitAttempted: Boolean;
   InstallationCompleted: Boolean;
   SilentLaunchFailed: Boolean;
-  CompatibilityWarningShown: Boolean;
+  AutostartChoice: String;
 
-function TaskListSelection(Tasks, Task: String; Selected: Boolean): Boolean;
+function TaskListSelection(Tasks, Task, Selected: String): String;
 var
   Token: String;
   Separator: Integer;
@@ -106,19 +103,24 @@ begin
     if Separator = 0 then Separator := Length(Tasks) + 1;
     Token := Lowercase(Trim(Copy(Tasks, 1, Separator - 1)));
     Delete(Tasks, 1, Separator);
-    if (Token = Lowercase(Task)) or (Token = '*' + Lowercase(Task)) then Selected := True;
-    if Token = '!' + Lowercase(Task) then Selected := False;
+    if (Token = Lowercase(Task)) or (Token = '*' + Lowercase(Task)) then Selected := 'true';
+    if Token = '!' + Lowercase(Task) then Selected := 'false';
   end;
   Result := Selected;
 end;
 
-function SilentTaskSelected(Task: String): Boolean;
+procedure SelectStartup;
 var
   I: Integer;
   Argument, Tasks, MergeTasks: String;
   HasTasks: Boolean;
 begin
-  { 静默模式没有任务页，checkedonce 不能作为 WizardIsTaskSelected 的默认值来源。 }
+  AutostartChoice := 'keep';
+  if not WizardSilent then begin
+    if WizardIsTaskSelected('autostart') then AutostartChoice := 'true'
+    else AutostartChoice := 'false';
+    Exit;
+  end;
   HasTasks := False;
   Tasks := '';
   MergeTasks := '';
@@ -131,30 +133,22 @@ begin
     if Pos('/MERGETASKS=', Uppercase(Argument)) = 1 then
       MergeTasks := Copy(Argument, 13, Length(Argument));
   end;
-  Result := (Lowercase(Task) = 'autostart') or (Lowercase(Task) = 'tray');
-  if HasTasks then Result := TaskListSelection(Tasks, Task, False);
-  Result := TaskListSelection(MergeTasks, Task, Result);
+  { 只识别新安装器的 autostart；旧 tray token 不参与选择。 }
+  if HasTasks then AutostartChoice := TaskListSelection(Tasks, 'autostart', 'false');
+  AutostartChoice := TaskListSelection(MergeTasks, 'autostart', AutostartChoice);
 end;
 
-function SelectedBoolean(Task: String): String;
-var
-  Selected: Boolean;
+function PreparedOptionsPath: String;
 begin
-  if WizardSilent then Selected := SilentTaskSelected(Task)
-  else Selected := WizardIsTaskSelected(Task);
-  if Selected then Result := 'true' else Result := 'false';
-end;
-
-function CreateTrayIcon: Boolean;
-begin
-  Result := SelectedBoolean('tray') = 'true';
+  Result := ExpandConstant('{tmp}\linkgate-options.ini');
 end;
 
 function HelperParameters(Phase, HelperPath: String): String;
 begin
   Result := '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + HelperPath +
     '" -Phase ' + Phase + ' -InstallDir "' + ExpandConstant('{app}') +
-    '" -Autostart ' + SelectedBoolean('autostart') + ' -WithTray ' + SelectedBoolean('tray') +
+    '" -Autostart ' + AutostartChoice +
+    ' -OptionsFile "' + PreparedOptionsPath + '"' +
     ' -ErrorFile "' + ErrorFile + '" -SnapshotDir "' + SnapshotDir +
     '" -SourceDir "' + ExpandConstant('{tmp}') + '"';
 end;
@@ -182,20 +176,6 @@ begin
   for I := 0 to GetArrayLength(Lines) - 1 do Log(Lines[I]);
 end;
 
-procedure CheckRegistrationWarning;
-var
-  Path: String;
-begin
-  Path := PersistentErrorPath(ErrorFile + '.warning.log');
-  if FileExists(Path) then begin
-    RecordHelperDiagnostic(ErrorFile + '.warning.log');
-    if not WizardSilent and not CompatibilityWarningShown then begin
-      MsgBox('兼容模式：S4U 不可用，内核会以可见命令行窗口运行；关闭该窗口会停止内核。托盘仍独立运行。详情：' + Path, mbInformation, MB_OK);
-      CompatibilityWarningShown := True;
-    end;
-  end;
-end;
-
 function RunHelper(Phase, HelperPath: String): Boolean;
 var
   ExitCode: Integer;
@@ -209,6 +189,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  SelectStartup;
   ErrorFile := ExpandConstant('{tmp}\linkgate-prepare-error.log');
   SnapshotDir := ExpandConstant('{localappdata}\Linkgate\backups\setup-') +
     GetDateTimeString('yyyymmdd-hhnnss-zzz', '-', ':');
@@ -219,7 +200,7 @@ begin
   ExtractTemporaryFile('linkgate.exe');
   ExtractTemporaryFile('linkgate-tray.exe');
   if not RunHelper('Prepare', ExpandConstant('{tmp}\setup-helper.ps1')) then
-    Result := '安装前检查失败：请退出旧 Linkgate 或下载目录中的便携实例，确认任务属于当前安装目录后重试。错误详情：' + PersistentErrorPath(ErrorFile);
+    Result := '安装前检查失败。旧版若设置为无托盘登录自启，请用交互向导重新选择；其他原因请查看错误详情：' + PersistentErrorPath(ErrorFile);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -230,14 +211,13 @@ begin
     ErrorFile := ExpandConstant('{tmp}\linkgate-configure-error.log');
     if not RunHelper('Configure', ExpandConstant('{tmp}\setup-helper.ps1')) then
       RaiseException('安装提交失败，安装已中止。恢复结果及完整原文见持久错误日志：' + PersistentErrorPath(ErrorFile));
-    CheckRegistrationWarning;
   end;
   if CurStep = ssPostInstall then InstallationCompleted := True;
 end;
 
 procedure DeinitializeSetup;
 begin
-  if CommitAttempted and not InstallationCompleted then begin
+  if CommitAttempted and not InstallationCompleted and FileExists(SnapshotDir + '\snapshot.json') then begin
     ErrorFile := ExpandConstant('{tmp}\linkgate-rollback-error.log');
     if not RunHelper('Rollback', ExpandConstant('{tmp}\setup-helper.ps1')) then
       MsgBox('安装未完成，自动恢复失败。请保留快照：' + SnapshotDir + '。持久错误日志：' + PersistentErrorPath(ErrorFile), mbError, MB_OK);
@@ -248,7 +228,7 @@ function TrayArguments(Param: String): String;
 var
   ConfigPath: String;
 begin
-  ConfigPath := GetIniString('Install', 'Config', ExpandConstant('{userpf}\.linkgate\config.yaml'), SnapshotDir + '\config.ini');
+  ConfigPath := GetIniString('Install', 'Config', ExpandConstant('{userpf}\.linkgate\config.yaml'), PreparedOptionsPath);
   Result := '-config "' + ConfigPath + '"';
 end;
 
@@ -267,8 +247,7 @@ end;
 procedure CheckSilentLaunchResult;
 begin
   SilentLaunchFailed := FileExists(ErrorFile) or FileExists(PersistentErrorPath(ErrorFile));
-  if SilentLaunchFailed then RecordHelperDiagnostic(ErrorFile)
-  else CheckRegistrationWarning;
+  if SilentLaunchFailed then RecordHelperDiagnostic(ErrorFile);
 end;
 
 function GetCustomSetupExitCode: Integer;
@@ -304,5 +283,5 @@ begin
   if FileExists(ErrorFile) or FileExists(PersistentErrorPath(ErrorFile)) then begin
     RecordHelperDiagnostic(ErrorFile);
     MsgBox('Linkgate 首次启动失败。请检查配置端口与用户目录下 .linkgate\kernel.log 后重试。错误详情：' + PersistentErrorPath(ErrorFile), mbError, MB_OK);
-  end else CheckRegistrationWarning;
+  end;
 end;

@@ -45,6 +45,26 @@ func TestWindowsNativeCommandLine(t *testing.T) {
 	}
 }
 
+func TestVerifyWindowsLegacyTaskConfig(t *testing.T) {
+	const config = `C:\用户 & space\custom config.yaml`
+	for _, tt := range []struct {
+		name, args, workingDir string
+		wantErr                bool
+	}{
+		{name: "absolute", args: `-config "` + config + `"`},
+		{name: "relative", args: `-config "custom config.yaml"`, workingDir: `C:\用户 & space`},
+		{name: "other config", args: `-config "C:\other.yaml"`, wantErr: true},
+		{name: "unknown relative config", args: `-config "custom config.yaml"`, wantErr: true},
+		{name: "missing value", args: `-config`, wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := verifyWindowsLegacyTaskConfig(&windowsTask{Arguments: tt.args, WorkingDirectory: tt.workingDir}, config); (err != nil) != tt.wantErr {
+				t.Fatalf("expected error=%t, got %v", tt.wantErr, err)
+			}
+		})
+	}
+}
+
 func TestUnmarshalWindowsStateThroughCLIXML(t *testing.T) {
 	clean := `{"TrayTarget":"","SID":"S-1-5-21-x","Processes":[],"Task":null}`
 	var want windowsState

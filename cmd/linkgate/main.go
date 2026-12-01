@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"syscall"
@@ -40,8 +41,15 @@ func run() error {
 	flag.BoolVar(&windowsInstall.start, "install-start", true, "安装后立即启动内核与托盘")
 	flag.BoolVar(&windowsInstall.dryrun, "dryrun", false, "只打印 Windows 安装计划，不修改系统")
 	flag.BoolVar(&windowsInstall.openPanel, "install-open-panel", false, "安装启动后打开面板")
+	flag.BoolVar(&windowsInstall.preflight, "install-preflight", false, "只读核验 Windows 安装目标，不创建文件或启动项")
+	flag.StringVar(&windowsInstall.targetDir, "install-dir", "", "Windows 只读预检的目标绝对路径")
 	flag.Parse()
 
+	if windowsInstall.preflight || windowsInstall.targetDir != "" {
+		if runtime.GOOS != "windows" || !*install || *uninstall || !windowsInstall.preflight || windowsInstall.dryrun || !filepath.IsAbs(windowsInstall.targetDir) {
+			return fmt.Errorf("-install-preflight 仅支持 Windows 的 -install，须与绝对路径 -install-dir 一起使用，且不能与 -dryrun 或 -uninstall 同用")
+		}
+	}
 	if *install && *uninstall {
 		return fmt.Errorf("-install 与 -uninstall 不能同时使用")
 	}
