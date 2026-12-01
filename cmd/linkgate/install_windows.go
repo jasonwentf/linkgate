@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -11,7 +12,6 @@ import (
 	"flag"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -300,8 +300,10 @@ func validateWindowsInstallConfig(configPath string, running, preflight bool) (*
 		return nil, fmt.Errorf("配置已禁用管理接口，托盘无法判断内核是否运行。请启用管理接口或取消登录自启后重试；未修改启动项或计划任务")
 	}
 	if running {
-		if !preflight && !healthyWindowsKernel(cfg, configPath) {
-			return nil, fmt.Errorf("同目录内核尚未健康或实际配置不匹配，请先停止旧实例后重试；未修改启动项")
+		if !preflight {
+			if err := probeWindowsKernel(context.Background(), cfg, configPath, ""); err != nil {
+				return nil, fmt.Errorf("同目录内核尚未健康或实际配置不匹配，请先停止旧实例后重试；未修改启动项: %w", err)
+			}
 		}
 	} else if err := checkWindowsPorts(cfg); err != nil {
 		return nil, err
@@ -476,7 +478,7 @@ Start-Sleep -Milliseconds 250
 if (@(Get-Process -Name 'linkgate-tray' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:LINKGATE_INSTALL_TRAY }).Count -eq 0) { throw '托盘启动后退出，请检查安装文件。' }
 `, values)
 		if err != nil {
-			return err
+			return fmt.Errorf("托盘启动失败；内核可能仍在运行: %w", err)
 		}
 		if windowsInstall.openPanel && !cfg.Admin.Disabled {
 			values["PANEL"] = windowsAdminURL(cfg) + "/__linkgate/ui"
@@ -513,6 +515,8 @@ func ensureWindowsInstalledKernel(cfg *app.Config, configPath string, values map
 		return err
 	}
 	var done <-chan error
+	var child *os.Process
+	var kernelDir string
 	if !running {
 		if err := checkWindowsPorts(cfg); err != nil {
 			return fmt.Errorf("未启动新内核: %w", err)
@@ -521,17 +525,25 @@ func ensureWindowsInstalledKernel(cfg *app.Config, configPath string, values map
 		if err := cmd.Start(); err != nil {
 			return fmt.Errorf("无法无窗口启动内核: %w", err)
 		}
-		if err := winkernel.Remember(executable, configPath, uint32(cmd.Process.Pid)); err != nil {
+		child, kernelDir = cmd.Process, cmd.Dir
+		if err := winkernel.Remember(executable, configPath, uint32(child.Pid)); err != nil {
 			fmt.Fprintln(os.Stderr, "无法保存内核进程身份，托盘将不能通过菜单停止此内核。")
 		}
 		exited := make(chan error, 1)
-		go func() { exited <- cmd.Wait() }()
+		go func() {
+			defer close(exited)
+			exited <- cmd.Wait()
+		}()
 		done = exited
 	}
 	if cfg.Admin.Disabled {
 		return nil
 	}
-	return waitWindowsKernel(cfg, configPath, done)
+	err = waitWindowsKernel(cfg, configPath, kernelDir, done)
+	if err != nil && child != nil {
+		return stopFailedWindowsInstallChild(child, done, err)
+	}
+	return err
 }
 
 func uninstallWindows(state windowsState, values map[string]string) error {
@@ -602,69 +614,26 @@ func checkWindowsPorts(cfg *app.Config) error {
 	return nil
 }
 
-func windowsAdminURL(cfg *app.Config) string {
-	address := cfg.Admin.Listen
-	host, port, err := net.SplitHostPort(address)
-	if err == nil && (host == "" || host == "0.0.0.0" || host == "::") {
-		address = net.JoinHostPort("127.0.0.1", port)
-		if host == "::" {
-			address = net.JoinHostPort("::1", port)
-		}
-	}
-	return "http://" + address
-}
-
-func healthyWindowsKernel(cfg *app.Config, configPath string) bool {
-	if cfg.Admin.Disabled {
-		return false
-	}
-	token, err := os.ReadFile(app.ExpandPath(cfg.Admin.TokenFile))
-	if err != nil {
-		return false
-	}
-	request, err := http.NewRequest(http.MethodGet, windowsAdminURL(cfg)+"/__linkgate/v1/status", nil)
-	if err != nil {
-		return false
-	}
-	request.Header.Set("X-Linkgate-Token", strings.TrimSpace(string(token)))
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	client := &http.Client{Timeout: 2 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	defer client.CloseIdleConnections()
-	response, err := client.Do(request)
-	if err != nil {
-		return false
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return false
-	}
-	var status struct {
-		ConfigPath string `json:"config_path"`
-	}
-	if json.NewDecoder(response.Body).Decode(&status) != nil {
-		return false
-	}
-	return sameWindowsPath(app.ExpandPath(status.ConfigPath), configPath)
-}
-
-func waitWindowsKernel(cfg *app.Config, configPath string, childDone <-chan error) error {
-	deadline := time.NewTimer(20 * time.Second)
-	defer deadline.Stop()
+func waitWindowsKernel(cfg *app.Config, configPath, kernelDir string, childDone <-chan error) error {
+	startedAt := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
 	poll := time.NewTicker(250 * time.Millisecond)
 	defer poll.Stop()
-	for {
-		if healthyWindowsKernel(cfg, configPath) {
+	for attempt := 1; ; attempt++ {
+		last := probeWindowsKernel(ctx, cfg, configPath, kernelDir)
+		if last == nil {
 			return nil
 		}
+		fmt.Fprintf(os.Stderr, "[install-readiness +%s #%d] %s\n", time.Since(startedAt).Round(time.Millisecond), attempt, last)
 		select {
 		case err := <-childDone:
 			if err != nil {
-				return fmt.Errorf("内核就绪前退出，请检查内核日志: %w", err)
+				return fmt.Errorf("内核就绪前退出，最后探测结果：%s；请检查内核日志: %w", last, err)
 			}
-			return fmt.Errorf("内核就绪前退出，请检查内核日志")
-		case <-deadline.C:
-			return fmt.Errorf("内核未在 20 秒内通过管理接口检查，请检查内核日志与配置")
+			return fmt.Errorf("内核就绪前退出，最后探测结果：%w；请检查内核日志", last)
+		case <-ctx.Done():
+			return fmt.Errorf("内核未在 20 秒内通过管理接口检查，最后探测结果：%w；请检查内核日志与配置", last)
 		case <-poll.C:
 		}
 	}
