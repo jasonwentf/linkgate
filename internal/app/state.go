@@ -509,7 +509,8 @@ func (s *Store) Snapshot(cfg *Config) []GroupState {
 	for gi := range cfg.Groups {
 		g := &cfg.Groups[gi]
 		gs := GroupState{Name: g.Name, Listen: g.Listen, Comment: g.Comment, Protocol: g.Protocol,
-			UARules: append([]UARuleConfig{}, g.UARules...)}
+			UARules: append([]UARuleConfig{}, g.UARules...), Upstreams: make([]UpstreamState, 0, len(s.table.order[g.Name]))}
+
 		if service := s.table.services[g.Name]; service != nil {
 			gs.LastRequestAt = service.LastRequestAt
 		}

@@ -120,7 +120,20 @@ Reinstalling or upgrading keeps your configuration and token. If an older Linkga
 
 ### Linux
 
-From the source tree, run `make build` and copy `bin/linkgate` to `/usr/bin/linkgate`. Create `/etc/linkgate` and `/var/lib/linkgate`, copy `configs/linkgate.example.yaml` to `/etc/linkgate/config.yaml`, and edit it for your setup. Copy `deploy/linkgate.service` to `/etc/systemd/system/`, then run `sudo systemctl daemon-reload` and `sudo systemctl enable --now linkgate`. The unit checks the config before starting and uses `ProtectSystem=strict` with only `/etc/linkgate` and `/var/lib/linkgate` writable.
+**Recommended: install the deb/rpm package.** Download the package for your architecture from [Releases](https://github.com/jasonwentf/linkgate/releases) and install it with your package manager:
+
+```bash
+# Debian / Ubuntu / Mint (use arm64 instead of amd64 on ARM machines)
+curl -fLO https://github.com/jasonwentf/linkgate/releases/download/v0.4.0/linkgate_0.4.0_amd64.deb
+sudo apt install ./linkgate_0.4.0_amd64.deb
+
+# Fedora / RHEL
+sudo dnf install ./linkgate_0.4.0_amd64.rpm
+```
+
+The service is enabled and started automatically (`systemctl status linkgate` to confirm). The config is generated at `/etc/linkgate/config.yaml` on first install; follow the panel to add your services and routes. To upgrade, install the newer package the same way — a running service restarts automatically while your config and token are preserved.
+
+You can also install from source (`make build`, copy `bin/linkgate` to `/usr/bin/`, set up `deploy/linkgate.service`, then `systemctl enable --now linkgate`) if you prefer not to use a package manager. The unit checks the config before starting and uses `ProtectSystem=strict` with only `/etc/linkgate` and `/var/lib/linkgate` writable.
 
 When upgrading from a `.deb` or `.rpm` package at version 0.3.0 or earlier, the old package's removal script stops and disables Linkgate once. On RPM systems this can happen after the new package has tried to restart it. After the upgrade finishes, run `sudo systemctl enable --now linkgate` once if you want the service running.
 

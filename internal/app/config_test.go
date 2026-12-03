@@ -1,7 +1,10 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -57,5 +60,75 @@ func TestValidateRejectsAdminPortCollision(t *testing.T) {
 	cfg.Groups[0].Listen = cfg.Admin.Listen
 	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "冲突") {
 		t.Fatalf("Validate error = %v, want admin listen collision", err)
+	}
+}
+
+func TestEnsureDefaultConfigConcurrentStartup(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	const workers = 8
+	var wg sync.WaitGroup
+	created := make(chan bool, workers)
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ok, err := EnsureDefaultConfig(path)
+			created <- ok
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(created)
+	close(errs)
+	createdCount := 0
+	for ok := range created {
+		if ok {
+			createdCount++
+		}
+	}
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if createdCount != 1 {
+		t.Fatalf("successful creators = %d, want exactly one", createdCount)
+	}
+	if _, err := Load(path); err != nil {
+		t.Fatalf("concurrent startup left invalid config: %v", err)
+	}
+}
+
+func TestEnsureDefaultConfigCreatesOnlyWhenMissing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nested", "config.yaml")
+	created, err := EnsureDefaultConfig(path)
+	if err != nil || !created {
+		t.Fatalf("first ensure = %t, %v", created, err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("config permissions = %o, want 600", info.Mode().Perm())
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Admin.Listen != "127.0.0.1:8766" || cfg.Groups == nil || len(cfg.Groups) != 0 {
+		t.Fatalf("unexpected default config: %+v", cfg)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created, err := EnsureDefaultConfig(path); err != nil || created {
+		t.Fatalf("second ensure = %t, %v; existing config must not be overwritten", created, err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("existing config changed: err=%v", err)
 	}
 }

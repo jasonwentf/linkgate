@@ -229,19 +229,20 @@ Windows 10 与 Windows 11（64 位）推荐使用向导安装器，不需要安�
 
 ### Linux（systemd）
 
-在 Linux 服务器或桌面上，可以将内核安装为受限的 `systemd` 系统服务：
+**推荐：用 deb/rpm 包安装**。从 [Releases](https://github.com/jasonwentf/linkgate/releases) 下载对应架构的包，用系统包管理器安装：
 
 ```bash
-make build
-sudo cp bin/linkgate /usr/bin/linkgate
-sudo mkdir -p /etc/linkgate /var/lib/linkgate
-sudo cp configs/linkgate.example.yaml /etc/linkgate/config.yaml
-sudo vi /etc/linkgate/config.yaml
+# Debian / Ubuntu / Mint（arm64 机器把 amd64 换成 arm64）
+curl -fLO https://github.com/jasonwentf/linkgate/releases/download/v0.4.0/linkgate_0.4.0_amd64.deb
+sudo apt install ./linkgate_0.4.0_amd64.deb
 
-sudo cp deploy/linkgate.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now linkgate
+# Fedora / RHEL 系
+sudo dnf install ./linkgate_0.4.0_amd64.rpm
 ```
+
+安装完成后服务自动启用并启动（`systemctl status linkgate` 可确认），配置文件位于 `/etc/linkgate/config.yaml`（首次安装自动从模板生成），按面板引导添加服务与线路即可。升级时用同样命令安装新版本的包即可，正在运行的服务会自动重启，配置与令牌保留。
+
+也可以从源码手工安装（`make build` 后将 `bin/linkgate` 拷入 `/usr/bin/`，配置 `deploy/linkgate.service` 并 `systemctl enable --now linkgate`），适合不想用包管理器的场景。
 
 `linkgate.service` 会在启动前检查配置，并通过 `ProtectSystem=strict` 仅将 `/etc/linkgate` 和 `/var/lib/linkgate` 设为可写路径。
 

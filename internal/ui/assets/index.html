@@ -805,7 +805,15 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const fresh = (d.events || []).filter(e => e.seq > lastSeq); events = events.concat(fresh).slice(-MAX_EVENTS); lastSeq = Math.max(lastSeq, d.last_seq || 0); if (fresh.length || !events.length) renderEvents();
   }
   $("eventFilter").addEventListener("change", () => pullEvents(lastStatus?.last_seq || 0,false));
-  function poll() {
+  function connectionFailure(e) {
+    if (e.status === 401) {
+      const port = location.port || (location.protocol === "https:" ? "443" : "80");
+      return { label: "令牌无效", notice: `令牌无效。请从地址栏直接打开 http://127.0.0.1:${port}/__linkgate/ui。`, bad: true };
+    }
+    if (Number.isInteger(e.status)) return { label: "内核错误", notice: `内核返回 HTTP ${e.status}：${e.message}`, bad: true };
+    return { label: "无法连接", notice: `无法连接内核：${e.message}（每 2 秒重试）`, bad: true };
+  }
+  async function poll() {
     if (inflight) return inflight;
     inflight = (async () => {
       try {
@@ -816,7 +824,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         updateConnection(true, "已连接"); if (connectionNotice) { notice(""); connectionNotice = false; } renderServices(); renderDetail();
         try { await pullEvents(st.last_seq || 0, restart); await pullGlobalEvents(st.last_seq || 0,restart); renderRuntime(); } catch (e) { $("eventCount").textContent = "事件读取失败：" + e.message; }
       } catch (e) {
-        connectionNotice = true; updateConnection(false, e.status === 401 ? "令牌无效" : "未连接"); notice(e.status === 401 ? "请从托盘「打开面板」进入，或直接在本机浏览器打开面板。" : "无法连接内核：" + e.message + "（每 2 秒重试）", true); renderDetail();
+        connectionNotice = true; const failure = connectionFailure(e); updateConnection(false, failure.label); notice(failure.notice, failure.bad); renderDetail();
       }
     })().finally(() => { inflight = null; }); return inflight;
   }
@@ -992,7 +1000,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     canvas.paint=()=>{const draw=canvas.measure();if(draw)draw()};
     return canvas;
   }
-  function renderFlow(g,st){const root=$("flowSection");if(!root)return;const signature=JSON.stringify([g.name,st?.ua_lines,g.upstreams.map(u=>[u.name,u.class,u.reach,u.enabled,u.kind]),g.ua_rules,g.active,flowSelected,flowMode,innerWidth]);if(signature===flowSignature&&root.children.length)return;flowSignature=signature;root.replaceChildren();
+  function renderFlow(g,st){const root=$("flowSection");if(!root)return;const ups=g.upstreams||[];const signature=JSON.stringify([g.name,st?.ua_lines,ups.map(u=>[u.name,u.class,u.reach,u.enabled,u.kind]),g.ua_rules,g.active,flowSelected,flowMode,innerWidth]);if(signature===flowSignature&&root.children.length)return;flowSignature=signature;root.replaceChildren();
     const heading=make("div","section-heading"),seg=make("div","segmented");seg.setAttribute("role","group");seg.setAttribute("aria-label","调用方视图");
     [["graph","汇聚图"],["table","表格"]].forEach(([mode,text])=>{const b=button(text,null,()=>{if(flowMode===mode)return;flowMode=mode;preferences.write("flowMode",flowMode);flowSignature="";renderFlow(g,st)});b.setAttribute("aria-pressed",String(flowMode===mode));seg.append(b)});
     heading.append(make("h2",null,"调用方 → 线路"),make("span","caption","谁在用这个服务；故障时谁受影响"),make("span","spacer"),seg);

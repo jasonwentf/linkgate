@@ -115,6 +115,59 @@ func TestWindowsIconRejectsInvalidPNG(t *testing.T) {
 	}
 }
 
+func TestTrayRetryReloadsAdminAddressAndToken(t *testing.T) {
+	t.Setenv("LINKGATE_ADMIN", "")
+	t.Setenv("LINKGATE_TOKEN", "")
+	dir := t.TempDir()
+	config := filepath.Join(dir, "config.yaml")
+	oldTokenFile, newTokenFile := filepath.Join(dir, "old.token"), filepath.Join(dir, "new.token")
+	if err := os.WriteFile(oldTokenFile, []byte("old-test-token-123456\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(newTokenFile, []byte("new-test-token-123456\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeConfig := func(address, tokenFile string) {
+		t.Helper()
+		data := fmt.Sprintf("data_dir: %q\nadmin:\n  listen: %s\n  token_file: %q\n", dir, address, tokenFile)
+		if err := os.WriteFile(config, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeConfig("127.0.0.1:8766", oldTokenFile)
+	settings := loadSettings(config, "")
+	tray := &tray{settings: settings, cli: &client{base: "http://" + settings.adminAddr, token: settings.token}}
+	writeConfig("127.0.0.1:18766", newTokenFile)
+	tray.reloadLocalSettings()
+	if tray.cli.base != "http://127.0.0.1:18766" || tray.cli.token != "new-test-token-123456" {
+		t.Fatalf("reloaded base=%q token=%q", tray.cli.base, tray.cli.token)
+	}
+}
+
+func TestTrayLoadSettingsCreatesDefaultConfig(t *testing.T) {
+	t.Setenv("LINKGATE_ADMIN", "")
+	t.Setenv("LINKGATE_TOKEN", "")
+	path := filepath.Join(t.TempDir(), "new", "config.yaml")
+	settings := loadSettings(path, "")
+	data, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(data), "listen: 127.0.0.1:8766") || settings.configErr != nil {
+		t.Fatalf("default config not initialized: settings=%+v err=%v", settings, err)
+	}
+}
+
+func TestTrayShowsPortOrTokenMismatchForUnauthorized(t *testing.T) {
+	err := fmt.Errorf("HTTP 401: unauthorized")
+	if got := shortErr(err); got != "端口或令牌不匹配" {
+		t.Fatalf("401 message = %q", got)
+	}
+	if shouldBootstrap(err, true) {
+		t.Fatal("401 should be reported instead of bootstrapping another kernel")
+	}
+	if !shouldBootstrap(fmt.Errorf("connection refused"), true) || shouldBootstrap(fmt.Errorf("connection refused"), false) {
+		t.Fatal("network bootstrap decision is incorrect")
+	}
+}
+
 func TestTrayVersionDefaultAndLdflags(t *testing.T) {
 	if version != "0.4.0" || version != app.Version {
 		t.Fatalf("tray=%s app=%s", version, app.Version)

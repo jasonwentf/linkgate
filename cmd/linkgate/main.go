@@ -65,6 +65,11 @@ func run() error {
 	if *initConfig {
 		return writeExample(*configPath)
 	}
+	if !*checkOnly && !*doctor {
+		if _, err := app.EnsureDefaultConfig(*configPath); err != nil {
+			return fmt.Errorf("初始化默认配置失败: %w", err)
+		}
+	}
 
 	cfg, err := app.Load(*configPath)
 	if err != nil {

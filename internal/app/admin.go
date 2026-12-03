@@ -149,21 +149,33 @@ func (a *AdminServer) auth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// cookieOK 只在本机直接打开面板时生效：导航请求（Sec-Fetch-Site 为 none 或缺失）
-// 会被种一个 SameSite=Strict 的 cookie，省去手工复制令牌。
-func (a *AdminServer) cookieOK(r *http.Request) bool {
-	c, err := r.Cookie("linkgate_token")
-	if err != nil || c.Value != a.token {
-		return false
+// cookieName binds the browser token to the active management port. It is not a
+// security boundary; loopback access remains shared by local users.
+func (a *AdminServer) cookieName() string {
+	a.mu.RLock()
+	listen := a.cfg.Admin.Listen
+	a.mu.RUnlock()
+	_, port, err := net.SplitHostPort(listen)
+	if err != nil || port == "" {
+		return "linkgate_token"
 	}
+	return "linkgate_token_" + port
+}
+
+func (a *AdminServer) cookieOK(r *http.Request) bool {
 	if !isLoopback(r.RemoteAddr) {
 		return false
 	}
-	switch r.Header.Get("Sec-Fetch-Site") {
-	case "", "none", "same-origin":
-		return true
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "none" && site != "same-origin" {
+		return false
 	}
-	return false
+	if c, err := r.Cookie(a.cookieName()); err == nil {
+		return c.Value == a.token
+	}
+	// Accept the pre-port-scoped cookie for one compatibility cycle. A present
+	// instance cookie always takes precedence, even when its value is stale.
+	c, err := r.Cookie("linkgate_token")
+	return err == nil && c.Value == a.token
 }
 
 func isLoopback(addr string) bool {
@@ -435,7 +447,7 @@ func (a *AdminServer) handleUI(w http.ResponseWriter, r *http.Request) {
 		switch r.Header.Get("Sec-Fetch-Site") {
 		case "", "none":
 			http.SetCookie(w, &http.Cookie{
-				Name:     "linkgate_token",
+				Name:     a.cookieName(),
 				Value:    a.token,
 				Path:     "/__linkgate/",
 				HttpOnly: true,

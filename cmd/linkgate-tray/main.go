@@ -163,7 +163,11 @@ func defaultConfigPath() string {
 }
 
 func loadSettings(configPath, adminOverride string) localSettings {
+	configPath = expand(configPath)
 	s := localSettings{configPath: configPath, adminOverride: adminOverride, adminAddr: "127.0.0.1:8766"}
+	if _, err := app.EnsureDefaultConfig(configPath); err != nil {
+		s.configErr = err
+	}
 
 	// 只取 admin 与 data_dir 两项；配置有别的错误时托盘仍能工作。
 	var partial struct {
@@ -633,18 +637,24 @@ func (t *tray) setInfo(s string) {
 	t.mInfo.SetTooltip(s)
 }
 
+func (t *tray) reloadLocalSettings() {
+	fresh := loadSettings(t.settings.configPath, t.settings.adminOverride)
+	t.settings = fresh
+	t.cli.base, t.cli.token = "http://"+fresh.adminAddr, fresh.token
+}
+
+func shouldBootstrap(err error, allow bool) bool {
+	return allow && err != nil && !isUnauthorizedError(err)
+}
+
 func (t *tray) refresh(allowBootstrap bool) {
-	if t.settings.tokenErr != nil && t.cli.token == "" {
-		// 令牌可能在内核首次启动后才生成，每轮重读一次
-		fresh := loadSettings(t.settings.configPath, t.settings.adminOverride)
-		if fresh.token != "" {
-			t.cli.token = fresh.token
-			t.settings.tokenErr = nil
-		}
+	if allowBootstrap {
+		// Manual retry must honor config edits made after the tray was launched.
+		t.reloadLocalSettings()
 	}
 
 	st, err := t.cli.status()
-	if err != nil && allowBootstrap {
+	if shouldBootstrap(err, allowBootstrap) {
 		if started, bootstrapErr := bootstrapKernel(t); bootstrapErr != nil {
 			err = bootstrapErr
 		} else if started {
@@ -655,11 +665,13 @@ func (t *tray) refresh(allowBootstrap bool) {
 	}
 	if err != nil {
 		msg := "未连接：" + shortErr(err)
-		if t.settings.tokenErr != nil && !(runtime.GOOS == "windows" && t.bootstrapNotice != "") {
-			msg = "未连接：" + t.settings.tokenErr.Error()
-		}
-		if runtime.GOOS == "windows" && t.bootstrapNotice != "" {
-			msg = t.bootstrapNotice
+		if !isUnauthorizedError(err) {
+			if t.settings.tokenErr != nil && !(runtime.GOOS == "windows" && t.bootstrapNotice != "") {
+				msg = "未连接：" + t.settings.tokenErr.Error()
+			}
+			if t.bootstrapNotice != "" {
+				msg = t.bootstrapNotice
+			}
 		}
 		t.mTitle.SetTitle("Linkgate · " + version)
 		t.setInfo(msg)
@@ -670,7 +682,7 @@ func (t *tray) refresh(allowBootstrap bool) {
 		t.mRetry.Show()
 		t.mPanel.Disable()
 		t.mReload.Disable()
-		systray.SetTooltip("Linkgate · 未连接")
+		systray.SetTooltip(msg)
 		return
 	}
 
@@ -732,6 +744,10 @@ func (t *tray) refresh(allowBootstrap bool) {
 	systray.SetTooltip(strings.Join(tips, "\n"))
 }
 
+func isUnauthorizedError(err error) bool {
+	return err != nil && strings.HasPrefix(err.Error(), "HTTP 401:")
+}
+
 func shortErr(err error) string {
 	s := err.Error()
 	if strings.Contains(s, "connection refused") || strings.Contains(s, "actively refused") {
@@ -741,7 +757,7 @@ func shortErr(err error) string {
 		return "请求超时"
 	}
 	if strings.HasPrefix(s, "HTTP 401") {
-		return "令牌不匹配"
+		return "端口或令牌不匹配"
 	}
 	return truncate(s, 48)
 }

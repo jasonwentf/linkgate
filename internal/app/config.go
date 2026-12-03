@@ -336,7 +336,51 @@ func ExpandPath(p string) string {
 	return p
 }
 
-// Load 读取配置文件并应用默认值、校验。
+// EnsureDefaultConfig atomically installs a default config only when the path is missing.
+// Linking the fully written same-directory temporary file avoids exposing partial data
+// to a concurrent tray or kernel startup and never overwrites user configuration.
+func EnsureDefaultConfig(path string) (bool, error) {
+	path = ExpandPath(path)
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return false, err
+	}
+	cfg := Default()
+	cfg.Groups = []GroupConfig{}
+	raw, err := cfg.Marshal()
+	if err != nil {
+		return false, err
+	}
+	f, err := os.CreateTemp(dir, ".linkgate-config-*")
+	if err != nil {
+		return false, err
+	}
+	temp := f.Name()
+	defer os.Remove(temp)
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return false, err
+	}
+	if _, err := f.Write(raw); err != nil {
+		_ = f.Close()
+		return false, err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return false, err
+	}
+	if err := f.Close(); err != nil {
+		return false, err
+	}
+	if err := os.Link(temp, path); errors.Is(err, os.ErrExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// Load reads the configuration file and applies defaults and validation.
 func Load(path string) (*Config, error) {
 	path = ExpandPath(path)
 	b, err := os.ReadFile(path)
