@@ -573,17 +573,6 @@ func errString(err error) string {
 	return formatUpstreamError(err, certificateErrorReason(err))
 }
 
-func formatUpstreamError(err error, reason string) string {
-	if err == nil {
-		return "unknown"
-	}
-	if reason != "" {
-		return certificateErrorSummary(reason)
-	}
-	// 错误文案可能带完整上游 URL（含 userinfo/query），对外与落日志前统一脱敏。
-	return redactURLText(err.Error())
-}
-
 // lineSnapshot 是请求入站时一条线路的运行时可用性快照。
 type lineSnapshot struct {
 	enabled bool
@@ -983,7 +972,7 @@ func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Re
 
 	if clientGone {
 		// 客户端自己断开，不归因于线路；上游请求会随 context 取消。
-		e.log.Debug("client went away", "group", g.name, "upstream", upstream, "err", redactURLText(errString(readErr)), "bytes", total)
+		e.log.Debug("client went away", "group", g.name, "upstream", upstream, "err", errString(readErr), "bytes", total)
 		return
 	}
 
@@ -1001,7 +990,7 @@ func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Re
 	// resp.Body.Read 返回 context canceled——这不是截断，不能记成线路失败。
 	if orig.Context().Err() != nil {
 		e.log.Debug("client canceled during stream", "group", g.name, "upstream", upstream,
-			"err", redactURLText(errString(readErr)), "bytes", total)
+			"err", errString(readErr), "bytes", total)
 		return
 	}
 
@@ -1011,10 +1000,11 @@ func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Re
 		e.store.RecordFailure(g.cfg, g.name, upstream, "stream idle timeout", time.Since(start))
 		panic(http.ErrAbortHandler)
 	case truncated:
-		e.store.RecordFailure(g.cfg, g.name, upstream, "stream truncated: "+redactURLText(readErr.Error()), time.Since(start))
+		msg := errString(readErr)
+		e.store.RecordFailure(g.cfg, g.name, upstream, "stream truncated: "+msg, time.Since(start))
 		e.events.Add(Event{Level: "error", Kind: "request", Group: g.name, Upstream: upstream,
 			Status: resp.StatusCode, DurationMS: time.Since(start).Milliseconds(),
-			Message: "响应流异常结束（可能被截断）: " + shorten(redactURLText(readErr.Error()), 200)})
+			Message: "响应流异常结束（可能被截断）: " + shorten(msg, 200)})
 		panic(http.ErrAbortHandler)
 	case statusFailed:
 		e.store.RecordFailure(g.cfg, g.name, upstream, fmt.Sprintf("HTTP %d 被该线路配置计为故障", resp.StatusCode), time.Since(start))

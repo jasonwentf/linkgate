@@ -34,7 +34,7 @@ type HealthMonitor struct {
 
 type probeFailureLog struct {
 	class      string
-	error      string
+	reason     string
 	httpStatus int
 	count      int
 }
@@ -287,16 +287,33 @@ func (m *HealthMonitor) logProbeResult(ctx context.Context, group, name string, 
 	if m.probeFailures == nil {
 		m.probeFailures = make(map[[2]string]probeFailureLog)
 	}
-	current := probeFailureLog{class: result.Class, error: result.Error, httpStatus: result.HTTPStatus, count: previous.count + 1}
+	reason := result.Reason
+	if reason == "" {
+		reason = result.Error
+	}
+	current := probeFailureLog{class: result.Class, reason: reason, httpStatus: result.HTTPStatus, count: previous.count + 1}
 	m.probeFailures[key] = current
 	level := slog.LevelDebug
-	if previous.count == 0 || previous.class != current.class || previous.error != current.error || previous.httpStatus != current.httpStatus || changed {
+	if previous.count == 0 || previous.class != current.class || previous.reason != current.reason || previous.httpStatus != current.httpStatus || changed {
 		level = slog.LevelWarn
 	}
 	m.log.Log(ctx, level, "probe unhealthy", append(attrs, "consecutive_failures", current.count)...)
 }
 
 var errProbeBudgetExhausted = errors.New("probe total budget exhausted")
+
+func probeBudgetExhausted(latency, timeout time.Duration) ProbeResult {
+	return unreachableProbe(latency, fmt.Sprintf("context deadline exceeded (probe total budget %s exhausted)", timeout))
+}
+
+// The probe context owns the total deadline. A phase may impose an earlier
+// limit, but must not start a timer at the same duration as the total budget.
+func probeStageTimeout(stage, budget time.Duration) time.Duration {
+	if stage > 0 && stage < budget {
+		return stage
+	}
+	return 0
+}
 
 func (httpHealthProbe) Run(ctx context.Context, cfg *Config, g *GroupConfig, u UpstreamConfig, p ProbeConfig) ProbeResult {
 	base, err := u.Base()
@@ -330,29 +347,29 @@ func (httpHealthProbe) Run(ctx context.Context, cfg *Config, g *GroupConfig, u U
 	}
 	h := cfg.EffectiveHTTP(g)
 	timeout := p.Timeout.Or(3 * time.Second)
-	connect := minDuration(u.ConnectTimeout.Or(h.ConnectTimeout.Or(2*time.Second)), timeout)
+	connect := probeStageTimeout(u.ConnectTimeout.Or(h.ConnectTimeout.Or(2*time.Second)), timeout)
 	tlsConfig, err := lineTLSConfig(u)
 	if err != nil {
 		return unreachableProbeError(0, err)
 	}
 	tr := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: connect}).DialContext,
 		TLSClientConfig:       tlsConfig,
-		TLSHandshakeTimeout:   minDuration(h.TLSHandshakeTimeout.Or(5*time.Second), timeout),
-		ResponseHeaderTimeout: minDuration(u.ResponseHeaderTimeout.Or(h.ResponseHeaderTimeout.Or(timeout)), timeout),
+		TLSHandshakeTimeout:   probeStageTimeout(h.TLSHandshakeTimeout.Or(5*time.Second), timeout),
+		ResponseHeaderTimeout: probeStageTimeout(u.ResponseHeaderTimeout.Or(h.ResponseHeaderTimeout.Duration), timeout),
 		DisableKeepAlives:     true, DisableCompression: compressionDisabled(h)}
 	defer tr.CloseIdleConnections()
 	// Client.Do parses Location before invoking CheckRedirect, so even
 	// ErrUseLastResponse can lose a received 3xx response to a malformed URL.
 	// One RoundTrip never follows or parses redirects; the context bounds it.
+	start := time.Now()
 	ctx, cancel := context.WithTimeoutCause(req.Context(), timeout, errProbeBudgetExhausted)
 	defer cancel()
 	req = req.WithContext(ctx)
-	start := time.Now()
 	resp, err := tr.RoundTrip(req)
 	if err != nil {
 		latency := time.Since(start)
-		if errors.Is(err, errProbeBudgetExhausted) || (errors.Is(err, context.DeadlineExceeded) && context.Cause(ctx) == errProbeBudgetExhausted) {
-			return unreachableProbe(latency, fmt.Sprintf("context deadline exceeded (probe total budget %s exhausted)", timeout))
+		if errors.Is(err, errProbeBudgetExhausted) {
+			return probeBudgetExhausted(latency, timeout)
 		}
 		return unreachableProbeError(latency, err)
 	}
@@ -384,19 +401,25 @@ func (tcpConnectProbe) Run(ctx context.Context, cfg *Config, g *GroupConfig, u U
 		}
 	}
 	h := cfg.EffectiveHTTP(g)
-	timeout := minDuration(p.Timeout.Or(3*time.Second), u.ConnectTimeout.Or(h.ConnectTimeout.Or(2*time.Second)))
+	timeout := p.Timeout.Or(3 * time.Second)
 	start := time.Now()
-	conn, err := (&net.Dialer{Timeout: timeout}).DialContext(ctx, "tcp", net.JoinHostPort(base.Hostname(), port))
+	ctx, cancel := context.WithTimeoutCause(ctx, timeout, errProbeBudgetExhausted)
+	defer cancel()
+	if connect := probeStageTimeout(u.ConnectTimeout.Or(h.ConnectTimeout.Or(2*time.Second)), timeout); connect > 0 {
+		var cancelConnect context.CancelFunc
+		ctx, cancelConnect = context.WithTimeout(ctx, connect)
+		defer cancelConnect()
+	}
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(base.Hostname(), port))
 	latency := time.Since(start)
 	if err != nil {
-		return unreachableProbe(latency, err.Error())
+		// DialContext can return a wrapped deadline error instead of the cause.
+		// This context retains the winning cause even if the total deadline later expires.
+		if errors.Is(err, context.DeadlineExceeded) && context.Cause(ctx) == errProbeBudgetExhausted {
+			return probeBudgetExhausted(latency, timeout)
+		}
+		return unreachableProbeError(latency, err)
 	}
 	_ = conn.Close()
 	return ProbeResult{OK: true, Reach: true, Class: "healthy", LatencyMS: latency.Milliseconds(), latency: latency}
-}
-func minDuration(a, b time.Duration) time.Duration {
-	if a < b {
-		return a
-	}
-	return b
 }
