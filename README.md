@@ -124,11 +124,12 @@ Reinstalling or upgrading keeps your configuration and token. If an older Linkga
 
 ```bash
 # Debian / Ubuntu / Mint (use arm64 instead of amd64 on ARM machines)
+# Replace 0.4.0 with the latest version shown on the Releases page
 curl -fLO https://github.com/jasonwentf/linkgate/releases/download/v0.4.0/linkgate_0.4.0_amd64.deb
 sudo apt install ./linkgate_0.4.0_amd64.deb
 
 # Fedora / RHEL
-sudo dnf install ./linkgate_0.4.0_amd64.rpm
+sudo dnf install ./linkgate_0.4.0_amd64.rpm  # same version note as above
 ```
 
 The service is enabled and started automatically (`systemctl status linkgate` to confirm). The config is generated at `/etc/linkgate/config.yaml` on first install; follow the panel to add your services and routes. To upgrade, install the newer package the same way — a running service restarts automatically while your config and token are preserved.

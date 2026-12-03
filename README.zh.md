@@ -233,11 +233,12 @@ Windows 10 与 Windows 11（64 位）推荐使用向导安装器，不需要安�
 
 ```bash
 # Debian / Ubuntu / Mint（arm64 机器把 amd64 换成 arm64）
+# 将 0.4.0 替换为 Releases 页面里的最新版本号
 curl -fLO https://github.com/jasonwentf/linkgate/releases/download/v0.4.0/linkgate_0.4.0_amd64.deb
 sudo apt install ./linkgate_0.4.0_amd64.deb
 
 # Fedora / RHEL 系
-sudo dnf install ./linkgate_0.4.0_amd64.rpm
+sudo dnf install ./linkgate_0.4.0_amd64.rpm  # 版本号同上，按实际下载的文件名
 ```
 
 安装完成后服务自动启用并启动（`systemctl status linkgate` 可确认），配置文件位于 `/etc/linkgate/config.yaml`（首次安装自动从模板生成），按面板引导添加服务与线路即可。升级时用同样命令安装新版本的包即可，正在运行的服务会自动重启，配置与令牌保留。
