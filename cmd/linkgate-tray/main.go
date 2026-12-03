@@ -165,8 +165,9 @@ func defaultConfigPath() string {
 func loadSettings(configPath, adminOverride string) localSettings {
 	configPath = expand(configPath)
 	s := localSettings{configPath: configPath, adminOverride: adminOverride, adminAddr: "127.0.0.1:8766"}
+	var initErr error
 	if _, err := app.EnsureDefaultConfig(configPath); err != nil {
-		s.configErr = err
+		initErr = err
 	}
 
 	// 只取 admin 与 data_dir 两项；配置有别的错误时托盘仍能工作。
@@ -182,7 +183,15 @@ func loadSettings(configPath, adminOverride string) localSettings {
 	if err == nil {
 		err = yaml.Unmarshal(b, &partial)
 	}
-	s.configErr = err
+	if initErr != nil {
+		if err != nil {
+			s.configErr = fmt.Errorf("%v；%w", initErr, err)
+		} else {
+			s.configErr = initErr
+		}
+	} else {
+		s.configErr = err
+	}
 	if partial.Admin.Listen != "" {
 		s.adminAddr = partial.Admin.Listen
 	}
@@ -648,12 +657,15 @@ func shouldBootstrap(err error, allow bool) bool {
 }
 
 func (t *tray) refresh(allowBootstrap bool) {
-	if allowBootstrap {
-		// Manual retry must honor config edits made after the tray was launched.
-		t.reloadLocalSettings()
-	}
+	// Every poll re-reads both URL and token; Windows manual retry and periodic
+	// updates must observe edits, while bootstrap itself remains separately gated.
+	t.reloadLocalSettings()
 
-	st, err := t.cli.status()
+	var st *status
+	err := t.settings.configErr
+	if err == nil {
+		st, err = t.cli.status()
+	}
 	if shouldBootstrap(err, allowBootstrap) {
 		if started, bootstrapErr := bootstrapKernel(t); bootstrapErr != nil {
 			err = bootstrapErr
@@ -665,7 +677,9 @@ func (t *tray) refresh(allowBootstrap bool) {
 	}
 	if err != nil {
 		msg := "未连接：" + shortErr(err)
-		if !isUnauthorizedError(err) {
+		if t.settings.configErr != nil {
+			msg = "配置不可用：" + t.settings.configErr.Error()
+		} else if !isUnauthorizedError(err) {
 			if t.settings.tokenErr != nil && !(runtime.GOOS == "windows" && t.bootstrapNotice != "") {
 				msg = "未连接：" + t.settings.tokenErr.Error()
 			}

@@ -336,22 +336,73 @@ func ExpandPath(p string) string {
 	return p
 }
 
-// EnsureDefaultConfig atomically installs a default config only when the path is missing.
-// Linking the fully written same-directory temporary file avoids exposing partial data
-// to a concurrent tray or kernel startup and never overwrites user configuration.
+var ErrConfigMissingAfterInitialization = errors.New("配置文件已不存在；为避免覆盖删除操作，未自动重建。请手动运行 linkgate -init")
+
+// EnsureDefaultConfig creates a default config only on the first startup.
+// A persistent sidecar distinguishes a deleted config from a fresh installation.
 func EnsureDefaultConfig(path string) (bool, error) {
 	path = ExpandPath(path)
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return false, err
+		return false, fmt.Errorf("创建配置目录失败: %w", err)
 	}
+	marker := configInitializationMarker(path)
+	if _, err := os.Stat(marker); err == nil {
+		if _, configErr := os.Stat(path); errors.Is(configErr, os.ErrNotExist) {
+			return false, ErrConfigMissingAfterInitialization
+		} else if configErr != nil {
+			return false, fmt.Errorf("读取配置文件状态失败: %w", configErr)
+		}
+		return false, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, fmt.Errorf("读取配置初始化标记失败: %w", err)
+	}
+
+	if _, err := os.Stat(path); err == nil {
+		if err := MarkConfigInitialized(path); err != nil {
+			return false, err
+		}
+		return false, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, fmt.Errorf("读取配置文件状态失败: %w", err)
+	}
+
 	cfg := Default()
 	cfg.Groups = []GroupConfig{}
 	raw, err := cfg.Marshal()
 	if err != nil {
 		return false, err
 	}
-	f, err := os.CreateTemp(dir, ".linkgate-config-*")
+	created, err := createExclusiveFile(path, raw)
+	if err != nil {
+		return false, fmt.Errorf("写入默认配置失败: %w", err)
+	}
+	if err := MarkConfigInitialized(path); err != nil {
+		return false, err
+	}
+	return created, nil
+}
+
+// MarkConfigInitialized records explicit initialization such as `-init`.
+func MarkConfigInitialized(path string) error {
+	path = ExpandPath(path)
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Errorf("标记配置初始化失败：配置文件不可用: %w", err)
+	}
+	if _, err := createExclusiveFile(configInitializationMarker(path), []byte("initialized\n")); err != nil {
+		return fmt.Errorf("写入配置初始化标记失败: %w", err)
+	}
+	return nil
+}
+
+func configInitializationMarker(path string) string {
+	return filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".initialized")
+}
+
+// createExclusiveFile atomically publishes a fully written same-directory file.
+func createExclusiveFile(path string, data []byte) (bool, error) {
+	dir := filepath.Dir(path)
+	f, err := os.CreateTemp(dir, ".linkgate-init-*")
 	if err != nil {
 		return false, err
 	}
@@ -361,7 +412,7 @@ func EnsureDefaultConfig(path string) (bool, error) {
 		_ = f.Close()
 		return false, err
 	}
-	if _, err := f.Write(raw); err != nil {
+	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
 		return false, err
 	}

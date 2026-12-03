@@ -266,5 +266,8 @@ groups: []
 	if _, err := os.Stat(path); err == nil {
 		return fmt.Errorf("%s 已存在，拒绝覆盖", path)
 	}
-	return os.WriteFile(path, []byte(example), 0o600)
+	if err := os.WriteFile(path, []byte(example), 0o600); err != nil {
+		return err
+	}
+	return app.MarkConfigInitialized(path)
 }
