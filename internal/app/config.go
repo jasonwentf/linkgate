@@ -227,7 +227,7 @@ type UpstreamConfig struct {
 	// FailureStatuses lists HTTP status codes counted as a route failure.
 	// nil means inherit the channel default; a non-nil empty slice disables it.
 	// A listed status is counted only when it can be attributed to this route.
-	FailureStatuses []int `yaml:"failure_statuses,omitempty" json:"failure_statuses,omitempty"`
+	FailureStatuses failureStatuses `yaml:"failure_statuses,omitempty" json:"failure_statuses,omitempty"`
 }
 
 func (u UpstreamConfig) IsEnabled() bool { return u.Enabled == nil || *u.Enabled }
@@ -456,6 +456,19 @@ func Load(path string) (*Config, error) {
 
 // Parse 从字节解析配置（面板保存走这条路径）。
 func Parse(b []byte) (*Config, error) {
+	cfg, err := decodeConfig(b)
+	if err != nil {
+		return nil, err
+	}
+	cfg.applyDefaults()
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+// decodeConfig decodes values without loading resources such as CA bundles.
+func decodeConfig(b []byte) (*Config, error) {
 	cfg := Default()
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
@@ -465,10 +478,6 @@ func Parse(b []byte) (*Config, error) {
 	var extra any
 	if err := dec.Decode(&extra); err != io.EOF {
 		return nil, fmt.Errorf("配置只允许一个 YAML 文档")
-	}
-	cfg.applyDefaults()
-	if err := cfg.Validate(); err != nil {
-		return nil, err
 	}
 	return cfg, nil
 }
@@ -607,8 +616,12 @@ func (c *Config) applyDefaults() {
 	}
 }
 
-// Validate 校验配置，错误信息面向人类可读。
+// Validate 校验配置并加载本代 CA 信任材料，错误信息面向人类可读。
 func (c *Config) Validate() error {
+	return c.validate(true)
+}
+
+func (c *Config) validate(loadRoots bool) error {
 	var errs []string
 	if c.Version != 1 {
 		errs = append(errs, fmt.Sprintf("version 只支持 1，当前 %d", c.Version))
@@ -722,8 +735,10 @@ func (c *Config) Validate() error {
 			if _, err := u.Base(); err != nil {
 				errs = append(errs, up+": "+err.Error())
 			}
-			if err := u.loadTLSRoots(); err != nil {
-				errs = append(errs, up+": "+err.Error())
+			if loadRoots {
+				if err := u.loadTLSRoots(); err != nil {
+					errs = append(errs, up+": "+err.Error())
+				}
 			}
 			if err := validateHeaders(u.Headers); err != nil {
 				errs = append(errs, up+": "+err.Error())

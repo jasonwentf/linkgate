@@ -2,12 +2,51 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"gopkg.in/yaml.v3"
 )
 
-// The default YAML decoder preserves nil versus empty slices and inherits
-// KnownFields from the caller. Only encoding needs special handling.
+// Keep custom YAML decoding on the scalar list so the enclosing upstream and
+// probe objects still inherit KnownFields from the caller.
+type failureStatuses []int
+
+func (s *failureStatuses) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.SequenceNode {
+		for i, elem := range node.Content {
+			if elem.ShortTag() == "!!null" {
+				return fmt.Errorf("line %d: %w", elem.Line, nullFailureStatus(i))
+			}
+		}
+	}
+	return node.Decode((*[]int)(s))
+}
+
+func (s *failureStatuses) UnmarshalJSON(data []byte) error {
+	var values []*int
+	if err := json.Unmarshal(data, &values); err != nil {
+		return err
+	}
+	if values == nil {
+		*s = nil
+		return nil
+	}
+	codes := make(failureStatuses, len(values))
+	for i, value := range values {
+		if value == nil {
+			return nullFailureStatus(i)
+		}
+		codes[i] = *value
+	}
+	*s = codes
+	return nil
+}
+
+func nullFailureStatus(i int) error {
+	return fmt.Errorf("failure_statuses[%d] 不能为 null；恢复继承请将整个字段设为 null", i)
+}
+
+// The default YAML encoder would omit an explicit empty list.
 func (u UpstreamConfig) MarshalYAML() (any, error) {
 	type plain UpstreamConfig
 	if u.FailureStatuses == nil || len(u.FailureStatuses) > 0 {
@@ -40,12 +79,12 @@ func (u *UpstreamConfig) UnmarshalJSON(data []byte) error {
 
 func (u UpstreamConfig) MarshalJSON() ([]byte, error) {
 	type plain UpstreamConfig
-	var statuses *[]int
+	var statuses *failureStatuses
 	if u.FailureStatuses != nil {
 		statuses = &u.FailureStatuses
 	}
 	return json.Marshal(struct {
 		plain
-		FailureStatuses *[]int `json:"failure_statuses,omitempty"`
+		FailureStatuses *failureStatuses `json:"failure_statuses,omitempty"`
 	}{plain(u), statuses})
 }
