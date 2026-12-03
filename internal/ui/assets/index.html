@@ -430,6 +430,8 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
 .field input[readonly], .field select:disabled { color: var(--muted); }
 .field input[aria-invalid="true"] { border-color: var(--err); }
 .field-hint { color: var(--muted); font-size: 11px; }
+.field .filter { align-self: flex-start; }
+.field .filter input[type="checkbox"] { width: auto; min-height: 0; padding: 0; }
 .field-error { color: var(--err); font-size: 11px; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--field); border-radius: var(--r-ctl); grid-column: 1 / -1; }
 .switch-row p { font-size: 11px; color: var(--muted); }
@@ -1234,7 +1236,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         try { const u = new URL(out.url); if (!["http:","https:"].includes(u.protocol) || !u.hostname || (u.port && (+u.port < 1 || +u.port > 65535))) throw new Error(); } catch (_) { fail("url", "请填写有效的 HTTP 或 HTTPS URL（端口 1–65535）"); }
         if (!/^-?\d+$/.test(out.priority) || !Number.isSafeInteger(Number(out.priority))) fail("priority", "优先级必须是整数，数字越小越优先");
         if (out.max_body_bytes && (!/^\d+$/.test(out.max_body_bytes) || !Number.isSafeInteger(Number(out.max_body_bytes)))) fail("max_body_bytes", "请填写非负整数（字节），0 表示不限制");
-        if (out.failure_statuses && out.failure_statuses.split(/[,，\s]+/).filter(Boolean).some(v => !/^\d+$/.test(v) || +v < 100 || +v > 599)) fail("failure_statuses", "状态码必须为 100–599，用逗号分隔");
+        if (!editor.statusesOff?.checked && out.failure_statuses && out.failure_statuses.split(/[,，\s]+/).filter(Boolean).some(v => !/^\d+$/.test(v) || +v < 100 || +v > 599)) fail("failure_statuses", "状态码必须为 100–599，用逗号分隔");
       }
       ["connect_timeout", "response_header_timeout"].forEach(id => { if (out[id] && !/^(?:0|(?:\d+(?:\.\d*)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h)(?:(?:\d+(?:\.\d*)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h))*)$/.test(out[id])) fail(id, "使用非负时长，如 2s、90s、1m30s"); });
     }
@@ -1246,7 +1248,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         names.add(k.toLowerCase()); values[k] = v;
       }); out[id] = values;
     });
-    if (editor.type === "route") { out.priority = Number(out.priority); out.enabled = $("field-enabled").checked; out.max_body_bytes = Number(out.max_body_bytes || 0); out.failure_statuses = out.failure_statuses ? out.failure_statuses.split(/[,，\s]+/).filter(Boolean).map(Number) : []; }
+    if (editor.type === "route") { out.priority = Number(out.priority); out.enabled = $("field-enabled").checked; out.max_body_bytes = Number(out.max_body_bytes || 0); out.failure_statuses = editor.statusesOff?.checked ? [] : out.failure_statuses ? out.failure_statuses.split(/[,，\s]+/).filter(Boolean).map(Number) : null; }
     out.connect_timeout = out.connect_timeout || "0s"; out.response_header_timeout = out.response_header_timeout || "0s";
     return { out, valid };
   }
@@ -1281,7 +1283,11 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         field(basic, "comment", "备注", original.comment, { wide: true, multiline: true }); const adv = advanced(root);
         field(adv, "host", "Host 覆盖", original.host, { wide: true, placeholder: "留空使用 URL 主机名" }); headerEditor(adv, "headers", "线路附加请求头", original.headers);
         field(adv, "max_body_bytes", "请求体上限（字节）", original.max_body_bytes || "", { placeholder: "0", hint: "0 / 留空不限制" });
-        field(adv, "failure_statuses", "故障状态码", (original.failure_statuses || []).join(", "), { placeholder: "如 524, 525", hint: "仅填写确定由此线路产生的状态码" });
+        // 三态：缺失 = 跟随通道默认（null，提交时不输出或用 null 恢复继承）；[] = 显式关闭；列表 = 整表替换。
+        const statuses = field(adv, "failure_statuses", "故障状态码", (original.failure_statuses || []).join(", "), { placeholder: "留空 = 跟随通道默认", hint: " " }), statusesHint = $("hint-failure_statuses");
+        const off = make("label", "filter"), offBox = make("input"); offBox.type = "checkbox"; offBox.id = "field-failure_statuses_off"; offBox.checked = Array.isArray(original.failure_statuses) && !original.failure_statuses.length; off.append(offBox, "显式关闭（不计任何状态码）"); statusesHint.before(off); editor.statusesOff = offBox;
+        const syncStatuses = () => { const cf = editor.fields.kind.input.value === "cf"; statuses.disabled = offBox.checked; statuses.placeholder = offBox.checked ? "已关闭" : "留空 = 跟随通道默认"; statusesHint.textContent = offBox.checked ? (cf ? "已关闭，CF 默认的 524 也不再计为故障" : "已关闭，任何状态码都不计为故障") : "仅填写确定由此线路产生的状态码；留空跟随通道默认（" + (cf ? "CF 线路计 524" : "此通道不计状态码") + "）"; };
+        offBox.addEventListener("change", syncStatuses); editor.fields.kind.input.addEventListener("change", syncStatuses); syncStatuses();
         field(adv, "health_path", "健康检查路径", original.health_path, { wide: true, placeholder: "如 /health；留空继承", hint: "若 YAML 中设置了 probe.path，它优先于此项" });
         field(adv, "connect_timeout", "建连超时", original.connect_timeout, { placeholder: "如 2s；留空继承" });
         field(adv, "response_header_timeout", "响应头超时", original.response_header_timeout, { placeholder: "如 900s；留空继承" });
@@ -1308,7 +1314,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     e.preventDefault(); if (!editor?.initial || editor.busy || mutationBusy) return;
     const {out, valid} = readValues(true); $("editorError").hidden = true; if (!valid) { revealErrors(); $("editorFields").querySelector("[aria-invalid=true]")?.focus(); return; }
     const edit = editor.type === "service" ? !!editor.group : !!editor.name, payload = { name: out.name }, changed = id => !edit || JSON.stringify(out[id]) !== JSON.stringify(editor.initial[id]);
-    Object.keys(out).forEach(id => { if (id === "name" || (editor.type === "service" && ["connect_timeout","response_header_timeout"].includes(id))) return; if (changed(id)) payload[id] = out[id]; });
+    Object.keys(out).forEach(id => { if (id === "name" || (!edit && out[id] === null) || (editor.type === "service" && ["connect_timeout","response_header_timeout"].includes(id))) return; if (changed(id)) payload[id] = out[id]; });
     if (editor.type === "service" && (changed("connect_timeout") || changed("response_header_timeout"))) { payload.timeout_overrides = Object.assign({}, editor.original.timeout_overrides); ["connect_timeout","response_header_timeout"].forEach(id => { if (changed(id)) payload.timeout_overrides[id] = out[id]; }); }
     if (edit && Object.keys(payload).length === 1) { $("editor").close(); editor = null; return; }
     editor.busy = true; mutationBusy = true; $("editorFields").inert = true; loading($("editorSave"), true, "保存中"); $("editorCancel").disabled = true; $("editorClose").disabled = true;
