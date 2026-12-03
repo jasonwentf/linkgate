@@ -28,6 +28,15 @@ type HealthMonitor struct {
 	gate   *sync.RWMutex
 	cancel context.CancelFunc
 	done   chan struct{}
+
+	probeFailures map[[2]string]probeFailureLog
+}
+
+type probeFailureLog struct {
+	class      string
+	error      string
+	httpStatus int
+	count      int
 }
 
 func NewHealthMonitor(cfg *Config, store *Store, events *EventLog, logger *slog.Logger) *HealthMonitor {
@@ -73,6 +82,7 @@ func (m *HealthMonitor) Stop() {
 func (m *HealthMonitor) Update(cfg *Config) {
 	m.mu.Lock()
 	m.cfg = cfg
+	m.probeFailures = nil
 	m.mu.Unlock()
 }
 
@@ -253,10 +263,36 @@ func (m *HealthMonitor) probeOne(ctx context.Context, cfg *Config, group string,
 		m.events.Add(Event{Level: level, Kind: "health", Group: group, Upstream: u.Name, DurationMS: result.LatencyMS, Status: result.HTTPStatus,
 			Message: fmt.Sprintf("线路状态 %s → %s（%s，%s）", prev, now, p.Type, result.Class)})
 	}
-	if !result.OK {
-		m.log.Debug("probe unhealthy", "group", group, "upstream", u.Name, "reach", result.Reach, "class", result.Class, "error", result.Error)
-	}
+	m.logProbeResult(ctx, group, u.Name, result, prev != now)
 	return result
+}
+
+// Only a new failure reason or health transition needs a warning. Keep repeats
+// at debug level and summarize the failed run when a probe next succeeds.
+func (m *HealthMonitor) logProbeResult(ctx context.Context, group, name string, result ProbeResult, changed bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := [2]string{group, name}
+	previous := m.probeFailures[key]
+	attrs := []any{"group", group, "upstream", name, "reach", result.Reach, "class", result.Class,
+		"http_status", result.HTTPStatus, "error", result.Error, "latency_ms", result.LatencyMS}
+	if result.OK {
+		if previous.count > 0 {
+			delete(m.probeFailures, key)
+			m.log.InfoContext(ctx, "probe recovered", append(attrs, "consecutive_failures", previous.count)...)
+		}
+		return
+	}
+	if m.probeFailures == nil {
+		m.probeFailures = make(map[[2]string]probeFailureLog)
+	}
+	current := probeFailureLog{class: result.Class, error: result.Error, httpStatus: result.HTTPStatus, count: previous.count + 1}
+	m.probeFailures[key] = current
+	level := slog.LevelDebug
+	if previous.count == 0 || previous.class != current.class || previous.error != current.error || previous.httpStatus != current.httpStatus || changed {
+		level = slog.LevelWarn
+	}
+	m.log.Log(ctx, level, "probe unhealthy", append(attrs, "consecutive_failures", current.count)...)
 }
 
 func (httpHealthProbe) Run(ctx context.Context, cfg *Config, g *GroupConfig, u UpstreamConfig, p ProbeConfig) ProbeResult {

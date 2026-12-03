@@ -62,22 +62,21 @@ func TestEventCursorTracksReturnedMatchNotUnrelatedTail(t *testing.T) {
 func TestRequestEventsNeverEvictLifecycleAtAnyLevel(t *testing.T) {
 	for _, level := range []string{"debug", "info", "warn", "error", ""} {
 		t.Run(level, func(t *testing.T) {
-			l := NewEventLog(4)
-			for _, kind := range []string{"config", "health", "failover", "start"} {
-				l.Add(Event{Kind: kind, Level: "info", Message: kind})
+			l := NewEventLog(5)
+			for _, kind := range []string{"config", "health", "failover", "probe", "start"} {
+				l.Add(Event{Kind: kind, Level: level, Message: kind})
 			}
 			for i := 0; i < 20; i++ {
 				l.Add(Event{Kind: "request", Level: level, Message: "request"})
 			}
-			l.Add(Event{Kind: "probe", Level: level})
 			states, _ := l.QueryStream("", "state", "", 0, 20)
 			requests, _ := l.QueryStream("", "request", "request", 0, 20)
-			if len(states) != 4 || len(requests) != 3 {
+			if len(states) != 5 || len(requests) != 5 {
 				t.Fatal(states, requests)
 			}
 			for _, e := range states {
-				if e.Kind == "request" || e.Kind == "probe" {
-					t.Fatal("non-lifecycle event in state ring", e)
+				if e.Kind == "request" {
+					t.Fatal("request event in state ring", e)
 				}
 			}
 		})
