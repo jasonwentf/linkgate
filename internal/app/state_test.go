@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"testing"
+	"time"
 )
 
 func TestStoreRequestHealthThresholds(t *testing.T) {
@@ -64,11 +66,129 @@ func TestStoreProbeAndRequestCountersAreIndependent(t *testing.T) {
 
 	// 恢复要探针连续成功两次。
 	store.RecordProbe("test", "primary", true, 0, "")
-	if state := testState(t, store, cfg, "primary"); state.Status != StatusUnhealthy {
-		t.Fatalf("recovered too early: %s", state.Status)
+	if state := testState(t, store, cfg, "primary"); state.Status != StatusUnhealthy || state.ConsecutiveFailures != 2 || state.LastRequestError == "" {
+		t.Fatalf("recovered or cleared the failure period too early: %+v", state)
 	}
 	store.RecordProbe("test", "primary", true, 0, "")
-	if state := testState(t, store, cfg, "primary"); state.Status != StatusHealthy {
-		t.Fatalf("did not recover: %s", state.Status)
+	if state := testState(t, store, cfg, "primary"); state.Status != StatusHealthy || state.ConsecutiveFailures != 0 || state.LastRequestError != "" {
+		t.Fatalf("did not start a clean failure period: %+v", state)
+	}
+	store.RecordFailure(gen, "test", "primary", "new dial failure", 0)
+	if state := testState(t, store, cfg, "primary"); state.Status != StatusHealthy || state.ConsecutiveFailures != 1 {
+		t.Fatalf("one new failure immediately killed the recovered line: %+v", state)
+	}
+}
+
+func TestStoreRecoveryClearsFailurePeriod(t *testing.T) {
+	for _, source := range []string{"probe", "request"} {
+		t.Run(source, func(t *testing.T) {
+			cfg := testConfig(UpstreamConfig{Name: "primary", URL: "http://upstream.invalid"})
+			store := NewStore(cfg, Thresholds{FailThreshold: 2, RecoverThreshold: 2})
+			for i := 0; i < 37; i++ {
+				store.RecordFailure(cfg, "test", "primary", "old dial failure", 0)
+			}
+			store.RecordProbe("test", "primary", false, 0, "old probe failure")
+			store.RecordProbe("test", "primary", false, 0, "old probe failure")
+			before := testState(t, store, cfg, "primary")
+			if before.Status != StatusUnhealthy || before.LastRequestError == "" || before.LastProbeError == "" {
+				t.Fatalf("missing failure setup: %+v", before)
+			}
+			succeed := func() {
+				if source == "probe" {
+					store.RecordProbe("test", "primary", true, 0, "")
+				} else {
+					store.RecordSuccess(cfg, "test", "primary", 0)
+				}
+			}
+			succeed()
+			partial := testState(t, store, cfg, "primary")
+			if partial.Status != StatusUnhealthy || partial.LastSuccessAt.IsZero() || partial.LastSuccessAt.Before(before.LastRequestAt) {
+				t.Fatalf("first success bypassed recovery threshold or lost timestamp: %+v", partial)
+			}
+			if source == "probe" && (partial.ConsecutiveFailures != 37 || partial.LastRequestError != before.LastRequestError || partial.LastProbeError != "") {
+				t.Fatalf("probe cleared request failure period prematurely: %+v", partial)
+			}
+			succeed()
+			after := testState(t, store, cfg, "primary")
+			if after.Status != StatusHealthy || after.ConsecutiveFailures != 0 || after.ProbeFailures != 0 || after.LastRequestError != "" || !after.DownSince.IsZero() || after.UpSince.IsZero() {
+				t.Fatalf("recovery left stale failure state: %+v", after)
+			}
+			if after.RequestsFailed != 37 || after.RequestsOK != map[string]uint64{"probe": 0, "request": 2}[source] {
+				t.Fatalf("recovery changed lifetime totals: %+v", after)
+			}
+			if source == "request" && after.LastProbeError != before.LastProbeError {
+				t.Fatal("request success must not fabricate a successful probe")
+			}
+			// Both sources must start a fresh failure threshold after recovery.
+			store.RecordFailure(cfg, "test", "primary", "new failure", 0)
+			store.RecordProbe("test", "primary", false, 0, "new probe failure")
+			fresh := testState(t, store, cfg, "primary")
+			if fresh.Status != StatusHealthy || fresh.ConsecutiveFailures != 1 || fresh.ProbeFailures != 1 || fresh.LastRequestError != "new failure" {
+				t.Fatalf("fresh failures inherited an old count: %+v", fresh)
+			}
+			store.RecordFailure(cfg, "test", "primary", "new failure", 0)
+			if got := store.Status("test", "primary"); got != StatusUnhealthy {
+				t.Fatalf("new failure threshold no longer works: %s", got)
+			}
+		})
+	}
+}
+
+func TestStoreLastSuccessAtLifecycle(t *testing.T) {
+	cfg := testConfig(UpstreamConfig{Name: "primary", URL: "http://upstream.invalid"})
+	store := NewStore(cfg, Thresholds{FailThreshold: 2, RecoverThreshold: 2})
+	if got := testState(t, store, cfg, "primary").LastSuccessAt; !got.IsZero() {
+		t.Fatal("new line has a fictitious success")
+	}
+	store.RecordSuccess(cfg, "test", "primary", 0)
+	state := testState(t, store, cfg, "primary")
+	if state.LastSuccessAt.IsZero() || !state.LastSuccessAt.Equal(state.LastRequestAt) {
+		t.Fatalf("request success timestamp = %+v", state)
+	}
+	store.RecordFailure(cfg, "test", "primary", "request failed", 0)
+	store.RecordProbe("test", "primary", false, 0, "probe failed")
+	store.RecordHTTPError(cfg, "test", "primary", 0)
+	store.RecordSelected(cfg, "test", "primary", false)
+	if got := testState(t, store, cfg, "primary").LastSuccessAt; !got.Equal(state.LastSuccessAt) {
+		t.Fatal("failure or selection advanced last_success_at")
+	}
+	store.RecordProbe("test", "primary", true, 0, "")
+	state = testState(t, store, cfg, "primary")
+	if !state.LastSuccessAt.Equal(state.LastProbeAt) || state.LastProbeError != "" || state.LastRequestError == "" {
+		t.Fatalf("healthy probe should retain independent request error but supersede its timestamp: %+v", state)
+	}
+	if state.LastSuccessAt.Before(state.LastRequestAt) {
+		t.Fatal("probe success is older than the request error")
+	}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshot struct {
+		LastSuccessAt time.Time `json:"last_success_at"`
+	}
+	if err := json.Unmarshal(raw, &snapshot); err != nil || !snapshot.LastSuccessAt.Equal(state.LastSuccessAt) {
+		t.Fatalf("last_success_at missing from JSON: %s, %v", raw, err)
+	}
+	// Same identity retains chronology on reload; a new destination starts clean.
+	next := testConfig(UpstreamConfig{Name: "primary", URL: "http://upstream.invalid"})
+	store.Load(next, store.Thresholds(), store)
+	if got := testState(t, store, next, "primary").LastSuccessAt; !got.Equal(state.LastSuccessAt) {
+		t.Fatal("same-identity reload discarded last_success_at")
+	}
+	store.RecordSuccess(cfg, "test", "primary", 0)
+	if got := testState(t, store, next, "primary").LastSuccessAt; !got.Equal(state.LastSuccessAt) {
+		t.Fatal("stale generation advanced last_success_at")
+	}
+	store.SetEnabled("test", "primary", false)
+	store.RecordSuccess(next, "test", "primary", 0)
+	store.RecordProbe("test", "primary", true, 0, "")
+	if got := testState(t, store, next, "primary").LastSuccessAt; !got.Equal(state.LastSuccessAt) {
+		t.Fatal("disabled line advanced last_success_at")
+	}
+	changed := testConfig(UpstreamConfig{Name: "primary", URL: "http://changed.invalid"})
+	store.Load(changed, store.Thresholds(), store)
+	if got := testState(t, store, changed, "primary"); !got.LastSuccessAt.IsZero() || got.LastRequestError != "" {
+		t.Fatalf("changed identity inherited chronology: %+v", got)
 	}
 }

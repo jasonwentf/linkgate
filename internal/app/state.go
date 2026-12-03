@@ -37,7 +37,7 @@ type UpstreamState struct {
 	Kind     string       `json:"kind,omitempty"`
 
 	// Consecutive* 只统计真实请求；Probe* 只统计主动探针。
-	// 两边分开累计，避免轻量 /health 成功把真实请求的失败计数冲掉。
+	// 两边分开累计；只有真正恢复 healthy 时才清理跨来源的失败计数。
 	ConsecutiveFailures  int `json:"consecutive_failures"`
 	ConsecutiveSuccesses int `json:"consecutive_successes"`
 	ProbeFailures        int `json:"probe_failures"`
@@ -45,6 +45,9 @@ type UpstreamState struct {
 
 	DownSince time.Time `json:"down_since,omitempty"`
 	UpSince   time.Time `json:"up_since,omitempty"`
+	// LastSuccessAt is the latest successful request or OK probe, even before
+	// the recovery threshold is met. Older errors are historical observations.
+	LastSuccessAt time.Time `json:"last_success_at,omitempty"`
 
 	Reach            bool      `json:"reach"`
 	Class            string    `json:"class"`
@@ -171,6 +174,7 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 					st.LastRequestLatency = old.LastRequestLatency
 					st.LastRequestAt = old.LastRequestAt
 					st.LastRequestError = old.LastRequestError
+					st.LastSuccessAt = old.LastSuccessAt
 					st.ProbeFailures = old.ProbeFailures
 					st.ProbeSuccesses = old.ProbeSuccesses
 					if st.Enabled && old.Status != StatusDisabled {
@@ -360,6 +364,7 @@ func (s *Store) RecordSuccess(gen *Config, group, name string, latency time.Dura
 	}
 	rt.RequestsOK++
 	rt.LastRequestAt = time.Now()
+	rt.LastSuccessAt = rt.LastRequestAt
 	rt.LastRequestLatency = latency.Milliseconds()
 	rt.LastRequestError = ""
 	rt.ConsecutiveFailures = 0
@@ -439,6 +444,7 @@ func (s *Store) RecordProbeResult(group, name string, result ProbeResult) {
 	rt.LastProbeAt = time.Now()
 	rt.LastProbeLatency = result.LatencyMS
 	if result.OK {
+		rt.LastSuccessAt = rt.LastProbeAt
 		rt.LastProbeError = ""
 		rt.ProbeFailures = 0
 		rt.ProbeSuccesses++
@@ -470,6 +476,11 @@ func (s *Store) maybeUpLocked(rt *upstreamRuntime, successes int) {
 		rt.Status = StatusHealthy
 		rt.UpSince = time.Now()
 		rt.DownSince = time.Time{}
+		// A recovered line starts a new failure period, regardless of which
+		// source reached the recovery threshold. Lifetime totals stay intact.
+		rt.ConsecutiveFailures = 0
+		rt.ProbeFailures = 0
+		rt.LastRequestError = ""
 	}
 }
 
