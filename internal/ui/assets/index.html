@@ -453,6 +453,9 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
 .form-error { margin-top: 16px; }
 .form-note { color: var(--muted); font-size: 11px; margin-top: 20px; }
 .confirm-copy { padding: 0 24px 24px; color: var(--muted); overflow-wrap: anywhere; }
+.confirm-copy .risk-note { margin-top: 10px; font-size: 12px; }
+.field-hint.risk { color: var(--warn); }
+.field-hint .small { margin-left: 6px; vertical-align: baseline; }
 .service-item[draggable=true] { cursor: grab; }
 .service-item.drag-over { box-shadow: inset 0 2px var(--accent); }
 .loading svg { animation: spin 1s linear infinite; }
@@ -535,6 +538,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   </form>
 </dialog>
 <dialog id="confirmation" aria-labelledby="confirmTitle"><div class="dialog-head"><h2 id="confirmTitle"></h2></div><div class="confirm-copy"><p id="confirmCopy"></p><div id="confirmError" class="error-box form-error" role="alert" hidden></div></div><div class="dialog-foot"><button id="confirmCancel" type="button">取消</button><button id="confirmDelete" class="danger" type="button">删除</button></div></dialog>
+<dialog id="riskDialog" aria-labelledby="riskTitle" aria-describedby="riskCopy"><div class="dialog-head"><h2 id="riskTitle">跳过服务器证书验证？</h2></div><div class="confirm-copy"><p id="riskCopy">连接仍然加密，但 Linkgate 不再核实对端是不是真正的服务器。网络路径上的冒充者可以出示任意证书，读取或篡改这条线路上的请求头、凭据（API Key、Cookie 等）和请求与响应正文。探针成功也不能证明身份可信。</p><p class="risk-note">仅供临时诊断，排查完请关闭。长期做法是修复服务端证书，或为私有 CA 配置 tls_ca_file、为别名连接配置 tls_server_name。</p></div><div class="dialog-foot"><button id="riskCancel" type="button">保持验证</button><button id="riskAccept" class="danger" type="button">我了解风险，跳过验证</button></div></dialog>
 <dialog id="discard" aria-labelledby="discardTitle"><div class="dialog-head"><h2 id="discardTitle">放弃未保存的修改？</h2></div><div class="confirm-copy"><p id="discardCopy"></p></div><div class="dialog-foot"><button id="discardCancel" type="button">继续编辑</button><button id="discardAccept" class="danger" type="button">放弃修改</button></div></dialog>
 <dialog id="yamlDialog" aria-labelledby="yamlTitle"><div class="dialog-head"><div><h2 id="yamlTitle">编辑配置 YAML</h2><p>与结构化编辑等价。保存前先校验，通过后立即应用；原配置保留在 .bak 中。</p></div><button class="icon quiet" id="yamlClose" type="button" aria-label="关闭 YAML 编辑"></button></div><div class="cfg"><p class="field-hint">结构化编辑会重新排版 YAML，原注释保留在备份中。配置更新会恢复文件里的启用设置。</p><textarea id="cfgtext" spellcheck="false" aria-label="配置 YAML"></textarea><div class="error-box" id="cfgerr" role="alert" hidden></div></div><div class="dialog-foot"><span class="result" id="cfgstate" role="status"></span><button id="cfgread" type="button">重新读取</button><button id="yamlCancel" type="button">关闭</button><button class="primary" id="cfgsave" type="button">校验并保存</button></div></dialog>
 <dialog id="uaDialog" aria-labelledby="uaTitle" aria-describedby="uaSubtitle"><form id="uaForm" novalidate><div class="dialog-head"><div><h2 id="uaTitle">UA 规则</h2><p id="uaSubtitle"></p></div><button class="icon quiet" id="uaClose" type="button" aria-label="关闭 UA 规则"></button></div><div class="form-body"><div id="uaFields"></div><div id="uaError" class="error-box form-error" role="alert" hidden></div></div><div class="dialog-foot"><span class="result" id="uaCount"></span><button id="uaCancel" type="button">取消</button><button id="uaSave" type="submit" class="primary">保存规则</button></div></form></dialog>
@@ -552,7 +556,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   let panelSort = preferences.read("sort", "config"), settingsView = false;
   let lastStatus = null, selected = null, detailName = null, connected = false, dashboard = true, lastStats = null;
   let events = [], lastSeq = 0, eventScope = null, startedAt = null, inflight = null;
-  let cfgLoaded = false, cfgDirty = false, cfgBusy = false, mutationBusy = false;
+  let cfgLoaded = false, cfgBaseline = null, cfgDirty = false, cfgBusy = false, mutationBusy = false;
   let editor = null, deleting = null, connectionNotice = false, cards = new Map(), serviceRows = new Map(), actions = new Map();
   const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   function icon(name) { const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); const p = document.createElementNS(svg.namespaceURI, "path"); p.setAttribute("d", icons[name]); svg.append(p); return svg; }
@@ -595,15 +599,27 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const s = Math.max(0, Math.round((Date.now() - v) / 1000));
     return s < 10 ? "刚刚" : s < 60 ? s + " 秒前" : s < 3600 ? Math.floor(s / 60) + " 分钟前" : s < 86400 ? Math.floor(s / 3600) + " 小时前" : Math.floor(s / 86400) + " 天前";
   }
+  // Current kernels report DNS/socket failures as address-free summaries (redact.go
+  // networkErrorSummary): "DNS lookup failed: no such host", "DNS lookup failed: i/o
+  // timeout", "connection refused", "i/o timeout", … Older kernels sent Go's raw text
+  // ("dial tcp …: lookup …: no such host"), which the same patterns still cover.
   function errorKind(text) {
     const s = String(text || "").toLowerCase();
     if (/x509:|failed to verify certificate|certificate verification failed|certificate is not trusted|certificate is expired/.test(s)) return "cert";
+    if (/dns lookup failed: i\/o timeout|lookup [^\s]+.*i\/o timeout/.test(s)) return "dns_timeout";
+    if (/dns lookup canceled|context canceled/.test(s)) return "canceled";
     if (/context deadline exceeded|i\/o timeout|timeout awaiting response headers|tls handshake timeout|client\.timeout/.test(s)) return "timeout";
-    if (/no such host|server misbehaving/.test(s)) return "dns";
+    if (/dns lookup failed|no such host|server misbehaving/.test(s)) return "dns";
     if (/connection refused/.test(s)) return "refused";
     if (/connection reset|broken pipe|unexpected eof/.test(s)) return "reset";
+    if (/host unreachable|no route to host/.test(s)) return "host_unreachable";
+    if (/network unreachable|network is unreachable/.test(s)) return "net_unreachable";
+    if (/invalid network address/.test(s)) return "bad_address";
+    if (/network (read|write) failed/.test(s)) return "io";
+    if (/connection failed|network operation failed/.test(s)) return "connect";
     return "other";
   }
+  const errorKindText = { dns: "DNS 解析失败", dns_timeout: "DNS 解析超时", canceled: "已取消", refused: "连接被拒绝", reset: "连接被中断", host_unreachable: "主机不可达", net_unreachable: "网络不可达", bad_address: "网络地址无效", io: "网络读写失败", connect: "连接失败" };
   // Wording follows what Go's verifier can prove (A3A4 design §5): "unknown authority"
   // never claims self-signed or a missing intermediate on its own.
   const certSameNext = "先核对本机时钟，再检查叶证书及中间证书的续期和部署。";
@@ -620,7 +636,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   // last_request_reason / probe result "reason"). Older kernels send none, so Go's
   // error text is matched instead; unknown future values degrade to the generic text.
   const certReasonKeys = { probe: ["last_probe_reason"], request: ["last_request_reason"], result: ["reason"] };
-  const knownCertReasons = { tls_hostname_mismatch: "hostname", tls_certificate_expired: "expired", tls_certificate_not_yet_valid: "not_yet_valid", tls_certificate_invalid: "generic", tls_self_signed_leaf: "self_signed", tls_unknown_authority: "unknown_authority", tls_certificate_verification_failed: "generic" };
+  const knownCertReasons = { tls_hostname_mismatch: "hostname", tls_certificate_expired: "expired", tls_certificate_not_yet_valid: "not_yet_valid", tls_certificate_validity_invalid: "validity", tls_certificate_invalid: "generic", tls_self_signed_leaf: "self_signed", tls_unknown_authority: "unknown_authority", tls_certificate_verification_failed: "generic" };
   function certReason(obj, keys) {
     for (const k of keys) {
       const v = obj?.[k]; if (typeof v !== "string" || !v) continue;
@@ -647,8 +663,14 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const kind = errorKind(text), cert = certInfo(text, reason);
     if (cert) return cert.short;
     // A probe's context deadline only proves the total budget ran out, not which phase stalled.
-    if (kind === "timeout") return source === "probe" && /context deadline exceeded/i.test(text) ? `超时（探针总时限${budget ? " " + budget + " " : ""}已用尽）` : "超时";
-    return { dns: "DNS 解析失败", refused: "连接被拒绝", reset: "连接被中断" }[kind] || String(text || "").slice(0, 120);
+    // The kernel writes the budget in force at probe time into the text; prefer it over the
+    // current generation's policy, which may have changed since (reload keeps old errors).
+    if (kind === "timeout") {
+      if (source !== "probe" || !/context deadline exceeded/i.test(text)) return "超时";
+      const observed = /probe total budget (\S+) exhausted/i.exec(text)?.[1] || budget;
+      return `超时（探针总时限${observed ? " " + observed + " " : ""}已用尽）`;
+    }
+    return errorKindText[kind] || String(text || "").slice(0, 120);
   }
   function probeHint(d) {
     const cert = certInfo(d.error, certReason(d, certReasonKeys.result));
@@ -789,7 +811,8 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const insecure = make("span", "insecure-tag", "未验证服务器身份"); insecure.hidden = true; insecure.tabIndex = 0;
     insecure.title = "此线路启用了 tls_insecure_skip_verify：连接仍加密，但不会验证服务器身份。这条线路上的请求头、凭据和正文可能被冒充服务器读取或篡改。仅用于临时诊断；探针成功不代表身份可信。";
     insecure.setAttribute("aria-label", "未验证服务器身份：" + insecure.title);
-    top.append(kind, name, priority, current, pins, insecure, make("span", "spacer"), pill);
+    const budget = make("span", "priority"); budget.hidden = true; budget.tabIndex = 0;
+    top.append(kind, name, priority, budget, current, pins, insecure, make("span", "spacer"), pill);
     const url = make("div", "route-url mono"), comment = make("div", "route-comment"), stats = make("dl", "stats"), metrics = {};
     [["probe", "探针延迟"], ["request", "请求延迟"], ["ok", "成功"], ["failed", "失败"], ["out", "换出"], ["backup", "备用选中"]].forEach(([k, text]) => { const wrap = make("div"), v = make("dd", null, "—"); wrap.append(make("dt", null, text), v); stats.append(wrap); metrics[k] = v; });
     const bottom = make("div", "route-bottom"), result = make("span", "result"); result.setAttribute("role", "status");
@@ -799,21 +822,32 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     order.append(up, down, del); bottom.append(test, toggle, edit, result, order);
     const probe = make("div", "route-probe"), error = make("div", "route-error"), hint = make("div", "route-hint"); probe.hidden = error.hidden = hint.hidden = true;
     card.append(top, url, comment, stats, bottom, probe, error, hint);
-    return { card, kind, priority, current, pins, insecure, pill, url, comment, metrics, test, toggle, edit, up, down, del, result, probe, error, hint };
+    return { card, kind, priority, budget, current, pins, insecure, pill, url, comment, metrics, test, toggle, edit, up, down, del, result, probe, error, hint };
   }
   // ---------- Route observations (probe line, request error, certificate hint) ----------
   const REQUEST_ERROR_FRESH_MS = 30 * 60e3, PROBE_WINDOW_MS = 10 * 60e3, ACTION_FRESH_MS = 60e3, ACTION_TTL_MS = 5 * 60e3;
-  let failThreshold = 2, lineMeta = new Map(), metaAt = 0, metaBusy = false;
+  let failThreshold = 2, metaAt = 0, metaBusy = false;
   const requestErrorSeen = new Map(), probeSeen = new Map();
-  // tls_insecure_skip_verify is not in /status; read it from the accepted config.
-  async function refreshLineMeta(force) {
+  // The status snapshot carries tls_insecure_skip_verify per route and generation, so the
+  // badge follows the accepted config without pulling /config. Plain HTTP never verifies.
+  const insecureRoute = u => u.tls_insecure_skip_verify === true && /^https:/i.test(u.url || "");
+  // Only the fail threshold still comes from /settings; it is not part of /status.
+  async function refreshThreshold(force) {
     if (metaBusy || (!force && Date.now() - metaAt < 30e3)) return; metaBusy = true;
     try {
-      const [cfg, settings] = await Promise.all([api("/config").catch(() => null), api("/settings").catch(() => null)]);
-      if (cfg?.groups) { const next = new Map(); cfg.groups.forEach(g => (g.upstreams || []).forEach(u => next.set(key(g.name, u.name), { insecure: !!u.tls_insecure_skip_verify && /^https:/i.test(u.url || "") }))); lineMeta = next; }
+      const settings = await api("/settings").catch(() => null);
       const th = Number((settings?.active_settings || settings?.settings)?.health?.fail_threshold); if (Number.isInteger(th) && th > 0) failThreshold = th;
       metaAt = Date.now(); if (!dashboard && !settingsView) renderDetail();
     } finally { metaBusy = false; }
+  }
+  // Effective probe budget for the current generation; the source says which config level won.
+  const budgetSource = { line_explicit: "线路指定", global: "全局设置" };
+  function probeBudget(u) {
+    const p = u.effective_policy; if (!p || typeof p.probe_timeout !== "string" || !p.probe_timeout) return null;
+    const cf = String(u.kind || "").trim().toLowerCase() === "cf";
+    const src = p.probe_timeout_source === "channel_default" ? (cf ? "CF 默认" : "通道默认") : budgetSource[p.probe_timeout_source] || "来源未知";
+    const long = { line_explicit: "此线路的 probe.timeout", global: "全局 health.probe.timeout（或非默认的旧 health.timeout）", channel_default: "通道默认（CF 8s，其余 3s）" }[p.probe_timeout_source] || "内核未说明来源";
+    return { text: `${p.probe_timeout.replace(/(\d)m0s$/, "$1m")} · ${src}`, title: `探针总时限 ${p.probe_timeout}，取自${long}。这是当前配置代的策略；较早探针错误里写的时限是当时的预算。` };
   }
   // Error time: the kernel has no dedicated request-error timestamp yet. last_request_at
   // is also bumped by later selections and HTTP-error responses, so it is only an upper
@@ -841,12 +875,20 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   }
   // Probe failures the panel itself saw while open (scheduled and manual alike); the
   // kernel keeps no probe history, so polls that miss a probe also miss its result.
-  function trackProbe(k, u) {
+  const recentFails = (fails, now) => fails.filter(t => now - t < PROBE_WINDOW_MS);
+  function trackProbe(k, u, now) {
     let s = probeSeen.get(k); if (!s) { s = { at: null, fails: [] }; probeSeen.set(k, s); }
     if (hasTime(u.last_probe_at) && u.last_probe_at !== s.at) { s.at = u.last_probe_at; if (u.last_probe_error && !u.reach) s.fails.push(timeMs(u.last_probe_at)); }
+    // Trim on every observation, not only on render, so hidden services stay bounded too.
+    s.fails = recentFails(s.fails, now);
   }
-  function probeFailuresSeen(k) { const s = probeSeen.get(k), now = Date.now(); if (!s) return 0; s.fails = s.fails.filter(t => now - t < PROBE_WINDOW_MS); return s.fails.length; }
-  function observeStatus(st) { (st?.groups || []).forEach(g => (g.upstreams || []).forEach(u => { const k = key(g.name, u.name); trackProbe(k, u); trackRequestError(k, u); })); }
+  function probeFailuresSeen(k) { const s = probeSeen.get(k); return s ? recentFails(s.fails, Date.now()).length : 0; }
+  function observeStatus(st) {
+    const now = Date.now(), live = new Set();
+    (st?.groups || []).forEach(g => (g.upstreams || []).forEach(u => { const k = key(g.name, u.name); live.add(k); trackProbe(k, u, now); trackRequestError(k, u); }));
+    // Deleted or renamed routes must not keep history (a re-created namesake would inherit it).
+    [probeSeen, requestErrorSeen].forEach(m => m.forEach((_, k) => { if (!live.has(k)) m.delete(k); }));
+  }
   function renderObservations(r, g, u) {
     const k = key(g.name, u.name), probeAt = hasTime(u.last_probe_at) ? u.last_probe_at : null, seen = probeFailuresSeen(k);
     const probeReason = certReason(u, certReasonKeys.probe), reqReason = certReason(u, certReasonKeys.request);
@@ -863,8 +905,9 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       else if (!failing && u.reach) text = `已连通 · HTTP ${u.http_status || "?"} · 符合配置的健康期望`;
       else if (u.reach) { text = `已连通 · HTTP ${u.http_status || "?"}（未满足健康期望）`; cls = "warn"; title = u.last_probe_error || ""; }
       else {
-        const short = shortError(u.last_probe_error, "probe", probeReason, typeof u.effective_policy?.probe_timeout === "string" ? u.effective_policy.probe_timeout : ""), kind = errorKind(u.last_probe_error);
-        text = short + (kind !== "timeout" && short !== u.last_probe_error ? " · " + u.last_probe_error : "");
+        const short = shortError(u.last_probe_error, "probe", probeReason, ""), kind = errorKind(u.last_probe_error);
+        // Classified errors read fine on their own; the kernel text stays in the tooltip.
+        text = short + (kind === "other" && short !== u.last_probe_error ? " · " + u.last_probe_error : "");
         if (pf > 0) text += pf < failThreshold ? `，连续 ${pf}/${failThreshold} 次` : `，连续 ${pf} 次`;
         cls = u.status === "unhealthy" && pf >= failThreshold ? "bad" : "warn"; title = u.last_probe_error || "";
         const cert = certInfo(u.last_probe_error, probeReason); if (cert) hint = cert;
@@ -877,11 +920,16 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     // Last request error: current only while it belongs to the ongoing failure period.
     if (!u.last_request_error) { requestErrorSeen.delete(k); r.error.hidden = true; }
     else {
-      const t = requestErrorTime(k, u), recovered = successAfter(u, t.at), age = Number.isFinite(t.at) ? Date.now() - t.at : Infinity;
-      const current = !recovered && (u.status === "unhealthy" || age < REQUEST_ERROR_FRESH_MS);
+      const t = requestErrorTime(k, u), age = Number.isFinite(t.at) ? Date.now() - t.at : Infinity;
+      // Kernels with last_request_error_current decide the failure period themselves
+      // (last_success_at no longer advances while it is open). Older kernels: infer it.
+      const flagged = typeof u.last_request_error_current === "boolean";
+      const recovered = flagged ? !u.last_request_error_current : successAfter(u, t.at);
+      const current = flagged ? u.last_request_error_current : !recovered && (u.status === "unhealthy" || age < REQUEST_ERROR_FRESH_MS);
       const short = shortError(u.last_request_error, "request", reqReason), when = Number.isFinite(t.at) ? (t.exact ? "" : "约 ") + ago(t.at) : "时间未知";
       const body = short !== u.last_request_error ? short + " · " + u.last_request_error : u.last_request_error;
-      r.error.textContent = current ? `请求 · ${when}：${body}` : `较早的请求错误 · ${when} · ${recovered ? "此后已有成功" : "已超过 30 分钟"}：${body}`;
+      const why = recovered ? "此后已恢复" : "已超过 30 分钟";
+      r.error.textContent = current ? `请求 · ${when}：${body}` : `较早的请求错误 · ${when} · ${why}：${body}`;
       r.error.className = "route-error" + (current ? "" : " history");
       r.error.title = (Number.isFinite(t.at) ? `记录时间 ${dateTime(t.at)}` + (t.exact ? "" : "（取自最近一次请求时间，可能晚于实际发生时间）") : "") + (current ? "" : "\n这条错误属于已结束或较早的故障期，不代表线路此刻不可用。");
       r.error.hidden = false;
@@ -905,7 +953,8 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       if (root.children[i] !== r.card) root.insertBefore(r.card, root.children[i] || null);
       r.card.classList.toggle("active", g.active === u.name); r.kind.textContent = (u.kind || "未标注").toUpperCase(); r.kind.title = "通道类型：" + (u.kind || "未标注"); r.priority.textContent = "优先级 " + u.priority; r.current.hidden = g.active !== u.name;
       const presentation = probePresentation(u); r.pill.className = "pill " + presentation.cls; r.pill.textContent = presentation.text; r.pill.title = "选路状态（连续 " + failThreshold + " 次失败降级、连续成功恢复）：" + presentation.text + "。「可用」不代表每次都成功，「已降级」仍可能作为兜底被选用；最近一次探针结果见卡片下方。";
-      r.insecure.hidden = !lineMeta.get(key(g.name, u.name))?.insecure;
+      r.insecure.hidden = !insecureRoute(u);
+      const budget = probeBudget(u); r.budget.hidden = !budget; if (budget) { r.budget.textContent = "探针时限 " + budget.text; r.budget.title = budget.title; }
       r.url.textContent = u.url; r.url.title = u.url; r.comment.textContent = u.comment || ""; r.comment.hidden = !u.comment;
       const pinned = rulesFor(g).filter(rule => rule.line === u.name), pinKey = JSON.stringify(pinned.map(rule => rule.match));
       if (r.pins.dataset.k !== pinKey) { r.pins.dataset.k = pinKey; r.pins.replaceChildren(...(pinned.length ? [pinTag(`${pinned.length} 条 UA 规则指定`, "这些调用方优先走本线路：\n" + pinned.map(ruleText).join("\n"))] : [])); }
@@ -1002,7 +1051,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         if (!groups().some(g => g.name === selected)) { selected = groups()[0]?.name || null; if (!selected) dashboard = true; }
         $("version").textContent = st.version || "—"; $("uptime").textContent = duration(st.uptime_seconds);
         updateConnection(true, "已连接"); if (connectionNotice) { notice(""); connectionNotice = false; } renderServices(); renderDetail();
-        if (!dashboard && !settingsView) refreshLineMeta(restart);
+        if (!dashboard && !settingsView) refreshThreshold(restart);
         try { await pullEvents(st.last_seq || 0, restart); await pullGlobalEvents(st.last_seq || 0,restart); renderRuntime(); } catch (e) { $("eventCount").textContent = "事件读取失败：" + e.message; }
       } catch (e) {
         connectionNotice = true; const failure = connectionFailure(e); updateConnection(false, failure.label); notice(failure.notice, failure.bad); renderDetail();
@@ -1248,6 +1297,8 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         names.add(k.toLowerCase()); values[k] = v;
       }); out[id] = values;
     });
+    // New routes only send the TLS flag when it is switched on; edits send it when changed.
+    if (editor.type === "route" && editor.insecureBox) out.tls_insecure_skip_verify = editor.insecureBox.checked ? true : editor.name ? false : null;
     if (editor.type === "route") { out.priority = Number(out.priority); out.enabled = $("field-enabled").checked; out.max_body_bytes = Number(out.max_body_bytes || 0); out.failure_statuses = editor.statusesOff?.checked ? [] : out.failure_statuses ? out.failure_statuses.split(/[,，\s]+/).filter(Boolean).map(Number) : null; }
     out.connect_timeout = out.connect_timeout || "0s"; out.response_header_timeout = out.response_header_timeout || "0s";
     return { out, valid };
@@ -1291,11 +1342,23 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         field(adv, "health_path", "健康检查路径", original.health_path, { wide: true, placeholder: "如 /health；留空继承", hint: "若 YAML 中设置了 probe.path，它优先于此项" });
         field(adv, "connect_timeout", "建连超时", original.connect_timeout, { placeholder: "如 2s；留空继承" });
         field(adv, "response_header_timeout", "响应头超时", original.response_header_timeout, { placeholder: "如 900s；留空继承" });
+        // Identity verification: turning it off always goes through the risk dialog first.
+        const tls = make("div", "field wide"), tlsLabel = make("label", "filter"), tlsBox = make("input"), tlsHint = make("span", "field-hint"); tlsBox.type = "checkbox"; tlsBox.id = "field-tls_insecure_skip_verify"; tlsHint.id = "hint-tls_insecure_skip_verify"; tlsBox.setAttribute("aria-describedby", tlsHint.id);
+        tlsBox.checked = original.tls_insecure_skip_verify === true; tlsLabel.append(tlsBox, "跳过服务器证书验证（tls_insecure_skip_verify）"); tls.append(make("label", null, "证书验证"), tlsLabel, tlsHint); adv.append(tls); editor.insecureBox = tlsBox;
+        const syncTLS = () => { const https = /^https:/i.test(editor.fields.url.input.value.trim()); tlsHint.className = "field-hint" + (tlsBox.checked ? " risk" : ""); tlsHint.textContent = tlsBox.checked ? "已跳过验证：连接仍加密，但不核实服务器身份，凭据和正文可能被冒充者读取。仅供临时诊断，排查完请取消勾选。" + (https ? "" : "当前 URL 为 HTTP，此项不起作用。") : "默认验证证书。私有 CA 请在 YAML 中配置 tls_ca_file，别名连接配置 tls_server_name，而不是关闭验证。"; };
+        tlsBox.addEventListener("click", e => { if (!tlsBox.checked) { syncTLS(); return; } e.preventDefault(); confirmRisk(() => { tlsBox.checked = true; syncTLS(); }); });
+        editor.fields.url.input.addEventListener("input", syncTLS); syncTLS();
       }
       editor.initial = readValues(false).out; editor.busy = false; $("editorSave").disabled = false;
       editor.fields[type === "service" && group ? "listen" : name ? "url" : "name"].input.focus();
     } catch (e) { if ($("editor").open && editor === opening) { editor.busy = false; $("editorError").textContent = e.message; $("editorError").hidden = false; } }
   }
+  // Explicit consent before identity verification is switched off (form checkbox or YAML).
+  let riskAction = null;
+  function confirmRisk(fn) { riskAction = fn; $("riskDialog").showModal(); $("riskCancel").focus(); }
+  $("riskCancel").onclick = () => { riskAction = null; $("riskDialog").close(); };
+  $("riskAccept").onclick = () => { const fn = riskAction; riskAction = null; $("riskDialog").close(); if (fn) fn(); };
+  $("riskDialog").addEventListener("cancel", () => { riskAction = null; });
   let discardAction = null;
   function confirmDiscard(copy, fn) { discardAction = fn; $("discardCopy").textContent = copy; $("discard").showModal(); $("discardCancel").focus(); }
   $("discardCancel").onclick = () => { discardAction = null; $("discard").close(); };
@@ -1446,7 +1509,6 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   let updateArch = /aarch64|arm64|armv8/i.test(navigator.platform || "") ? "arm64" : null;
   navigator.userAgentData?.getHighEntropyValues?.(["architecture", "bitness"]).then(v => { if (v.bitness === "64" && v.architecture === "arm") updateArch = "arm64"; else if (v.bitness === "64" && v.architecture === "x86") updateArch = "amd64"; }).catch(() => {});
   const hhmm = t => { const d = new Date(t); if (!hasTime(t) || isNaN(d)) return ""; const p = n => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}`; };
-  function ago(t) { const d = new Date(t); if (!hasTime(t) || isNaN(d)) return ""; const s = (Date.now() - d) / 1000; return s < 60 ? "刚刚" : s < 3600 ? Math.floor(s / 60) + " 分钟前" : s < 86400 ? Math.floor(s / 3600) + " 小时前" : dateTime(t); }
   function updateSection() {
     const root = make("fieldset", "settings-section"), row = make("div", "update-row"), version = make("span", "update-version"), check = button("检查更新", "small", () => checkUpdate());
     root.append(make("legend", null, "软件更新"), make("p", "section-desc", "只有点「检查更新」才会联网，向 GitHub Releases 查询最新版本；不会自动下载或安装。"));
@@ -1518,6 +1580,28 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   function closeSettings() { if (settingsState?.busy) return; selectView(null); }
   $("settingsClose").onclick = closeSettings; $("settingsCancel").onclick = closeSettings;
   $("settingsDialog").addEventListener("cancel", e => { e.preventDefault(); closeSettings(); });
+  // health.timeout is the legacy global probe timeout: 3s (its historical default) or 0
+  // means "use the channel default"; any other value still applies until
+  // health.probe.timeout is set. The panel only writes the new field and shows the old one
+  // read-only with a migration shortcut (line_policy.go resolveLinePolicy).
+  const zeroDuration = v => !v || /^0+(?:\.0*)?(?:ns|us|µs|μs|ms|s|m|h)?$/.test(String(v).trim());
+  function legacyProbeTimeout(ui) {
+    const legacy = ui["health.timeout"], next = ui["health.probe.timeout"]; if (!legacy) return;
+    legacy.input.readOnly = true; legacy.input.title = "旧字段，面板不再写入；请改用 health.probe.timeout";
+    const render = () => {
+      const old = legacy.input.value.trim(), now = next?.input.value.trim() || "";
+      const inert = zeroDuration(old) || old === "3s";
+      legacy.note.replaceChildren();
+      if (!zeroDuration(now)) legacy.note.append(`旧字段，已被 health.probe.timeout（${now}）取代，不再生效。`);
+      else if (inert) legacy.note.append(`旧字段，${old || "0s"} 是历史默认值，不生效：探针时限按通道默认（CF 8s，其余 3s）。`);
+      else {
+        legacy.note.append(`旧字段 ${old} 仍作为全局探针时限生效。建议迁移到 health.probe.timeout。`);
+        if (next) legacy.note.append(button("填入新字段", "small quiet", () => { next.input.value = old; next.input.dispatchEvent(new Event("input")); next.input.focus(); }));
+      }
+      if (next) next.note.textContent = "留空或 0s = 不设全局值，按通道默认（CF 8s，其余 3s）；线路自己的 probe.timeout 优先。想恢复旧版统一 3s，填 3s。";
+    };
+    next?.input.addEventListener("input", render); render();
+  }
   $("settingsButton").onclick = async () => {
     if (mutationBusy || cfgBusy) return;
     if (cfgDirty) { notice("请先保存或重新读取 YAML 草稿，再修改设置。", true); return; }
@@ -1531,10 +1615,11 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       const labels = { log:"事件与日志", health:"健康探针", retry:"连接失败重试", buffer:"并发", http:"HTTP 超时", restart:"启动资源 · 需重启" };
       const descs = { buffer:"同时转发的请求上限。", health:"后台探针决定线路健康状态；探针结果不影响已建立的连接。", http:"时长写法如 2s、90s、1m30s；留空保存后回落为默认值。", log:"内存事件环的大小与日志级别。", retry:"只在连接建立前换线路；连接建立后，绝不重发。", restart:"这些项决定进程启动时占用的端口与文件，保存后在下次重启时生效。" };
       const order = ["buffer","health","retry","http","log","restart"];
-      const names = { "admin.listen":"管理接口监听", "admin.token_file":"令牌文件", "buffer.max_concurrent":"最大并发", "data_dir":"数据目录", "health.cooldown":"故障冷却", "health.enabled":"启用健康探针", "health.expect_status":"期望状态码", "health.fail_threshold":"连续失败阈值", "health.interval":"探测间隔", "health.probe.expect_status":"探针期望状态码", "health.probe.method":"探针方法", "health.probe.path":"探针路径", "health.probe.timeout":"探针超时", "health.probe.type":"探针类型", "health.probe_method":"探测方法（旧）", "health.probe_path":"探测路径（旧）", "health.recover_threshold":"连续成功恢复阈值", "health.timeout":"探测超时", "http.connect_timeout":"建连超时", "http.idle_conn_timeout":"空闲连接超时", "http.keep_alive":"TCP Keep-Alive", "http.reconnect_after_idle":"空闲后重连", "http.response_header_timeout":"响应头超时", "http.response_header_warn_after":"响应头慢告警", "http.stream_idle_timeout":"流式空闲超时", "http.tls_handshake_timeout":"TLS 握手超时", "http.upload_idle_timeout":"上传空闲超时", "log.file":"日志文件", "log.format":"日志格式", "log.level":"日志级别", "log.max_backups":"日志保留份数", "log.max_size_bytes":"单个日志上限（字节）", "log.ring_size":"事件环容量", "retry.backoff":"重试间隔", "retry.max_attempts":"最多尝试次数", "retry.mode":"重试模式" };
+      const names = { "admin.listen":"管理接口监听", "admin.token_file":"令牌文件", "buffer.max_concurrent":"最大并发", "data_dir":"数据目录", "health.cooldown":"故障冷却", "health.enabled":"启用健康探针", "health.expect_status":"期望状态码", "health.fail_threshold":"连续失败阈值", "health.interval":"探测间隔", "health.probe.expect_status":"探针期望状态码", "health.probe.method":"探针方法", "health.probe.path":"探针路径", "health.probe.timeout":"探针超时", "health.probe.type":"探针类型", "health.probe_method":"探测方法（旧）", "health.probe_path":"探测路径（旧）", "health.recover_threshold":"连续成功恢复阈值", "health.timeout":"探测超时（旧）", "http.connect_timeout":"建连超时", "http.idle_conn_timeout":"空闲连接超时", "http.keep_alive":"TCP Keep-Alive", "http.reconnect_after_idle":"空闲后重连", "http.response_header_timeout":"响应头超时", "http.response_header_warn_after":"响应头慢告警", "http.stream_idle_timeout":"流式空闲超时", "http.tls_handshake_timeout":"TLS 握手超时", "http.upload_idle_timeout":"上传空闲超时", "log.file":"日志文件", "log.format":"日志格式", "log.level":"日志级别", "log.max_backups":"日志保留份数", "log.max_size_bytes":"单个日志上限（字节）", "log.ring_size":"事件环容量", "retry.backoff":"重试间隔", "retry.max_attempts":"最多尝试次数", "retry.mode":"重试模式" };
       const effectText = e => e === "restart" ? ["需重启", "可以先保存，重启后生效；当前连接不会变"] : e === "next_cycle" ? ["下一轮", "当前等待结束后生效"] : ["立即", "对新请求生效；在跑请求保持原快照"];
       const sectionOf = f => f.effect === "restart" ? "restart" : f.path.split(".")[0];
       order.forEach(k => { if (data.fields.some(f => sectionOf(f) === k)) { const section = make("fieldset", "settings-section"), fields = make("div", "fields"); section.append(make("legend", null, labels[k] || k)); if (descs[k]) section.append(make("p", "section-desc", descs[k])); section.append(fields); $("settingsFields").append(section); sections.set(k, fields); } });
+      const probeTimeoutUI = {};
       data.fields.forEach(f => {
         const sectionKey = sectionOf(f);
         if (!sections.has(sectionKey)) { const section = make("fieldset", "settings-section"), fields = make("div", "fields"); section.append(make("legend", null, labels[sectionKey] || sectionKey), fields); $("settingsFields").append(section); sections.set(sectionKey, fields); }
@@ -1552,8 +1637,10 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         if (input.type === "checkbox") { input.className = "switch"; input.setAttribute("role", "switch"); input.setAttribute("aria-label", names[f.path] || f.path); wrap.className = "field toggle"; wrap.append(labelRow, input); }
         else wrap.append(labelRow, input);
         sections.get(sectionKey).append(wrap);
+        if (f.path === "health.timeout" || f.path === "health.probe.timeout") { const note = make("span", "field-hint"); wrap.append(note); probeTimeoutUI[f.path] = { input, note, wrap }; }
         settingsState.inputs.set(f.path, { input, hint, effect:f.effect, initial: input.type === "checkbox" ? input.checked : input.value, type: numeric ? "number" : typeof value });
       });
+      legacyProbeTimeout(probeTimeoutUI);
       const privacy=make("fieldset","settings-section");privacy.append(make("legend",null,"存储与隐私"),make("p","section-desc",`事件、UA 聚合与计数只在内存，重启清零。配置/.bak 与令牌会写盘。请求体超过 ${lastStats?.storage?.spill_threshold ?? "配置阈值"} 字节可写临时文件；日志文件 ${lastStats?.storage?.log_file_configured?"已配置":"未配置（服务管理器仍可能收集 stdout）"}。本版保持这些默认值，不修改存储策略。`));$("settingsFields").append(privacy);
       $("settingsFields").append(updateSection()); loadUpdate();
       const appearance=make("fieldset","settings-section"),theme=make("select");appearance.append(make("legend",null,"面板偏好 · 仅此浏览器"));const themeRow=make("div","theme-row");theme.setAttribute("aria-label","面板主题");[["system","跟随系统"],["light","浅色"],["dark","暗色"]].forEach(([v,t])=>{const o=make("option",null,t);o.value=v;theme.append(o)});theme.value=preferences.read("theme","system");theme.onchange=()=>applyTheme(theme.value);themeRow.append(theme,make("span","field-hint","主题、排序与抽屉偏好仅存在 localStorage，不写内核业务数据。"));appearance.append(themeRow);$("settingsFields").append(appearance);
@@ -1563,7 +1650,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   $("settingsForm").onsubmit = async e => {
     e.preventDefault(); if (!settingsState || settingsState.busy || mutationBusy) return;
     const patch = {};
-    settingsState.inputs.forEach((f,path) => { const raw = f.input.type === "checkbox" ? f.input.checked : f.input.value; if (raw !== f.initial) putPath(patch, path, f.type === "number" ? Number(raw) : raw); });
+    settingsState.inputs.forEach((f,path) => { const raw = f.input.type === "checkbox" ? f.input.checked : f.input.value; if (raw !== f.initial) putPath(patch, path, f.type === "number" ? Number(raw) : path === "health.probe.timeout" && !String(raw).trim() ? "0s" : raw); });
     if (!Object.keys(patch).length) { $("settingsResult").textContent = "没有修改"; return; }
     settingsState.busy = true; mutationBusy = true; $("settingsFields").inert = true; loading($("settingsSave"), true, "保存中"); $("settingsError").hidden = true;
     try { const result=await json("/settings", "PUT", patch); settingsState.inputs.forEach((f,path) => { f.initial = f.input.type === "checkbox" ? f.input.checked : f.input.value; if(f.effect==="restart"){const pending=result.pending_restart?.includes(path);f.hint.textContent=pending?"待重启":"需重启";f.hint.className="effect "+(pending?"saved":"restart");f.hint.title=pending?"已保存 · 将在重启后生效":"需重启 · 当前已与运行值一致";} }); configChanged(); $("settingsResult").textContent = result.message || "已保存"; }
@@ -1578,7 +1665,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   // ---------- Advanced YAML ----------
   async function loadYAML() {
     if (cfgBusy) return; cfgBusy = true; loading($("cfgread"), true, "读取中"); $("cfgsave").disabled = true; $("cfgstate").textContent = "读取中"; $("cfgerr").hidden = true;
-    try { const d = await readConfig(); $("cfgtext").value = d.yaml || ""; cfgLoaded = true; cfgDirty = false; $("cfgstate").textContent = "已读取"; }
+    try { const d = await readConfig(); $("cfgtext").value = d.yaml || ""; cfgBaseline = $("cfgtext").value; cfgLoaded = true; cfgDirty = false; $("cfgstate").textContent = "已读取"; }
     catch (e) { $("cfgerr").textContent = e.message; $("cfgerr").hidden = false; $("cfgstate").textContent = "读取失败"; }
     finally { cfgBusy = false; loading($("cfgread"), false, "重新读取"); $("cfgsave").disabled = false; }
   }
@@ -1599,12 +1686,21 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   $("yamlDialog").addEventListener("cancel", e => { e.preventDefault(); closeYAML(); });
   $("cfgtext").addEventListener("input", () => { cfgDirty = true; $("cfgstate").textContent = "未保存"; });
   $("cfgread").onclick = () => { if (cfgDirty) confirmDiscard("未保存的 YAML 草稿将被丢弃，重新读取当前配置。", loadYAML); else loadYAML(); };
-  $("cfgsave").onclick = async () => {
+  // Counts routes that switch identity verification off; comment text is ignored. An
+  // overcount only costs an extra confirmation, never a silent enable.
+  const insecureCount = text => (String(text || "").replace(/(^|\s)#.*$/gm, "$1").match(/\btls_insecure_skip_verify\s*:\s*["']?(?:true|yes|on)\b/gi) || []).length;
+  $("cfgsave").onclick = () => {
+    if (cfgBusy || mutationBusy) return;
+    const before = cfgBaseline != null ? insecureCount(cfgBaseline) : (lastStatus?.groups || []).reduce((n, g) => n + (g.upstreams || []).filter(u => u.tls_insecure_skip_verify === true).length, 0);
+    if (insecureCount($("cfgtext").value) > before) { confirmRisk(saveYAML); return; }
+    saveYAML();
+  };
+  async function saveYAML() {
     if (cfgBusy || mutationBusy) return; cfgBusy = true; mutationBusy = true; $("cfgtext").readOnly = true; loading($("cfgsave"), true, "保存中"); $("cfgread").disabled = true; $("cfgerr").hidden = true; $("cfgstate").textContent = "保存中";
-    try { await api("/config", { method: "PUT", headers: { "Content-Type": "application/yaml; charset=utf-8" }, body: $("cfgtext").value }); cfgDirty = false; metaAt = 0; $("cfgstate").textContent = "已保存并应用 · " + dateTime(new Date()); notice("配置已保存并应用"); }
+    try { await api("/config", { method: "PUT", headers: { "Content-Type": "application/yaml; charset=utf-8" }, body: $("cfgtext").value }); cfgDirty = false; cfgBaseline = $("cfgtext").value; metaAt = 0; $("cfgstate").textContent = "已保存并应用 · " + dateTime(new Date()); notice("配置已保存并应用"); }
     catch (e) { $("cfgerr").textContent = e.message; $("cfgerr").hidden = false; $("cfgstate").textContent = "未保存"; }
     finally { cfgBusy = false; mutationBusy = false; $("cfgtext").readOnly = false; loading($("cfgsave"), false, "校验并保存"); $("cfgread").disabled = false; await poll(); }
-  };
+  }
   $("reload").onclick = async () => {
     if (mutationBusy || cfgBusy) return; mutationBusy = true; loading($("reload"), true, "加载中"); $("reloadResult").textContent = "";
     try { await api("/reload", { method: "POST" }); $("reloadResult").textContent = "已重新加载"; $("reloadResult").className = "result good"; configChanged(); }
