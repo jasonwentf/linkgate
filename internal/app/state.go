@@ -62,6 +62,8 @@ type UpstreamState struct {
 	LastRequestAt      time.Time `json:"last_request_at,omitempty"`
 	LastRequestLatency int64     `json:"last_request_latency_ms"`
 	LastRequestError   string    `json:"last_request_error,omitempty"`
+	// LastRequestErrorAt records the last route failure, independently of later requests and probes.
+	LastRequestErrorAt time.Time `json:"last_request_error_at,omitzero"`
 	LastRequestReason  string    `json:"last_request_reason,omitempty"`
 
 	RequestsOK       uint64 `json:"requests_ok"`
@@ -179,6 +181,7 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 					st.LastRequestLatency = old.LastRequestLatency
 					st.LastRequestAt = old.LastRequestAt
 					st.LastRequestError = old.LastRequestError
+					st.LastRequestErrorAt = old.LastRequestErrorAt
 					st.LastRequestReason = old.LastRequestReason
 					st.LastSuccessAt = old.LastSuccessAt
 
@@ -404,6 +407,7 @@ func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, la
 	rt.LastRequestAt = time.Now()
 	rt.LastRequestLatency = latency.Milliseconds()
 	rt.LastRequestError = errMsg
+	rt.LastRequestErrorAt = rt.LastRequestAt
 	rt.LastRequestReason = reason
 	rt.ConsecutiveSuccesses = 0
 

@@ -134,6 +134,53 @@ func TestStoreRecoveryClearsFailurePeriod(t *testing.T) {
 	}
 }
 
+func TestStoreLastRequestErrorAtLifecycle(t *testing.T) {
+	cfg := testConfig(UpstreamConfig{Name: "primary", URL: "http://upstream.invalid"})
+	store := NewStore(cfg, Thresholds{FailThreshold: 2, RecoverThreshold: 2})
+	if got := testState(t, store, cfg, "primary").LastRequestErrorAt; !got.IsZero() {
+		t.Fatal("new line has a fictitious request error time")
+	}
+
+	store.RecordFailure(cfg, "test", "primary", "request failed", 0)
+	failure := testState(t, store, cfg, "primary")
+	if failure.LastRequestErrorAt.IsZero() || !failure.LastRequestErrorAt.Equal(failure.LastRequestAt) {
+		t.Fatalf("missing request failure timestamp: %+v", failure)
+	}
+	store.RecordSelected(cfg, "test", "primary", false)
+	store.RecordHTTPError(cfg, "test", "primary", 0)
+	store.RecordProbe("test", "primary", false, 0, "probe failed")
+	state := testState(t, store, cfg, "primary")
+	if state.LastRequestError != failure.LastRequestError || !state.LastRequestErrorAt.Equal(failure.LastRequestErrorAt) {
+		t.Fatalf("a different observation changed the recorded request error: %+v", state)
+	}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshot struct {
+		LastRequestErrorAt time.Time `json:"last_request_error_at"`
+	}
+	if err := json.Unmarshal(raw, &snapshot); err != nil || !snapshot.LastRequestErrorAt.Equal(failure.LastRequestErrorAt) {
+		t.Fatalf("last_request_error_at missing from JSON: %s, %v", raw, err)
+	}
+
+	next := testConfig(UpstreamConfig{Name: "primary", URL: "http://upstream.invalid", Kind: "cf"})
+	store.Load(next, store.Thresholds(), store)
+	store.RecordFailure(cfg, "test", "primary", "stale generation", 0)
+	if got := testState(t, store, next, "primary"); got.LastRequestError != failure.LastRequestError || !got.LastRequestErrorAt.Equal(failure.LastRequestErrorAt) {
+		t.Fatalf("same-identity reload or stale generation changed the error: %+v", got)
+	}
+	store.RecordSuccess(next, "test", "primary", 0)
+	if got := testState(t, store, next, "primary"); got.LastRequestError != "" || !got.LastRequestErrorAt.Equal(failure.LastRequestErrorAt) {
+		t.Fatalf("success changed historical error time: %+v", got)
+	}
+	changed := testConfig(UpstreamConfig{Name: "primary", URL: "http://changed.invalid"})
+	store.Load(changed, store.Thresholds(), store)
+	if got := testState(t, store, changed, "primary").LastRequestErrorAt; !got.IsZero() {
+		t.Fatal("changed identity inherited last_request_error_at")
+	}
+}
+
 func TestStoreLastSuccessAtLifecycle(t *testing.T) {
 	cfg := testConfig(UpstreamConfig{Name: "primary", URL: "http://upstream.invalid"})
 	store := NewStore(cfg, Thresholds{FailThreshold: 2, RecoverThreshold: 2})
