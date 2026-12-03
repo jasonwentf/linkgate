@@ -165,6 +165,15 @@ p.service-info { margin-top: 10px; font-size: 12px; }
 .result.bad, .route-error { color: var(--err); }
 .route-error { font-size: 12px; margin-top: 10px; overflow-wrap: anywhere; }
 .route-error.reachable { color: var(--warn); }
+.route-probe { font-size: 12px; margin-top: 10px; color: var(--muted); overflow-wrap: anywhere; }
+.route-probe.warn, .route-error.warn { color: var(--warn); }
+.route-probe.bad { color: var(--err); }
+.route-error.history { color: var(--muted); }
+.route-probe:not([hidden]) + .route-error { margin-top: 4px; }
+.route-hint { font-size: 12px; line-height: 1.6; margin-top: 6px; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--field); color: var(--muted); overflow-wrap: anywhere; }
+.route-hint b { color: var(--text); font-weight: 500; }
+.insecure-tag { font-size: 11px; height: 20px; padding: 0 8px; border-radius: var(--r-tag); display: inline-flex; align-items: center; color: var(--warn); background: var(--warn-soft); font-weight: 500; white-space: nowrap; cursor: help; }
+.result.stale { color: var(--muted); opacity: .8; }
 
 /* ---------- Dashboard ---------- */
 .dashboard-heading { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
@@ -535,7 +544,6 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   const token = new URLSearchParams(location.hash.replace(/^#/, "")).get("token") || "";
   if (token) history.replaceState(null, "", location.pathname + location.search);
   const $ = id => document.getElementById(id);
-  const statusText = { healthy: "正常", unhealthy: "故障", unknown: "待测试", disabled: "已停用" };
   const eventText = { start: "启动", request: "请求", failover: "换线路", health: "健康", probe: "测试", config: "配置" };
   const icons = { network: "M3 4h7v6H3z M14 14h7v6h-7z M6.5 10v7H14 M10 7h7.5v7", server: "M4 3h16v7H4z M4 14h16v7H4z M7 6.5h.01 M7 17.5h.01", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13 M16 16l5 5", sidebar: "M3 4h18v16H3z M9 4v16", edit: "M15 4l5 5 M4 20l5-1L21 7l-5-5L4 14z", trash: "M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7", close: "M6 6l12 12 M18 6L6 18", up: "M6 14l6-6 6 6", down: "M6 10l6 6 6-6", copy: "M9 8h11v13H9z M15 8V3H4v13h5", settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z", dashboard: "M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z", plus: "M12 5v14 M5 12h14", maximize: "M6 12l6-6 6 6 M6 18l6-6 6 6", restore: "M6 6l6 6 6-6 M6 12l6 6 6-6", spin: "M21 12a9 9 0 1 1-3-6 M21 3v6h-6", pin: "M9 3h6 M10 3v6l-3 4h10l-3-4V3 M12 13v8" };
   const preferences = { read(k, fallback) { try { return JSON.parse(localStorage.getItem("linkgate." + k)) ?? fallback; } catch (_) { return fallback; } }, write(k,v) { try { localStorage.setItem("linkgate." + k, JSON.stringify(v)); } catch (_) {} } };
@@ -567,14 +575,82 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     return list;
   };
   const currentGroup = () => groups().find(g => g.name === selected);
+  // The pill shows the selection state machine (consecutive thresholds), not the last
+  // probe: one timed-out probe must not flip it. The last observation lives on its own
+  // line under the card (A3A4 design §3).
+  const statusView = { healthy: ["healthy", "可用"], unhealthy: ["unhealthy", "已降级"], unknown: ["unknown", "待测试"], disabled: ["disabled", "已停用"] };
   function probePresentation(u) {
     if (u.enabled === false) return { cls: "disabled", text: "已停用" };
+    const v = statusView[u.status]; if (v) return { cls: v[0], text: v[1] };
+    // Kernels without a status field: fall back to the last probe.
     if (!u.class) return { cls: "unknown", text: "待测试" };
     if (!u.reach) return { cls: "unhealthy", text: "不可达" };
     return { cls: u.class === "healthy" ? "healthy" : "reachable", text: u.class === "healthy" ? "正常" : "已连通" + (u.http_status ? "·" + u.http_status : "") };
   }
+  const timeMs = t => typeof t === "number" ? t : hasTime(t) ? Date.parse(t) : NaN;
+  function ago(t) {
+    const v = timeMs(t); if (!Number.isFinite(v)) return "";
+    const s = Math.max(0, Math.round((Date.now() - v) / 1000));
+    return s < 10 ? "刚刚" : s < 60 ? s + " 秒前" : s < 3600 ? Math.floor(s / 60) + " 分钟前" : s < 86400 ? Math.floor(s / 3600) + " 小时前" : Math.floor(s / 86400) + " 天前";
+  }
+  function errorKind(text) {
+    const s = String(text || "").toLowerCase();
+    if (/x509:|failed to verify certificate|certificate verification failed|certificate is not trusted|certificate is expired/.test(s)) return "cert";
+    if (/context deadline exceeded|i\/o timeout|timeout awaiting response headers|tls handshake timeout|client\.timeout/.test(s)) return "timeout";
+    if (/no such host|server misbehaving/.test(s)) return "dns";
+    if (/connection refused/.test(s)) return "refused";
+    if (/connection reset|broken pipe|unexpected eof/.test(s)) return "reset";
+    return "other";
+  }
+  // Wording follows what Go's verifier can prove (A3A4 design §5): "unknown authority"
+  // never claims self-signed or a missing intermediate on its own.
+  const certSameNext = "先核对本机时钟，再检查叶证书及中间证书的续期和部署。";
+  const certText = {
+    hostname: ["证书名称不匹配", "证书与此线路校验的名称不匹配。", "核对 URL 与证书的 SAN；只有确实经 IP 或别名连接已知服务时，才在高级配置里设置预期的 tls_server_name。修改 Host 覆盖不能修复 TLS。"],
+    expired: ["证书已过期", "证书已过期。", certSameNext],
+    not_yet_valid: ["证书尚未生效", "证书尚未生效。", certSameNext],
+    validity: ["证书有效期错误", "证书链有效期错误。", certSameNext],
+    unknown_authority: ["证书链不受信任", "无法建立到受信任机构的证书链。可能是私有 CA、自签证书，或服务端未发送中间证书。", "私有服务：从可信渠道核实签发机构；公共证书：请服务端部署完整中间链。浏览器能打开，不代表 Linkgate 所用的信任库也能验证。"],
+    self_signed: ["自签证书不受信任", "服务端出示自签叶证书，本机不信任。这只描述收到的证书，不代表对端身份已确认。", "核实预期证书，优先更换为受信任且名称正确的证书。"],
+    generic: ["证书校验失败", "服务器证书未通过校验。", "核对 URL、tls_server_name 与服务端证书链。关闭证书校验会让这条线路失去身份保护，不应作为修复手段。"]
+  };
+  // Machine-readable certificate reason from the kernel (last_probe_reason /
+  // last_request_reason / probe result "reason"). Older kernels send none, so Go's
+  // error text is matched instead; unknown future values degrade to the generic text.
+  const certReasonKeys = { probe: ["last_probe_reason"], request: ["last_request_reason"], result: ["reason"] };
+  const knownCertReasons = { tls_hostname_mismatch: "hostname", tls_certificate_expired: "expired", tls_certificate_not_yet_valid: "not_yet_valid", tls_certificate_invalid: "generic", tls_self_signed_leaf: "self_signed", tls_unknown_authority: "unknown_authority", tls_certificate_verification_failed: "generic" };
+  function certReason(obj, keys) {
+    for (const k of keys) {
+      const v = obj?.[k]; if (typeof v !== "string" || !v) continue;
+      const s = v.toLowerCase(); if (knownCertReasons[s]) return knownCertReasons[s];
+      // Non-certificate reasons (dns, timeout, …) are not explained here.
+      if (/^tls_.*cert|x509/.test(s)) return "generic";
+    }
+    return "";
+  }
+  function certInfo(text, reason) {
+    let r = reason;
+    if (!r) {
+      const s = String(text || "").toLowerCase(); if (errorKind(s) !== "cert") return null;
+      if (/certificate is valid for|not valid for any names|doesn't contain any ip sans|certificate is not valid for/.test(s)) r = "hostname";
+      else if (/has expired or is not yet valid/.test(s)) r = /is after/.test(s) ? "expired" : /is before/.test(s) ? "not_yet_valid" : "validity";
+      else if (/certificate is expired/.test(s)) r = "expired";
+      else if (/not yet valid/.test(s)) r = "not_yet_valid";
+      else if (/signed by unknown authority|certificate is not trusted|unknown authority/.test(s)) r = "unknown_authority";
+      else { const m = /\((tls_[a-z_]+)\)/.exec(s); r = (m && knownCertReasons[m[1]]) || "generic"; }
+    }
+    const [short, what, next] = certText[r] || certText.generic; return { short, what, next };
+  }
+  function shortError(text, source, reason, budget) {
+    const kind = errorKind(text), cert = certInfo(text, reason);
+    if (cert) return cert.short;
+    // A probe's context deadline only proves the total budget ran out, not which phase stalled.
+    if (kind === "timeout") return source === "probe" && /context deadline exceeded/i.test(text) ? `超时（探针总时限${budget ? " " + budget + " " : ""}已用尽）` : "超时";
+    return { dns: "DNS 解析失败", refused: "连接被拒绝", reset: "连接被中断" }[kind] || String(text || "").slice(0, 120);
+  }
   function probeHint(d) {
-    if (!d.reach) return "不可达：" + (d.error || "DNS、连接、TLS 或超时失败");
+    const cert = certInfo(d.error, certReason(d, certReasonKeys.result));
+    if (!d.reach) return "不可达：" + (cert ? cert.short + " · " : "") + (d.error || "DNS、连接、TLS 或超时失败");
     const hint = { healthy: "已连通，端点正常响应", auth: "已连通，但需要认证", notfound: "已连通，但此路径不存在；可改探针路径", server_error: "已连通，但服务端返回错误", other: "已连通，但端点返回非预期响应" };
     return (d.http_status ? "HTTP " + d.http_status + " · " : "") + (hint[d.class] || "已连通") + ` · ${d.latency_ms} ms` + (!d.ok && d.class === "healthy" ? "（未满足配置的健康期望）" : "");
   }
@@ -684,7 +760,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const root = $("rulesSection"); if (!root) return;
     const rules = rulesFor(g), ups = g.upstreams || [];
     const chip = $("ruleChip"); chip.replaceChildren(icon("pin"), rules.length ? `UA 规则 ${rules.length} 条` : "无 UA 规则"); chip.classList.toggle("on", !!rules.length); chip.title = rules.length ? rules.map(ruleText).join("\n") + "\n点击查看规则" : "未配置 UA 规则：所有调用方按线路优先级选路。点击配置";
-    const signature = JSON.stringify([g.name, g.ua_rules, ups.map(u => [u.name, u.class, u.reach, u.enabled]), connected, mutationBusy]);
+    const signature = JSON.stringify([g.name, g.ua_rules, ups.map(u => [u.name, u.status, u.class, u.reach, u.enabled]), connected, mutationBusy]);
     if (signature === rulesSignature && root.children.length) return; rulesSignature = signature; root.replaceChildren();
     const heading = make("div", "section-heading"), title = make("h2", null, "UA 规则"); title.id = "rulesTitle";
     const edit = button(rules.length ? "编辑规则" : "+ 添加规则", rules.length ? "quiet" : null, () => openUARules(g.name)); edit.id = "editRules"; edit.disabled = !connected || mutationBusy || !ups.length;
@@ -708,7 +784,10 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   function buildCard(g, u) {
     const card = make("article", "route"); card.setAttribute("aria-label", "线路 " + u.name);
     const top = make("div", "route-top"), kind = make("span", "kind"), name = make("h3", "route-name", u.name), priority = make("span", "priority"), current = make("span", "current", "当前选中"), pill = make("span", "pill"), pins = make("span");
-    top.append(kind, name, priority, current, pins, make("span", "spacer"), pill);
+    const insecure = make("span", "insecure-tag", "未验证服务器身份"); insecure.hidden = true; insecure.tabIndex = 0;
+    insecure.title = "此线路启用了 tls_insecure_skip_verify：连接仍加密，但不会验证服务器身份。这条线路上的请求头、凭据和正文可能被冒充服务器读取或篡改。仅用于临时诊断；探针成功不代表身份可信。";
+    insecure.setAttribute("aria-label", "未验证服务器身份：" + insecure.title);
+    top.append(kind, name, priority, current, pins, insecure, make("span", "spacer"), pill);
     const url = make("div", "route-url mono"), comment = make("div", "route-comment"), stats = make("dl", "stats"), metrics = {};
     [["probe", "探针延迟"], ["request", "请求延迟"], ["ok", "成功"], ["failed", "失败"], ["out", "换出"], ["backup", "备用选中"]].forEach(([k, text]) => { const wrap = make("div"), v = make("dd", null, "—"); wrap.append(make("dt", null, text), v); stats.append(wrap); metrics[k] = v; });
     const bottom = make("div", "route-bottom"), result = make("span", "result"); result.setAttribute("role", "status");
@@ -716,8 +795,97 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const edit = button("编辑", "quiet", () => openEditor("route", g.name, u.name), "编辑线路 " + u.name), order = make("div", "order");
     const up = iconButton("up", "上移 " + u.name, () => reorder(g.name, u.name, -1)), down = iconButton("down", "下移 " + u.name, () => reorder(g.name, u.name, 1)), del = iconButton("trash", "删除线路 " + u.name, () => confirmDelete("route", g.name, u.name));
     order.append(up, down, del); bottom.append(test, toggle, edit, result, order);
-    const error = make("div", "route-error"); card.append(top, url, comment, stats, bottom, error);
-    return { card, kind, priority, current, pins, pill, url, comment, metrics, test, toggle, edit, up, down, del, result, error };
+    const probe = make("div", "route-probe"), error = make("div", "route-error"), hint = make("div", "route-hint"); probe.hidden = error.hidden = hint.hidden = true;
+    card.append(top, url, comment, stats, bottom, probe, error, hint);
+    return { card, kind, priority, current, pins, insecure, pill, url, comment, metrics, test, toggle, edit, up, down, del, result, probe, error, hint };
+  }
+  // ---------- Route observations (probe line, request error, certificate hint) ----------
+  const REQUEST_ERROR_FRESH_MS = 30 * 60e3, PROBE_WINDOW_MS = 10 * 60e3, ACTION_FRESH_MS = 60e3, ACTION_TTL_MS = 5 * 60e3;
+  let failThreshold = 2, lineMeta = new Map(), metaAt = 0, metaBusy = false;
+  const requestErrorSeen = new Map(), probeSeen = new Map();
+  // tls_insecure_skip_verify is not in /status; read it from the accepted config.
+  async function refreshLineMeta(force) {
+    if (metaBusy || (!force && Date.now() - metaAt < 30e3)) return; metaBusy = true;
+    try {
+      const [cfg, settings] = await Promise.all([api("/config").catch(() => null), api("/settings").catch(() => null)]);
+      if (cfg?.groups) { const next = new Map(); cfg.groups.forEach(g => (g.upstreams || []).forEach(u => next.set(key(g.name, u.name), { insecure: !!u.tls_insecure_skip_verify && /^https:/i.test(u.url || "") }))); lineMeta = next; }
+      const th = Number((settings?.active_settings || settings?.settings)?.health?.fail_threshold); if (Number.isInteger(th) && th > 0) failThreshold = th;
+      metaAt = Date.now(); if (!dashboard && !settingsView) renderDetail();
+    } finally { metaBusy = false; }
+  }
+  // Error time: the kernel has no dedicated request-error timestamp yet. last_request_at
+  // is also bumped by later selections and HTTP-error responses, so it is only an upper
+  // bound. The panel pins the time when it sees the error change or consecutive_failures
+  // grow; otherwise (first load, or an unchanged error after a bump) it is approximate
+  // and labelled as such. A future last_request_error_at field is used when present.
+  function trackRequestError(k, u) {
+    if (!u.last_request_error) { requestErrorSeen.delete(k); return; }
+    const now = Date.now(), prev = requestErrorSeen.get(k), cf = u.consecutive_failures || 0, at = timeMs(u.last_request_at);
+    const watching = !!prev && now - prev.seenAt < 10e3; let next;
+    if (!prev || prev.err !== u.last_request_error) next = { err: u.last_request_error, at, cf, exact: watching };
+    else if (cf > prev.cf) next = { ...prev, at, cf, exact: watching };
+    else next = { ...prev, cf };
+    next.seenAt = now; requestErrorSeen.set(k, next);
+  }
+  function requestErrorTime(k, u) {
+    if (hasTime(u.last_request_error_at)) return { at: timeMs(u.last_request_error_at), exact: true };
+    return requestErrorSeen.get(k) || { at: timeMs(u.last_request_at), exact: false };
+  }
+  function successAfter(u, at) {
+    if (!Number.isFinite(at)) return false;
+    if (hasTime(u.last_success_at)) return timeMs(u.last_success_at) > at;
+    // Kernels before last_success_at: an OK probe after the error is the best evidence.
+    return !u.last_probe_error && u.class === "healthy" && timeMs(u.last_probe_at) > at;
+  }
+  // Probe failures the panel itself saw while open (scheduled and manual alike); the
+  // kernel keeps no probe history, so polls that miss a probe also miss its result.
+  function trackProbe(k, u) {
+    let s = probeSeen.get(k); if (!s) { s = { at: null, fails: [] }; probeSeen.set(k, s); }
+    if (hasTime(u.last_probe_at) && u.last_probe_at !== s.at) { s.at = u.last_probe_at; if (u.last_probe_error && !u.reach) s.fails.push(timeMs(u.last_probe_at)); }
+  }
+  function probeFailuresSeen(k) { const s = probeSeen.get(k), now = Date.now(); if (!s) return 0; s.fails = s.fails.filter(t => now - t < PROBE_WINDOW_MS); return s.fails.length; }
+  function observeStatus(st) { (st?.groups || []).forEach(g => (g.upstreams || []).forEach(u => { const k = key(g.name, u.name); trackProbe(k, u); trackRequestError(k, u); })); }
+  function renderObservations(r, g, u) {
+    const k = key(g.name, u.name), probeAt = hasTime(u.last_probe_at) ? u.last_probe_at : null, seen = probeFailuresSeen(k);
+    const probeReason = certReason(u, certReasonKeys.probe), reqReason = certReason(u, certReasonKeys.request);
+    let hint = null;
+    // Latest probe: a secondary line, so an isolated timeout does not read as an outage.
+    // A healthy probe stays quiet unless failures were seen recently; then the line
+    // remains (muted, with the count) instead of blinking in and out every interval.
+    const quiet = !u.last_probe_error && u.class === "healthy" && !seen;
+    if (u.enabled === false || !probeAt || quiet) { r.probe.hidden = true; }
+    else {
+      let text, cls = "", title = "";
+      const failing = !!u.last_probe_error, pf = u.probe_failures || 0;
+      if (!failing && u.class === "healthy") text = `正常 · ${u.last_probe_latency_ms || 0} ms`;
+      else if (!failing && u.reach) text = `已连通 · HTTP ${u.http_status || "?"} · 符合配置的健康期望`;
+      else if (u.reach) { text = `已连通 · HTTP ${u.http_status || "?"}（未满足健康期望）`; cls = "warn"; title = u.last_probe_error || ""; }
+      else {
+        const short = shortError(u.last_probe_error, "probe", probeReason, typeof u.effective_policy?.probe_timeout === "string" ? u.effective_policy.probe_timeout : ""), kind = errorKind(u.last_probe_error);
+        text = short + (kind !== "timeout" && short !== u.last_probe_error ? " · " + u.last_probe_error : "");
+        if (pf > 0) text += pf < failThreshold ? `，连续 ${pf}/${failThreshold} 次` : `，连续 ${pf} 次`;
+        cls = u.status === "unhealthy" && pf >= failThreshold ? "bad" : "warn"; title = u.last_probe_error || "";
+        const cert = certInfo(u.last_probe_error, probeReason); if (cert) hint = cert;
+      }
+      // Only worth saying when it adds to the consecutive count, i.e. failures are intermittent.
+      if (seen > (failing ? u.probe_failures || 0 : 0)) text += ` · 近 10 分钟不可达 ${seen} 次（面板打开期间所见）`;
+      r.probe.textContent = `最近探针 · ${ago(probeAt)}：${text}`; r.probe.className = "route-probe" + (cls ? " " + cls : "");
+      r.probe.title = (title ? title + "\n" : "") + `探测时间 ${dateTime(probeAt)}。连续 ${failThreshold} 次失败才降级；单次超时不改变选路。`; r.probe.hidden = false;
+    }
+    // Last request error: current only while it belongs to the ongoing failure period.
+    if (!u.last_request_error) { requestErrorSeen.delete(k); r.error.hidden = true; }
+    else {
+      const t = requestErrorTime(k, u), recovered = successAfter(u, t.at), age = Number.isFinite(t.at) ? Date.now() - t.at : Infinity;
+      const current = !recovered && (u.status === "unhealthy" || age < REQUEST_ERROR_FRESH_MS);
+      const short = shortError(u.last_request_error, "request", reqReason), when = Number.isFinite(t.at) ? (t.exact ? "" : "约 ") + ago(t.at) : "时间未知";
+      const body = short !== u.last_request_error ? short + " · " + u.last_request_error : u.last_request_error;
+      r.error.textContent = current ? `请求 · ${when}：${body}` : `较早的请求错误 · ${when} · ${recovered ? "此后已有成功" : "已超过 30 分钟"}：${body}`;
+      r.error.className = "route-error" + (current ? "" : " history");
+      r.error.title = (Number.isFinite(t.at) ? `记录时间 ${dateTime(t.at)}` + (t.exact ? "" : "（取自最近一次请求时间，可能晚于实际发生时间）") : "") + (current ? "" : "\n这条错误属于已结束或较早的故障期，不代表线路此刻不可用。");
+      r.error.hidden = false;
+      const cert = current && certInfo(u.last_request_error, reqReason); if (cert && !hint) hint = cert;
+    }
+    if (hint) { r.hint.replaceChildren(make("b", null, hint.short + "："), hint.what + " 下一步：" + hint.next); r.hint.hidden = false; } else r.hint.hidden = true;
   }
   function renderDetail() {
     $("serviceEventSection").hidden = dashboard || settingsView;
@@ -727,25 +895,27 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (!g) return;
     $("listen").textContent = g.listen; $("serviceComment").textContent = g.comment || ""; $("serviceComment").hidden = !g.comment;
     const ups = g.upstreams || [], normal = ups.filter(u => u.status === "healthy").length;
-    $("serviceHealth").textContent = `${normal} / ${ups.length} 条正常 · 当前 ${g.active || "无可用线路"}`;
+    $("serviceHealth").textContent = `${normal} / ${ups.length} 条可用 · 当前 ${g.active || "无可用线路"}`;
     $("routeCount").textContent = ups.length + " 条"; $("addRoute").disabled = !connected || mutationBusy;
     const root = $("routes"), seen = new Set(); root.querySelector(".empty")?.remove();
     ups.forEach((u, i) => {
       seen.add(u.name); let r = cards.get(u.name); if (!r) { r = buildCard(g, u); cards.set(u.name, r); }
       if (root.children[i] !== r.card) root.insertBefore(r.card, root.children[i] || null);
       r.card.classList.toggle("active", g.active === u.name); r.kind.textContent = (u.kind || "未标注").toUpperCase(); r.kind.title = "通道类型：" + (u.kind || "未标注"); r.priority.textContent = "优先级 " + u.priority; r.current.hidden = g.active !== u.name;
-      const presentation = probePresentation(u); r.pill.className = "pill " + presentation.cls; r.pill.textContent = presentation.text; r.pill.title = "健康状态机：" + (statusText[u.status] || u.status) + "；可达性与健康期望分开判断";
+      const presentation = probePresentation(u); r.pill.className = "pill " + presentation.cls; r.pill.textContent = presentation.text; r.pill.title = "选路状态（连续 " + failThreshold + " 次失败降级、连续成功恢复）：" + presentation.text + "。「可用」不代表每次都成功，「已降级」仍可能作为兜底被选用；最近一次探针结果见卡片下方。";
+      r.insecure.hidden = !lineMeta.get(key(g.name, u.name))?.insecure;
       r.url.textContent = u.url; r.url.title = u.url; r.comment.textContent = u.comment || ""; r.comment.hidden = !u.comment;
       const pinned = rulesFor(g).filter(rule => rule.line === u.name), pinKey = JSON.stringify(pinned.map(rule => rule.match));
       if (r.pins.dataset.k !== pinKey) { r.pins.dataset.k = pinKey; r.pins.replaceChildren(...(pinned.length ? [pinTag(`${pinned.length} 条 UA 规则指定`, "这些调用方优先走本线路：\n" + pinned.map(ruleText).join("\n"))] : [])); }
       r.metrics.probe.textContent = ms(u.last_probe_latency_ms, u.last_probe_at); r.metrics.request.textContent = ms(u.last_request_latency_ms, u.last_request_at);
       r.metrics.ok.textContent = u.requests_ok || 0; r.metrics.failed.textContent = u.requests_failed || 0; r.metrics.out.textContent = u.failovers_out || 0; r.metrics.backup.textContent = u.selected_as_backup || 0;
-      let err = ""; if (u.last_request_error && (!u.last_probe_error || new Date(u.last_request_at) > new Date(u.last_probe_at))) err = "请求：" + u.last_request_error; else if (u.last_probe_error) err = "探针：" + u.last_probe_error;
-      r.error.textContent = err; r.error.hidden = !err; r.error.className = "route-error" + (u.reach && err.startsWith("探针：") ? " reachable" : "");
-      const state = actions.get(key(g.name, u.name)) || {}; r.test.disabled = !connected || state.busy || mutationBusy; r.toggle.disabled = r.test.disabled;
+      renderObservations(r, g, u);
+      const state = currentAction(key(g.name, u.name)); r.test.disabled = !connected || state.busy || mutationBusy; r.toggle.disabled = r.test.disabled;
       r.test.classList.toggle("loading", state.busy === "probe"); r.test.textContent = state.busy === "probe" ? "测试中" : "测试"; if (state.busy === "probe") r.test.prepend(icon("spin"));
       r.toggle.textContent = state.busy === "toggle" ? "更新中" : u.enabled ? "停用" : "启用"; r.toggle.setAttribute("aria-label", (u.enabled ? "停用 " : "启用 ") + u.name);
-      r.result.textContent = state.text || ""; r.result.className = "result " + (state.style || "");
+      const fresh = !state.at || Date.now() - state.at < ACTION_FRESH_MS;
+      r.result.textContent = (state.text || "") + (state.at ? (state.type === "probe" ? " · 手动测试于 " : " · ") + ago(state.at) : "");
+      r.result.className = "result " + (fresh ? state.style || "" : "stale"); r.result.title = state.at ? dateTime(state.at) + (fresh ? "" : " · 结果已过时，以卡片下方的最近探针为准") : "";
       [r.edit, r.del].forEach(b => b.disabled = !connected || mutationBusy || !!state.busy); r.up.disabled = !connected || mutationBusy || i === 0; r.down.disabled = !connected || mutationBusy || i === ups.length-1;
     });
     cards.forEach((r, name) => { if (!seen.has(name)) { r.card.remove(); cards.delete(name); } });
@@ -760,12 +930,19 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const next = !u.enabled; actions.set(k, { busy: type, text: type === "probe" ? "正在探测…" : "正在更新运行时…" }); renderDetail();
     try {
       const d = await api(`/${type}?group=${encodeURIComponent(group)}&upstream=${encodeURIComponent(name)}` + (type === "toggle" ? "&enabled=" + next : ""), { method: "POST" });
-      actions.set(k, type === "probe" ? { text: probeHint(d), style: !d.reach ? "bad" : d.class === "healthy" ? "good" : "warn" } : { text: next ? "已临时启用" : "已临时停用", style: "" });
-    } catch (e) { actions.set(k, { text: e.message, style: "bad" }); }
+      actions.set(k, type === "probe" ? { type, at: Date.now(), text: probeHint(d), style: !d.reach ? "bad" : d.class === "healthy" ? "good" : "warn" } : { type, at: Date.now(), text: next ? "已临时启用" : "已临时停用", style: "" });
+    } catch (e) { actions.set(k, { type, at: Date.now(), text: e.message, style: "bad" }); }
     await poll(); renderDetail();
   }
+  // Results keep their colour for a minute, then turn muted with their age, and are
+  // dropped after five minutes so a stale "OK" never reads as the current state.
+  function currentAction(k) {
+    const a = actions.get(k); if (!a) return {};
+    if (!a.busy && a.at && Date.now() - a.at > ACTION_TTL_MS) { actions.delete(k); return {}; }
+    return a;
+  }
   async function readConfig() { const d = await api("/config"); if (d.error) throw new Error(d.error); return d; }
-  function configChanged() { if (cfgDirty) { $("cfgstate").textContent = "有结构化更新；此草稿尚未同步，保存会覆盖新配置"; } else { cfgLoaded = false; if ($("yamlDialog").open) loadYAML(); } }
+  function configChanged() { metaAt = 0; if (cfgDirty) { $("cfgstate").textContent = "有结构化更新；此草稿尚未同步，保存会覆盖新配置"; } else { cfgLoaded = false; if ($("yamlDialog").open) loadYAML(); } }
   async function reorder(group, name, direction) {
     if (mutationBusy || cfgBusy) return;
     if (cfgDirty) { notice("请先保存或重新读取 YAML 草稿，再调整顺序。", true); return; }
@@ -818,10 +995,12 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     inflight = (async () => {
       try {
         const st = await api("/status"), restart = startedAt && startedAt !== st.started_at; startedAt = st.started_at; lastStatus = st;
+        if (restart) { requestErrorSeen.clear(); probeSeen.clear(); } observeStatus(st);
         try { lastStats = await api("/stats"); } catch (e) { lastStats = null; }
         if (!groups().some(g => g.name === selected)) { selected = groups()[0]?.name || null; if (!selected) dashboard = true; }
         $("version").textContent = st.version || "—"; $("uptime").textContent = duration(st.uptime_seconds);
         updateConnection(true, "已连接"); if (connectionNotice) { notice(""); connectionNotice = false; } renderServices(); renderDetail();
+        if (!dashboard && !settingsView) refreshLineMeta(restart);
         try { await pullEvents(st.last_seq || 0, restart); await pullGlobalEvents(st.last_seq || 0,restart); renderRuntime(); } catch (e) { $("eventCount").textContent = "事件读取失败：" + e.message; }
       } catch (e) {
         connectionNotice = true; const failure = connectionFailure(e); updateConnection(false, failure.label); notice(failure.notice, failure.bad); renderDetail();
@@ -842,6 +1021,16 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (i < 0 || j < 0) return; list.splice(i, 1); list.splice(j, 0, from);
     saveServiceOrder({ service_order: list, sort_mode: "manual" });
   }
+  // Same wording as the route pills: the best enabled route's selection state.
+  function serviceSummary(g, st) {
+    const ups = (g.upstreams || []).filter(u => u.enabled !== false);
+    if (!ups.length) return (g.upstreams || []).length ? { cls: "disabled", text: "已停用", title: "所有线路均已停用" } : { cls: "unknown", text: "待测试", title: "还没有线路" };
+    if (!ups.every(u => statusView[u.status])) { const h = st?.health; return { cls: ({healthy:"healthy",reachable:"reachable",unreachable:"unhealthy"})[h] || "unknown", text: ({healthy:"正常",reachable:"已连通 · 端点需确认",unreachable:"不可达"})[h] || "待测试", title: "" }; }
+    const n = s => ups.filter(u => u.status === s).length, ok = n("healthy");
+    if (ok) return { cls: "healthy", text: "可用", title: `${ok} / ${ups.length} 条启用线路可用` };
+    if (n("unknown")) return { cls: "unknown", text: "待测试", title: "尚无线路完成测试" };
+    return { cls: "unhealthy", text: "已降级", title: "所有启用线路均已降级；仍会按优先级兜底尝试" };
+  }
   function renderDashboard() {
     const root = $("serviceDetail"), signature = JSON.stringify([groups(), lastStats, connected, mutationBusy]);
     if (detailName === "__dashboard" && root.dataset.signature === signature) return;
@@ -857,9 +1046,9 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (!groups().length) { const empty = make("div", "empty"); empty.append(make("h2", null, "添加你的第一个服务"), button("+ 添加服务", "primary", () => openEditor("service"))); root.append(empty); return; }
     const grid = make("div", "dashboard-grid"); root.append(grid);
     groups().forEach((g, i) => {
-      const st = lastStats?.groups?.find(s => s.name === g.name), card = make("article", "dashboard-card"), health = {healthy:"正常",reachable:"已连通 · 端点需确认",unreachable:"不可达",unknown:"待测试"}[st?.health] || "待测试";
+      const st = lastStats?.groups?.find(s => s.name === g.name), card = make("article", "dashboard-card"), sum = serviceSummary(g, st);
       const head = make("div", "card-head"), title = make("h2", null, g.name), line = make("p", "card-line"); title.title = g.name;
-      head.append(title, make("span", "pill " + ({healthy:"healthy",reachable:"reachable",unreachable:"unhealthy"}[st?.health] || "unknown"), health));
+      const pill = make("span", "pill " + sum.cls, sum.text); pill.title = sum.title; head.append(title, pill);
       line.append("当前线路 · ", make("b", null, g.active || "暂无符合健康期望的线路")); line.title = line.textContent;
       card.append(head, make("p", "mono", g.listen), line);
       const stats = make("dl", "stats"); [["总请求",st?.total],["成功",st?.success],["失败",st?.failed],["换线",st?.failover]].forEach(([label, value]) => { const wrap = make("div"); wrap.append(make("dt", null, label), make("dd", null, value ?? "—")); stats.append(wrap); }); card.append(stats);
@@ -891,7 +1080,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     list.forEach((g, i) => {
       seen.add(g.name); const st = lastStats?.groups?.find(s => s.name === g.name);
       // last_at only shifts opacity on an hour scale; leave it out so idle polls are free.
-      const signature = JSON.stringify([(st?.ua_lines || []).map(e => [e.ua, e.line, e.count, e.failed]), (g.upstreams || []).map(u => [u.name, u.class, u.reach, u.enabled]), g.active, g.ua_rules]);
+      const signature = JSON.stringify([(st?.ua_lines || []).map(e => [e.ua, e.line, e.count, e.failed]), (g.upstreams || []).map(u => [u.name, u.status, u.class, u.reach, u.enabled]), g.active, g.ua_rules]);
       let entry = dashFlows.get(g.name);
       if (!entry) {
         const card = make("article", "dash-flow-card"), head = make("div", "card-head"), title = make("h3", null, g.name), caption = make("span", "caption"), body = make("div");
@@ -1000,7 +1189,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     canvas.paint=()=>{const draw=canvas.measure();if(draw)draw()};
     return canvas;
   }
-  function renderFlow(g,st){const root=$("flowSection");if(!root)return;const ups=g.upstreams||[];const signature=JSON.stringify([g.name,st?.ua_lines,ups.map(u=>[u.name,u.class,u.reach,u.enabled,u.kind]),g.ua_rules,g.active,flowSelected,flowMode,innerWidth]);if(signature===flowSignature&&root.children.length)return;flowSignature=signature;root.replaceChildren();
+  function renderFlow(g,st){const root=$("flowSection");if(!root)return;const ups=g.upstreams||[];const signature=JSON.stringify([g.name,st?.ua_lines,ups.map(u=>[u.name,u.status,u.class,u.reach,u.enabled,u.kind]),g.ua_rules,g.active,flowSelected,flowMode,innerWidth]);if(signature===flowSignature&&root.children.length)return;flowSignature=signature;root.replaceChildren();
     const heading=make("div","section-heading"),seg=make("div","segmented");seg.setAttribute("role","group");seg.setAttribute("aria-label","调用方视图");
     [["graph","汇聚图"],["table","表格"]].forEach(([mode,text])=>{const b=button(text,null,()=>{if(flowMode===mode)return;flowMode=mode;preferences.write("flowMode",flowMode);flowSignature="";renderFlow(g,st)});b.setAttribute("aria-pressed",String(flowMode===mode));seg.append(b)});
     heading.append(make("h2",null,"调用方 → 线路"),make("span","caption","谁在用这个服务；故障时谁受影响"),make("span","spacer"),seg);
@@ -1406,7 +1595,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   $("cfgread").onclick = () => { if (cfgDirty) confirmDiscard("未保存的 YAML 草稿将被丢弃，重新读取当前配置。", loadYAML); else loadYAML(); };
   $("cfgsave").onclick = async () => {
     if (cfgBusy || mutationBusy) return; cfgBusy = true; mutationBusy = true; $("cfgtext").readOnly = true; loading($("cfgsave"), true, "保存中"); $("cfgread").disabled = true; $("cfgerr").hidden = true; $("cfgstate").textContent = "保存中";
-    try { await api("/config", { method: "PUT", headers: { "Content-Type": "application/yaml; charset=utf-8" }, body: $("cfgtext").value }); cfgDirty = false; $("cfgstate").textContent = "已保存并应用 · " + dateTime(new Date()); notice("配置已保存并应用"); }
+    try { await api("/config", { method: "PUT", headers: { "Content-Type": "application/yaml; charset=utf-8" }, body: $("cfgtext").value }); cfgDirty = false; metaAt = 0; $("cfgstate").textContent = "已保存并应用 · " + dateTime(new Date()); notice("配置已保存并应用"); }
     catch (e) { $("cfgerr").textContent = e.message; $("cfgerr").hidden = false; $("cfgstate").textContent = "未保存"; }
     finally { cfgBusy = false; mutationBusy = false; $("cfgtext").readOnly = false; loading($("cfgsave"), false, "校验并保存"); $("cfgread").disabled = false; await poll(); }
   };
