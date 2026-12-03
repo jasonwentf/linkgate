@@ -37,13 +37,13 @@ groups:
 	if cfg.Groups[0].Protocol != "http" || cfg.Groups[0].Upstreams[0].PriorityValue() != 0 || cfg.Groups[0].Upstreams[1].PriorityValue() != 20 {
 		t.Fatal("schema defaults")
 	}
-	for _, input := range []string{
-		strings.Replace(raw, "priority: 0", "priorty: 0", 1),
-		strings.Replace(raw, "kind: custom-route", "probe:\n          typo: http", 1),
-		raw + "---\nversion: 1\n",
+	for _, tc := range []struct{ input, want string }{
+		{strings.Replace(raw, "priority: 0", "priorty: 0", 1), "priorty"},
+		{strings.Replace(raw, "kind: custom-route", "probe:\n          typo: http", 1), "typo"},
+		{raw + "---\nversion: 1\n", "一个 YAML 文档"},
 	} {
-		if _, err := Parse([]byte(input)); err == nil {
-			t.Fatal("unknown fields/multiple docs accepted")
+		if _, err := Parse([]byte(tc.input)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("Parse error = %v, want %q", err, tc.want)
 		}
 	}
 	tcp := strings.Replace(raw, "name: test", "name: test\n    protocol: tcp", 1)
