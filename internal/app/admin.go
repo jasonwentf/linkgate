@@ -384,7 +384,7 @@ func (a *AdminServer) handleProbe(w http.ResponseWriter, r *http.Request) {
 	if !result.OK {
 		level, summary = "warn", "失败"
 	}
-	message := fmt.Sprintf("手动探测%s（%s，class=%s，HTTP %d，%d ms）", summary, group+"/"+name, result.Class, result.HTTPStatus, result.LatencyMS)
+	message := fmt.Sprintf("手动探测%s（%s，class=%s，reason=%s，HTTP %d，%d ms）", summary, group+"/"+name, result.Class, result.Reason, result.HTTPStatus, result.LatencyMS)
 	if result.Error != "" {
 		message += "：" + result.Error
 	}

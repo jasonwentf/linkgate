@@ -2,7 +2,7 @@ package app
 
 import (
 	"context"
-	"crypto/tls"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -141,17 +141,26 @@ func (m *HealthMonitor) recentProbe(group, name string, within time.Duration) bo
 // ProbeResult separates transport reachability from the configured health expectation.
 // Class describes the HTTP response, independently of OK (expect_status).
 type ProbeResult struct {
-	OK         bool   `json:"ok"`
-	Reach      bool   `json:"reach"`
-	Class      string `json:"class"`
-	HTTPStatus int    `json:"http_status"`
-	LatencyMS  int64  `json:"latency_ms"`
-	Error      string `json:"error"`
-	latency    time.Duration
+	OK              bool                 `json:"ok"`
+	Reach           bool                 `json:"reach"`
+	Class           string               `json:"class"`
+	HTTPStatus      int                  `json:"http_status"`
+	LatencyMS       int64                `json:"latency_ms"`
+	Error           string               `json:"error"`
+	Reason          string               `json:"reason,omitempty"`
+	EffectivePolicy *EffectiveLinePolicy `json:"effective_policy,omitempty"`
+	latency         time.Duration
 }
 
 func unreachableProbe(latency time.Duration, msg string) ProbeResult {
 	return ProbeResult{Class: "unreachable", LatencyMS: latency.Milliseconds(), latency: latency, Error: redactURLText(msg)}
+}
+
+func unreachableProbeError(latency time.Duration, err error) ProbeResult {
+	reason := certificateErrorReason(err)
+	result := unreachableProbe(latency, formatUpstreamError(err, reason))
+	result.Reason = reason
+	return result
 }
 
 func responseClass(code int) string {
@@ -196,19 +205,16 @@ type healthProbe interface {
 type httpHealthProbe struct{}
 type tcpConnectProbe struct{}
 
-func effectiveProbe(cfg *Config, u UpstreamConfig) ProbeConfig {
+func effectiveProbe(cfg *Config, u UpstreamConfig) (ProbeConfig, EffectiveLinePolicy) {
+	policy := resolveLinePolicy(cfg, u)
 	p := cfg.Health.Probe
-	if p.Type == "" {
-		p.Type = "http"
-	}
+	p.Type = effectiveProbeType(cfg, u)
+	p.Timeout = policy.ProbeTimeout
 	if p.Path == "" {
 		p.Path = cfg.Health.ProbePath
 	}
 	if p.Method == "" {
 		p.Method = cfg.Health.ProbeMethod
-	}
-	if p.Timeout.Duration == 0 {
-		p.Timeout = cfg.Health.Timeout
 	}
 	if p.ExpectStatus == 0 {
 		p.ExpectStatus = cfg.Health.ExpectStatus
@@ -216,26 +222,20 @@ func effectiveProbe(cfg *Config, u UpstreamConfig) ProbeConfig {
 	if u.HealthPath != "" {
 		p.Path = u.HealthPath
 	}
-	if u.Probe.Type != "" {
-		p.Type = u.Probe.Type
-	}
 	if u.Probe.Path != "" {
 		p.Path = u.Probe.Path
 	}
 	if u.Probe.Method != "" {
 		p.Method = u.Probe.Method
 	}
-	if u.Probe.Timeout.Duration > 0 {
-		p.Timeout = u.Probe.Timeout
-	}
 	if u.Probe.ExpectStatus != 0 {
 		p.ExpectStatus = u.Probe.ExpectStatus
 	}
-	return p
+	return p, policy
 }
 
 func (m *HealthMonitor) probeOne(ctx context.Context, cfg *Config, group string, u UpstreamConfig) ProbeResult {
-	p := effectiveProbe(cfg, u)
+	p, policy := effectiveProbe(cfg, u)
 	var probe healthProbe = httpHealthProbe{}
 	if p.Type == "tcp_connect" {
 		probe = tcpConnectProbe{}
@@ -245,6 +245,7 @@ func (m *HealthMonitor) probeOne(ctx context.Context, cfg *Config, group string,
 		return unreachableProbe(0, "未知线路组")
 	}
 	result := probe.Run(ctx, cfg, g, u, p)
+	result.EffectivePolicy = &policy
 	result.Error = redactURLText(result.Error)
 	// A probe started before reload must not update a different generation.
 	m.gate.RLock()
@@ -275,7 +276,7 @@ func (m *HealthMonitor) logProbeResult(ctx context.Context, group, name string, 
 	key := [2]string{group, name}
 	previous := m.probeFailures[key]
 	attrs := []any{"group", group, "upstream", name, "reach", result.Reach, "class", result.Class,
-		"http_status", result.HTTPStatus, "error", result.Error, "latency_ms", result.LatencyMS}
+		"http_status", result.HTTPStatus, "reason", result.Reason, "error", result.Error, "latency_ms", result.LatencyMS}
 	if result.OK {
 		if previous.count > 0 {
 			delete(m.probeFailures, key)
@@ -294,6 +295,8 @@ func (m *HealthMonitor) logProbeResult(ctx context.Context, group, name string, 
 	}
 	m.log.Log(ctx, level, "probe unhealthy", append(attrs, "consecutive_failures", current.count)...)
 }
+
+var errProbeBudgetExhausted = errors.New("probe total budget exhausted")
 
 func (httpHealthProbe) Run(ctx context.Context, cfg *Config, g *GroupConfig, u UpstreamConfig, p ProbeConfig) ProbeResult {
 	base, err := u.Base()
@@ -328,8 +331,12 @@ func (httpHealthProbe) Run(ctx context.Context, cfg *Config, g *GroupConfig, u U
 	h := cfg.EffectiveHTTP(g)
 	timeout := p.Timeout.Or(3 * time.Second)
 	connect := minDuration(u.ConnectTimeout.Or(h.ConnectTimeout.Or(2*time.Second)), timeout)
+	tlsConfig, err := lineTLSConfig(u)
+	if err != nil {
+		return unreachableProbeError(0, err)
+	}
 	tr := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: connect}).DialContext,
-		TLSClientConfig:       &tls.Config{InsecureSkipVerify: u.TLSInsecureSkipVerify, ServerName: u.TLSServerName}, //nolint:gosec
+		TLSClientConfig:       tlsConfig,
 		TLSHandshakeTimeout:   minDuration(h.TLSHandshakeTimeout.Or(5*time.Second), timeout),
 		ResponseHeaderTimeout: minDuration(u.ResponseHeaderTimeout.Or(h.ResponseHeaderTimeout.Or(timeout)), timeout),
 		DisableKeepAlives:     true, DisableCompression: compressionDisabled(h)}
@@ -337,13 +344,17 @@ func (httpHealthProbe) Run(ctx context.Context, cfg *Config, g *GroupConfig, u U
 	// Client.Do parses Location before invoking CheckRedirect, so even
 	// ErrUseLastResponse can lose a received 3xx response to a malformed URL.
 	// One RoundTrip never follows or parses redirects; the context bounds it.
-	ctx, cancel := context.WithTimeout(req.Context(), timeout)
+	ctx, cancel := context.WithTimeoutCause(req.Context(), timeout, errProbeBudgetExhausted)
 	defer cancel()
 	req = req.WithContext(ctx)
 	start := time.Now()
 	resp, err := tr.RoundTrip(req)
 	if err != nil {
-		return unreachableProbe(time.Since(start), err.Error())
+		latency := time.Since(start)
+		if errors.Is(err, errProbeBudgetExhausted) || (errors.Is(err, context.DeadlineExceeded) && context.Cause(ctx) == errProbeBudgetExhausted) {
+			return unreachableProbe(latency, fmt.Sprintf("context deadline exceeded (probe total budget %s exhausted)", timeout))
+		}
+		return unreachableProbeError(latency, err)
 	}
 	defer resp.Body.Close()
 	// Response headers alone prove reachability. Reading a body would falsely

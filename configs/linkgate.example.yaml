@@ -46,6 +46,10 @@ health:
   probe_path: /health
   probe:
     type: http                    # http 或 tcp_connect（只探测建连，不是 TCP 转发）
+    # timeout 的优先级为线路 probe.timeout > 此处 > 通道缺省。
+    # 省略时普通 HTTP/tcp_connect 为 3s，kind: cf 的 HTTP 为 8s。
+    # 旧 health.timeout 仅在非零且不是历史默认 3s 时继续作为全局覆盖。
+    # 要让所有线路默认使用 3s，在这里显式设置 timeout: 3s。
 
 # 以下 URL 均为文档占位。示例线路默认停用，替换成真实地址后再 enabled: true。
 groups:
@@ -84,5 +88,6 @@ groups:
           CF-Access-Client-Id: "<ID>"
           CF-Access-Client-Secret: "<SECRET>"
         health_path: /health
-        max_body_bytes: 2097152      # CF 边缘约 100s 就 524，大请求别排给它
-        failure_statuses: [524]      # 524 只可能由 CF 产生，可安全计为线路故障
+        # tls_ca_file: ~/.linkgate/ca/route-ca.pem # 私有 CA 可选；PEM CA bundle 追加到系统信任根
+        max_body_bytes: 2097152      # 仅作显式限制的示例；默认不额外限制此线路的请求体
+        failure_statuses: [524]      # 显式整表替换；省略才继承 kind: cf 的 [524]，[] 表示关闭

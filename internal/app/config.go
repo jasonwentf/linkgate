@@ -10,6 +10,7 @@ package app
 
 import (
 	"bytes"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -160,15 +161,18 @@ type ProbeConfig struct {
 }
 
 type HealthConfig struct {
-	Probe            ProbeConfig `yaml:"probe,omitempty" json:"probe,omitempty"`
-	Enabled          bool        `yaml:"enabled" json:"enabled"`
-	Interval         Duration    `yaml:"interval" json:"interval"`
-	Timeout          Duration    `yaml:"timeout" json:"timeout"`
-	FailThreshold    int         `yaml:"fail_threshold" json:"fail_threshold"`
-	RecoverThreshold int         `yaml:"recover_threshold" json:"recover_threshold"`
-	Cooldown         Duration    `yaml:"cooldown" json:"cooldown"`
-	ProbePath        string      `yaml:"probe_path" json:"probe_path"`
-	ProbeMethod      string      `yaml:"probe_method" json:"probe_method"`
+	Probe    ProbeConfig `yaml:"probe,omitempty" json:"probe,omitempty"`
+	Enabled  bool        `yaml:"enabled" json:"enabled"`
+	Interval Duration    `yaml:"interval" json:"interval"`
+	// Timeout is the legacy global probe timeout. Values other than 3s remain
+	// global overrides; missing, zero, and the historical 3s default use the
+	// selected channel default. Use Probe.Timeout to explicitly force 3s.
+	Timeout          Duration `yaml:"timeout" json:"timeout"`
+	FailThreshold    int      `yaml:"fail_threshold" json:"fail_threshold"`
+	RecoverThreshold int      `yaml:"recover_threshold" json:"recover_threshold"`
+	Cooldown         Duration `yaml:"cooldown" json:"cooldown"`
+	ProbePath        string   `yaml:"probe_path" json:"probe_path"`
+	ProbeMethod      string   `yaml:"probe_method" json:"probe_method"`
 	// ExpectStatus 探针认作健康的响应码；0 表示 200-399。
 	ExpectStatus int `yaml:"expect_status,omitempty" json:"expect_status,omitempty"`
 }
@@ -207,6 +211,11 @@ type UpstreamConfig struct {
 
 	TLSInsecureSkipVerify bool   `yaml:"tls_insecure_skip_verify,omitempty" json:"tls_insecure_skip_verify,omitempty"`
 	TLSServerName         string `yaml:"tls_server_name,omitempty" json:"tls_server_name,omitempty"`
+	// TLSCAFile adds a PEM CA bundle to the platform trust roots for this route.
+	TLSCAFile string `yaml:"tls_ca_file,omitempty" json:"tls_ca_file,omitempty"`
+
+	tlsRootCAs       *x509.CertPool `yaml:"-" json:"-"`
+	tlsCAFingerprint string         `yaml:"-" json:"-"`
 
 	HealthPath            string   `yaml:"health_path,omitempty" json:"health_path,omitempty"`
 	ConnectTimeout        Duration `yaml:"connect_timeout,omitempty" json:"connect_timeout,omitempty"`
@@ -215,9 +224,9 @@ type UpstreamConfig struct {
 	// MaxBodyBytes 大于 0 时，请求体超过该值的请求不会走这条线路。
 	// 典型用法：Cloudflare 边缘约 100s 就返回 524，大请求不该排给它。
 	MaxBodyBytes int64 `yaml:"max_body_bytes,omitempty" json:"max_body_bytes,omitempty"`
-	// FailureStatuses 列出的状态码会被计为“线路故障”。
-	// 只在能确定该状态码由这条线路产生时使用（例如 CF 的 524）。
-	// 默认不列任何码：5xx 多半是 AxonHub 或更深层的问题，不该算到线路上。
+	// FailureStatuses lists HTTP status codes counted as a route failure.
+	// nil means inherit the channel default; a non-nil empty slice disables it.
+	// A listed status is counted only when it can be attributed to this route.
 	FailureStatuses []int `yaml:"failure_statuses,omitempty" json:"failure_statuses,omitempty"`
 }
 
@@ -698,8 +707,10 @@ func (c *Config) Validate() error {
 			listens[g.Listen] = prefix
 		}
 		upNames := map[string]bool{}
-		for ui, u := range g.Upstreams {
+		for ui := range g.Upstreams {
+			u := &g.Upstreams[ui]
 			up := fmt.Sprintf("%s.upstreams[%d]", prefix, ui)
+
 			if strings.TrimSpace(u.Name) == "" {
 				errs = append(errs, up+".name 不能为空")
 			} else if upNames[u.Name] {
@@ -709,6 +720,9 @@ func (c *Config) Validate() error {
 				up = fmt.Sprintf("%s/%s", prefix, u.Name)
 			}
 			if _, err := u.Base(); err != nil {
+				errs = append(errs, up+": "+err.Error())
+			}
+			if err := u.loadTLSRoots(); err != nil {
 				errs = append(errs, up+": "+err.Error())
 			}
 			if err := validateHeaders(u.Headers); err != nil {

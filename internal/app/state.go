@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -49,16 +50,19 @@ type UpstreamState struct {
 	// the recovery threshold is met. Older errors are historical observations.
 	LastSuccessAt time.Time `json:"last_success_at,omitempty"`
 
-	Reach            bool      `json:"reach"`
-	Class            string    `json:"class"`
-	HTTPStatus       int       `json:"http_status"`
-	LastProbeAt      time.Time `json:"last_probe_at,omitempty"`
-	LastProbeLatency int64     `json:"last_probe_latency_ms"` // 毫秒
-	LastProbeError   string    `json:"last_probe_error,omitempty"`
+	Reach            bool                `json:"reach"`
+	Class            string              `json:"class"`
+	HTTPStatus       int                 `json:"http_status"`
+	LastProbeAt      time.Time           `json:"last_probe_at,omitempty"`
+	LastProbeLatency int64               `json:"last_probe_latency_ms"` // 毫秒
+	LastProbeError   string              `json:"last_probe_error,omitempty"`
+	LastProbeReason  string              `json:"last_probe_reason,omitempty"`
+	EffectivePolicy  EffectiveLinePolicy `json:"effective_policy"`
 
 	LastRequestAt      time.Time `json:"last_request_at,omitempty"`
 	LastRequestLatency int64     `json:"last_request_latency_ms"`
 	LastRequestError   string    `json:"last_request_error,omitempty"`
+	LastRequestReason  string    `json:"last_request_reason,omitempty"`
 
 	RequestsOK       uint64 `json:"requests_ok"`
 	RequestsFailed   uint64 `json:"requests_failed"`
@@ -148,14 +152,15 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 		m := make(map[string]*upstreamRuntime, len(g.Upstreams))
 		for _, u := range g.Upstreams {
 			st := UpstreamState{
-				Group:    g.Name,
-				Name:     u.Name,
-				URL:      u.URL,
-				Priority: u.PriorityValue(),
-				Enabled:  u.IsEnabled(),
-				Comment:  u.Comment,
-				Kind:     u.Kind,
-				Status:   StatusUnknown,
+				Group:           g.Name,
+				Name:            u.Name,
+				URL:             u.URL,
+				Priority:        u.PriorityValue(),
+				Enabled:         u.IsEnabled(),
+				Comment:         u.Comment,
+				Kind:            u.Kind,
+				Status:          StatusUnknown,
+				EffectivePolicy: resolveLinePolicy(cfg, u),
 			}
 			if !u.IsEnabled() {
 				st.Status = StatusDisabled
@@ -174,7 +179,9 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 					st.LastRequestLatency = old.LastRequestLatency
 					st.LastRequestAt = old.LastRequestAt
 					st.LastRequestError = old.LastRequestError
+					st.LastRequestReason = old.LastRequestReason
 					st.LastSuccessAt = old.LastSuccessAt
+
 					st.ProbeFailures = old.ProbeFailures
 					st.ProbeSuccesses = old.ProbeSuccesses
 					if st.Enabled && old.Status != StatusDisabled {
@@ -184,6 +191,7 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 						st.ConsecutiveFailures = old.ConsecutiveFailures
 						st.ConsecutiveSuccesses = old.ConsecutiveSuccesses
 						st.LastProbeError = old.LastProbeError
+						st.LastProbeReason = old.LastProbeReason
 					}
 				}
 			}
@@ -253,8 +261,8 @@ func upstreamIdentity(g *GroupConfig, u UpstreamConfig) string {
 	}
 	sort.Strings(keys)
 	var b strings.Builder
-	fmt.Fprintf(&b, "url\x00%s\x00host\x00%s\x00keephost\x00%t\x00insecure\x00%t\x00servername\x00%s",
-		u.URL, u.Host, u.KeepClientHost, u.TLSInsecureSkipVerify, u.TLSServerName)
+	fmt.Fprintf(&b, "url\x00%s\x00host\x00%s\x00keephost\x00%t\x00insecure\x00%t\x00servername\x00%s\x00tls-ca\x00%s",
+		u.URL, u.Host, u.KeepClientHost, u.TLSInsecureSkipVerify, u.TLSServerName, tlsRootsFingerprint(u))
 	for _, k := range keys {
 		fmt.Fprintf(&b, "\x00h\x00%s\x00%s", k, headers[k])
 	}
@@ -367,13 +375,22 @@ func (s *Store) RecordSuccess(gen *Config, group, name string, latency time.Dura
 	rt.LastSuccessAt = rt.LastRequestAt
 	rt.LastRequestLatency = latency.Milliseconds()
 	rt.LastRequestError = ""
+	rt.LastRequestReason = ""
 	rt.ConsecutiveFailures = 0
+
 	rt.ConsecutiveSuccesses++
 	rt.ProbeFailures = 0
 	s.maybeUpLocked(rt, rt.ConsecutiveSuccesses)
 }
 
-func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, latency time.Duration) {
+func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, latency time.Duration, reasons ...string) {
+	reason := ""
+	if len(reasons) > 0 {
+		reason = reasons[0]
+	}
+	if reason != "" {
+		errMsg = certificateErrorSummary(reason)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cfg != gen {
@@ -387,7 +404,9 @@ func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, la
 	rt.LastRequestAt = time.Now()
 	rt.LastRequestLatency = latency.Milliseconds()
 	rt.LastRequestError = errMsg
+	rt.LastRequestReason = reason
 	rt.ConsecutiveSuccesses = 0
+
 	rt.ProbeSuccesses = 0
 	rt.ConsecutiveFailures++
 	if rt.ConsecutiveFailures >= s.th.FailThreshold {
@@ -443,6 +462,7 @@ func (s *Store) RecordProbeResult(group, name string, result ProbeResult) {
 	rt.Reach, rt.Class, rt.HTTPStatus = result.Reach, result.Class, result.HTTPStatus
 	rt.LastProbeAt = time.Now()
 	rt.LastProbeLatency = result.LatencyMS
+	rt.LastProbeReason = result.Reason
 	if result.OK {
 		rt.LastSuccessAt = rt.LastProbeAt
 		rt.LastProbeError = ""
@@ -481,7 +501,9 @@ func (s *Store) maybeUpLocked(rt *upstreamRuntime, successes int) {
 		rt.ConsecutiveFailures = 0
 		rt.ProbeFailures = 0
 		rt.LastRequestError = ""
+		rt.LastRequestReason = ""
 	}
+
 }
 
 func (s *Store) markDownLocked(rt *upstreamRuntime, errMsg string) {
@@ -530,7 +552,9 @@ func (s *Store) Snapshot(cfg *Config) []GroupState {
 			if rt == nil {
 				continue
 			}
-			gs.Upstreams = append(gs.Upstreams, rt.UpstreamState)
+			state := rt.UpstreamState
+			state.EffectivePolicy.FailureStatuses = slices.Clone(state.EffectivePolicy.FailureStatuses)
+			gs.Upstreams = append(gs.Upstreams, state)
 			if gs.Active == "" && rt.Enabled && rt.Status != StatusUnhealthy {
 				gs.Active = rt.Name
 			}

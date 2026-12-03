@@ -152,21 +152,26 @@ func run() error {
 
 // runDoctor 逐条探测线路，输出人可读的结果。排障时单独跑一次即可，不启动服务。
 func runDoctor(cfg *app.Config, monitor *app.HealthMonitor) error {
-	fmt.Printf("逐条探测 %d 条线路（超时 %s）…\n\n", countUpstreams(cfg), cfg.Health.Timeout.Duration)
+	fmt.Printf("逐条探测 %d 条线路（使用各线路有效预算）…\n\n", countUpstreams(cfg))
 	failures := 0
 	for _, g := range cfg.Groups {
 		fmt.Printf("[%s]  %s\n", g.Name, g.Listen)
 		for _, u := range g.Upstreams {
-			ok, latency, msg := monitor.ProbeNow(g.Name, u.Name)
+			result := monitor.ProbeNowResult(g.Name, u.Name)
 			mark := "OK  "
-			if !ok {
+			if !result.OK {
 				mark = "FAIL"
 				failures++
 			}
+			msg := result.Error
 			if msg == "" {
 				msg = "探针成功"
 			}
-			fmt.Printf("  %-4s %-14s %7dms  %s\n", mark, u.Name, latency.Milliseconds(), msg)
+			if result.Reason != "" {
+				msg += " [" + result.Reason + "]"
+			}
+			policy := cfg.EffectiveLinePolicy(u)
+			fmt.Printf("  %-4s %-14s %7dms  [%s / %s] %s\n", mark, u.Name, result.LatencyMS, policy.ProbeTimeout, policy.ProbeTimeoutSource, msg)
 		}
 		fmt.Println()
 	}

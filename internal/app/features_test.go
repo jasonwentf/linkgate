@@ -55,7 +55,8 @@ func TestProbeHeadersProveReachEvenWhenBodyStalls(t *testing.T) {
 	defer up.Close()
 	cfg := testConfig(UpstreamConfig{Name: "primary", URL: up.URL})
 	cfg.Health.Timeout = Duration{100 * time.Millisecond}
-	result := (httpHealthProbe{}).Run(context.Background(), cfg, &cfg.Groups[0], cfg.Groups[0].Upstreams[0], effectiveProbe(cfg, cfg.Groups[0].Upstreams[0]))
+	p, _ := effectiveProbe(cfg, cfg.Groups[0].Upstreams[0])
+	result := (httpHealthProbe{}).Run(context.Background(), cfg, &cfg.Groups[0], cfg.Groups[0].Upstreams[0], p)
 	if !result.Reach || result.Class != "auth" {
 		t.Fatalf("%+v", result)
 	}

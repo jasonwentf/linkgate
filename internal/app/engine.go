@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -179,6 +178,7 @@ type upstreamRuntimeCfg struct {
 	cfg       UpstreamConfig
 	base      *url.URL
 	transport *http.Transport
+	policy    EffectiveLinePolicy
 	// headerPair 便于快速应用
 	headers  []string
 	lastUsed atomic.Int64 // 上次成功拿到响应头的时间（UnixNano）
@@ -286,10 +286,12 @@ func buildGroups(cfg *Config) (map[string]*groupRuntime, error) {
 				Timeout:   connectTO,
 				KeepAlive: gr.httpCfg.KeepAlive.Or(30 * time.Second),
 			}
-			tlsCfg := &tls.Config{
-				InsecureSkipVerify: u.TLSInsecureSkipVerify, //nolint:gosec // 仅用于内网自签证书，配置显式开启
-				ServerName:         u.TLSServerName,
+			tlsCfg, err := lineTLSConfig(u)
+			if err != nil {
+				closeGroupTransports(out)
+				return nil, err
 			}
+			policy := resolveLinePolicy(cfg, u)
 			tr := &http.Transport{
 				// 关键：不读系统代理。代理必须直连线路，否则会绕进 Clash/VPN 造成二次故障。
 				Proxy:                 nil,
@@ -307,8 +309,10 @@ func buildGroups(cfg *Config) (map[string]*groupRuntime, error) {
 				cfg:       u,
 				base:      base,
 				transport: tr,
+				policy:    policy,
 				headers:   flattenHeaders(u.Headers),
 			})
+
 		}
 		out[g.Name] = gr
 	}
@@ -524,7 +528,7 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 		// 只有“请求头一个字节都没写出去”才允许换线路：此时上游不可能收到请求，
 		// 重发不会重复计费。判断依据来自 httptrace，不看错误类型或错误字符串。
 		if !at.failoverSafe() {
-			e.store.RecordFailure(cfg, groupName, name, at.reason(err), time.Since(start))
+			e.store.RecordFailure(cfg, groupName, name, at.reason(err), time.Since(start), certificateErrorReason(err))
 			e.events.Add(Event{
 				Level: "error", Kind: "request", Group: groupName, Upstream: name,
 				DurationMS: time.Since(start).Milliseconds(),
@@ -536,7 +540,7 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 		}
 
 		lastErr, lastName = err, name
-		e.store.RecordFailure(cfg, groupName, name, at.reason(err), time.Since(start))
+		e.store.RecordFailure(cfg, groupName, name, at.reason(err), time.Since(start), certificateErrorReason(err))
 		if i+1 >= maxAttempts {
 			break
 		}
@@ -566,8 +570,15 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 }
 
 func errString(err error) string {
+	return formatUpstreamError(err, certificateErrorReason(err))
+}
+
+func formatUpstreamError(err error, reason string) string {
 	if err == nil {
 		return "unknown"
+	}
+	if reason != "" {
+		return certificateErrorSummary(reason)
 	}
 	// 错误文案可能带完整上游 URL（含 userinfo/query），对外与落日志前统一脱敏。
 	return redactURLText(err.Error())
@@ -977,7 +988,7 @@ func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Re
 	}
 
 	statusFailed := false
-	for _, code := range up.cfg.FailureStatuses {
+	for _, code := range up.policy.FailureStatuses {
 		if resp.StatusCode == code {
 			statusFailed = true
 			break
