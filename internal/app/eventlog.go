@@ -56,7 +56,7 @@ func (l *EventLog) Add(e Event) Event {
 	// Only lifecycle events enter the state ring. Request errors/warnings are
 	// still request traffic and must not evict configuration or health history.
 	switch e.Kind {
-	case "failover", "health", "config", "start":
+	case "failover", "health", "config", "probe", "start":
 		l.stateBuf = appendEventRing(l.stateBuf, e, l.max)
 	default:
 		l.requestBuf = appendEventRing(l.requestBuf, e, min(l.max, 500))

@@ -380,6 +380,16 @@ func (a *AdminServer) handleProbe(w http.ResponseWriter, r *http.Request) {
 	}
 	result := p.ProbeNowResult(group, name)
 	result.Error = redactURLText(result.Error)
+	level, summary := "info", "成功"
+	if !result.OK {
+		level, summary = "warn", "失败"
+	}
+	message := fmt.Sprintf("手动探测%s（%s，class=%s，reason=%s，HTTP %d，%d ms）", summary, group+"/"+name, result.Class, result.Reason, result.HTTPStatus, result.LatencyMS)
+	if result.Error != "" {
+		message += "：" + result.Error
+	}
+	a.events.Add(Event{Level: level, Kind: "probe", Group: group, Upstream: name,
+		Status: result.HTTPStatus, DurationMS: result.LatencyMS, Message: message})
 	writeJSON(w, http.StatusOK, result)
 }
 

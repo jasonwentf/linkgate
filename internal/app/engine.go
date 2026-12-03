@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -179,6 +178,7 @@ type upstreamRuntimeCfg struct {
 	cfg       UpstreamConfig
 	base      *url.URL
 	transport *http.Transport
+	policy    EffectiveLinePolicy
 	// headerPair 便于快速应用
 	headers  []string
 	lastUsed atomic.Int64 // 上次成功拿到响应头的时间（UnixNano）
@@ -286,10 +286,12 @@ func buildGroups(cfg *Config) (map[string]*groupRuntime, error) {
 				Timeout:   connectTO,
 				KeepAlive: gr.httpCfg.KeepAlive.Or(30 * time.Second),
 			}
-			tlsCfg := &tls.Config{
-				InsecureSkipVerify: u.TLSInsecureSkipVerify, //nolint:gosec // 仅用于内网自签证书，配置显式开启
-				ServerName:         u.TLSServerName,
+			tlsCfg, err := lineTLSConfig(u)
+			if err != nil {
+				closeGroupTransports(out)
+				return nil, err
 			}
+			policy := resolveLinePolicy(cfg, u)
 			tr := &http.Transport{
 				// 关键：不读系统代理。代理必须直连线路，否则会绕进 Clash/VPN 造成二次故障。
 				Proxy:                 nil,
@@ -307,8 +309,10 @@ func buildGroups(cfg *Config) (map[string]*groupRuntime, error) {
 				cfg:       u,
 				base:      base,
 				transport: tr,
+				policy:    policy,
 				headers:   flattenHeaders(u.Headers),
 			})
+
 		}
 		out[g.Name] = gr
 	}
@@ -524,7 +528,7 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 		// 只有“请求头一个字节都没写出去”才允许换线路：此时上游不可能收到请求，
 		// 重发不会重复计费。判断依据来自 httptrace，不看错误类型或错误字符串。
 		if !at.failoverSafe() {
-			e.store.RecordFailure(cfg, groupName, name, at.reason(err), time.Since(start))
+			e.store.RecordFailure(cfg, groupName, name, at.reason(err), time.Since(start), certificateErrorReason(err))
 			e.events.Add(Event{
 				Level: "error", Kind: "request", Group: groupName, Upstream: name,
 				DurationMS: time.Since(start).Milliseconds(),
@@ -536,7 +540,7 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 		}
 
 		lastErr, lastName = err, name
-		e.store.RecordFailure(cfg, groupName, name, at.reason(err), time.Since(start))
+		e.store.RecordFailure(cfg, groupName, name, at.reason(err), time.Since(start), certificateErrorReason(err))
 		if i+1 >= maxAttempts {
 			break
 		}
@@ -566,11 +570,7 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 }
 
 func errString(err error) string {
-	if err == nil {
-		return "unknown"
-	}
-	// 错误文案可能带完整上游 URL（含 userinfo/query），对外与落日志前统一脱敏。
-	return redactURLText(err.Error())
+	return formatUpstreamError(err, certificateErrorReason(err))
 }
 
 // lineSnapshot 是请求入站时一条线路的运行时可用性快照。
@@ -972,12 +972,12 @@ func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Re
 
 	if clientGone {
 		// 客户端自己断开，不归因于线路；上游请求会随 context 取消。
-		e.log.Debug("client went away", "group", g.name, "upstream", upstream, "err", redactURLText(errString(readErr)), "bytes", total)
+		e.log.Debug("client went away", "group", g.name, "upstream", upstream, "err", errString(readErr), "bytes", total)
 		return
 	}
 
 	statusFailed := false
-	for _, code := range up.cfg.FailureStatuses {
+	for _, code := range up.policy.FailureStatuses {
 		if resp.StatusCode == code {
 			statusFailed = true
 			break
@@ -990,7 +990,7 @@ func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Re
 	// resp.Body.Read 返回 context canceled——这不是截断，不能记成线路失败。
 	if orig.Context().Err() != nil {
 		e.log.Debug("client canceled during stream", "group", g.name, "upstream", upstream,
-			"err", redactURLText(errString(readErr)), "bytes", total)
+			"err", errString(readErr), "bytes", total)
 		return
 	}
 
@@ -1000,10 +1000,11 @@ func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Re
 		e.store.RecordFailure(g.cfg, g.name, upstream, "stream idle timeout", time.Since(start))
 		panic(http.ErrAbortHandler)
 	case truncated:
-		e.store.RecordFailure(g.cfg, g.name, upstream, "stream truncated: "+redactURLText(readErr.Error()), time.Since(start))
+		msg := errString(readErr)
+		e.store.RecordFailure(g.cfg, g.name, upstream, "stream truncated: "+msg, time.Since(start))
 		e.events.Add(Event{Level: "error", Kind: "request", Group: g.name, Upstream: upstream,
 			Status: resp.StatusCode, DurationMS: time.Since(start).Milliseconds(),
-			Message: "响应流异常结束（可能被截断）: " + shorten(redactURLText(readErr.Error()), 200)})
+			Message: "响应流异常结束（可能被截断）: " + shorten(msg, 200)})
 		panic(http.ErrAbortHandler)
 	case statusFailed:
 		e.store.RecordFailure(g.cfg, g.name, upstream, fmt.Sprintf("HTTP %d 被该线路配置计为故障", resp.StatusCode), time.Since(start))

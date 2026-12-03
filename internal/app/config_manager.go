@@ -109,7 +109,18 @@ func (m *ConfigManager) Save(raw []byte) error {
 }
 
 // Mutate clones the last accepted config while holding the writer lock, preventing lost updates.
+// Starting from saved values preserves any staged restart fields during unrelated CRUD.
 func (m *ConfigManager) Mutate(change func(*Config) error) error {
+	return m.mutate(change, m.commit)
+}
+
+// MutateSettings explicitly allows staging startup-only fields. Live resources
+// remain unchanged until a process restart; all hot fields still commit atomically.
+func (m *ConfigManager) MutateSettings(change func(*Config) error) error {
+	return m.mutate(change, m.commitStaged)
+}
+
+func (m *ConfigManager) mutate(change func(*Config) error, commit func([]byte, *Config, bool) error) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
@@ -119,16 +130,15 @@ func (m *ConfigManager) Mutate(change func(*Config) error) error {
 	if err != nil {
 		return err
 	}
-	next, err := Parse(raw)
+	// The accepted generation already holds its trust roots. Validate only the
+	// candidate after the patch, which may replace a now-unreadable CA path.
+	next, err := decodeConfig(raw)
 	if err != nil {
 		return err
 	}
 	if err := change(next); err != nil {
 		return err
 	}
-	// Clone saved values so unrelated CRUD preserves pending resources, while
-	// explicit changes can update/cancel one field without applying the others.
-	pending := restartFields(m.cfg, m.saved)
 	next.applyDefaults()
 	if err := next.Validate(); err != nil {
 		return &APIError{validationStatus(err), err.Error()}
@@ -137,40 +147,7 @@ func (m *ConfigManager) Mutate(change func(*Config) error) error {
 	if err != nil {
 		return err
 	}
-	if len(pending) > 0 {
-		return m.commitPending(raw, next, true, restartFields(m.cfg, next))
-	}
-	return m.commit(raw, next, true)
-}
-
-// MutateSettings explicitly allows staging startup-only fields. Live resources
-// remain unchanged until a process restart; all hot fields still commit atomically.
-func (m *ConfigManager) MutateSettings(change func(*Config) error) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.closed {
-		return errManagerClosed()
-	}
-	raw, err := m.saved.Marshal()
-	if err != nil {
-		return err
-	}
-	next, err := Parse(raw)
-	if err != nil {
-		return err
-	}
-	if err = change(next); err != nil {
-		return err
-	}
-	next.applyDefaults()
-	if err = next.Validate(); err != nil {
-		return &APIError{validationStatus(err), err.Error()}
-	}
-	raw, err = next.Marshal()
-	if err != nil {
-		return err
-	}
-	return m.commitStaged(raw, next, true)
+	return commit(raw, next, true)
 }
 
 func carryRestart(dst, src *Config) {
@@ -199,16 +176,9 @@ func carryPending(dst, src *Config, fields []string) {
 	}
 }
 func (m *ConfigManager) commitPending(raw []byte, saved *Config, save bool, pending []string) error {
-	liveRaw, err := saved.Marshal()
-	if err != nil {
-		return err
-	}
-	live, err := Parse(liveRaw)
-	if err != nil {
-		return err
-	}
-	carryPending(live, m.cfg, pending)
-	return m.publish(raw, live, saved, save)
+	live := *saved
+	carryPending(&live, m.cfg, pending)
+	return m.publish(raw, &live, saved, save)
 }
 func restartFields(live, saved *Config) []string {
 	fields := make([]string, 0)
@@ -231,19 +201,9 @@ func (m *ConfigManager) PendingRestart() []string {
 }
 func (m *ConfigManager) SavedConfig() *Config { m.mu.Lock(); defer m.mu.Unlock(); return m.saved }
 func (m *ConfigManager) commitStaged(raw []byte, saved *Config, save bool) error {
-	if err := saved.Validate(); err != nil {
-		return &APIError{validationStatus(err), err.Error()}
-	}
-	liveRaw, err := saved.Marshal()
-	if err != nil {
-		return err
-	}
-	live, err := Parse(liveRaw)
-	if err != nil {
-		return err
-	}
-	carryRestart(live, m.cfg)
-	return m.publish(raw, live, saved, save)
+	live := *saved
+	carryRestart(&live, m.cfg)
+	return m.publish(raw, &live, saved, save)
 }
 
 // Reload accepts an externally edited file, or restores the last accepted bytes on failure.
@@ -276,10 +236,8 @@ func (m *ConfigManager) Reload() error {
 	return err
 }
 
+// commit receives a validated candidate with its CA bundle snapshot already loaded.
 func (m *ConfigManager) commit(raw []byte, next *Config, save bool) error {
-	if err := next.Validate(); err != nil {
-		return &APIError{validationStatus(err), err.Error()}
-	}
 	// Once startup resources are staged, compare them field-by-field to live
 	// values. YAML edits may update/cancel individual pending fields, but none
 	// of these resources may take the legacy hot-apply path as a side effect.
@@ -297,8 +255,12 @@ func (m *ConfigManager) commit(raw []byte, next *Config, save bool) error {
 }
 
 func (m *ConfigManager) publish(raw []byte, next, saved *Config, save bool) error {
-	if err := next.Validate(); err != nil {
-		return &APIError{validationStatus(err), err.Error()}
+	if next != saved {
+		// Restart fields may affect validation (e.g. a live listen address can
+		// conflict with a new group). Both configs use the same CA snapshot.
+		if err := next.validate(false); err != nil {
+			return &APIError{validationStatus(err), err.Error()}
+		}
 	}
 	groups, err := buildGroups(next)
 	if err != nil {

@@ -1,9 +1,14 @@
 package app
 
 import (
+	"context"
+	"errors"
+	"net"
 	"net/url"
 	"regexp"
+	"runtime"
 	"strings"
+	"syscall"
 )
 
 // urlInText 捕获错误文案里出现的 URL。覆盖面比 http(s) 更宽：
@@ -39,4 +44,82 @@ func redactURLText(s string) string {
 		}
 		return u.Scheme + "://" + u.Host + suffix
 	})
+}
+
+func formatUpstreamError(err error, reason string) string {
+	if err == nil {
+		return "unknown"
+	}
+	if reason != "" {
+		return certificateErrorSummary(reason)
+	}
+	if summary := networkErrorSummary(err); summary != "" {
+		return summary
+	}
+	return redactURLText(err.Error())
+}
+
+// Network errors can expose addresses even when there is no URL to redact.
+// Never render a DNS or socket error's free-form text, including wrapped text.
+func networkErrorSummary(err error) string {
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		switch {
+		case dns.Timeout() || errors.Is(err, context.DeadlineExceeded):
+			return "DNS lookup failed: i/o timeout"
+		case errors.Is(err, context.Canceled):
+			return "DNS lookup canceled"
+		case dns.IsNotFound:
+			return "DNS lookup failed: no such host"
+		default:
+			return "DNS lookup failed"
+		}
+	}
+	var op *net.OpError
+	if errors.As(err, &op) {
+		// On Windows the socket errno is a WinSock value, not the POSIX value.
+		const (
+			wsaConnectionRefused  syscall.Errno = 10061
+			wsaConnectionReset    syscall.Errno = 10054
+			wsaTimedOut           syscall.Errno = 10060
+			wsaHostUnreachable    syscall.Errno = 10065
+			wsaNetworkUnreachable syscall.Errno = 10051
+		)
+		switch {
+		case socketErrorIs(err, syscall.ECONNREFUSED, wsaConnectionRefused):
+			return "connection refused"
+		case socketErrorIs(err, syscall.ECONNRESET, wsaConnectionReset):
+			return "connection reset"
+		case errors.Is(err, syscall.EPIPE):
+			return "broken pipe"
+		case op.Timeout() || errors.Is(err, context.DeadlineExceeded) || socketErrorIs(err, syscall.ETIMEDOUT, wsaTimedOut):
+			return "i/o timeout"
+		case errors.Is(err, context.Canceled):
+			return "context canceled"
+		case socketErrorIs(err, syscall.EHOSTUNREACH, wsaHostUnreachable):
+			return "host unreachable"
+		case socketErrorIs(err, syscall.ENETUNREACH, wsaNetworkUnreachable):
+			return "network unreachable"
+		}
+		switch op.Op {
+		case "dial":
+			return "connection failed"
+		case "read":
+			return "network read failed"
+		case "write":
+			return "network write failed"
+		default:
+			return "network operation failed"
+		}
+	}
+	var addr *net.AddrError
+	var invalidAddr net.InvalidAddrError
+	if errors.As(err, &addr) || errors.As(err, &invalidAddr) {
+		return "invalid network address"
+	}
+	return ""
+}
+
+func socketErrorIs(err error, posix, winsock syscall.Errno) bool {
+	return errors.Is(err, posix) || (runtime.GOOS == "windows" && errors.Is(err, winsock))
 }

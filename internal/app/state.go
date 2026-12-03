@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -36,8 +37,11 @@ type UpstreamState struct {
 	Comment  string       `json:"comment,omitempty"`
 	Kind     string       `json:"kind,omitempty"`
 
+	// TLSInsecureSkipVerify reports whether peer identity verification is disabled for this generation.
+	TLSInsecureSkipVerify bool `json:"tls_insecure_skip_verify"`
+
 	// Consecutive* 只统计真实请求；Probe* 只统计主动探针。
-	// 两边分开累计，避免轻量 /health 成功把真实请求的失败计数冲掉。
+	// 两边分开累计；只有真正恢复 healthy 时才清理跨来源的失败计数。
 	ConsecutiveFailures  int `json:"consecutive_failures"`
 	ConsecutiveSuccesses int `json:"consecutive_successes"`
 	ProbeFailures        int `json:"probe_failures"`
@@ -45,17 +49,30 @@ type UpstreamState struct {
 
 	DownSince time.Time `json:"down_since,omitempty"`
 	UpSince   time.Time `json:"up_since,omitempty"`
+	// LastSuccessAt is the latest success that does not leave a current request
+	// failure unresolved. Older clients use it to distinguish historical errors.
+	LastSuccessAt time.Time `json:"last_success_at,omitempty"`
+	// LastObservedSuccessAt is the latest successful request or OK probe, including partial recovery.
+	LastObservedSuccessAt time.Time `json:"last_observed_success_at,omitzero"`
 
-	Reach            bool      `json:"reach"`
-	Class            string    `json:"class"`
-	HTTPStatus       int       `json:"http_status"`
-	LastProbeAt      time.Time `json:"last_probe_at,omitempty"`
-	LastProbeLatency int64     `json:"last_probe_latency_ms"` // 毫秒
-	LastProbeError   string    `json:"last_probe_error,omitempty"`
+	Reach            bool                `json:"reach"`
+	Class            string              `json:"class"`
+	HTTPStatus       int                 `json:"http_status"`
+	LastProbeAt      time.Time           `json:"last_probe_at,omitempty"`
+	LastProbeLatency int64               `json:"last_probe_latency_ms"` // 毫秒
+	LastProbeError   string              `json:"last_probe_error,omitempty"`
+	LastProbeReason  string              `json:"last_probe_reason,omitempty"`
+	EffectivePolicy  EffectiveLinePolicy `json:"effective_policy"`
 
 	LastRequestAt      time.Time `json:"last_request_at,omitempty"`
 	LastRequestLatency int64     `json:"last_request_latency_ms"`
 	LastRequestError   string    `json:"last_request_error,omitempty"`
+	// LastRequestErrorAt records the last route failure, independently of later requests and probes.
+	LastRequestErrorAt time.Time `json:"last_request_error_at,omitzero"`
+	LastRequestReason  string    `json:"last_request_reason,omitempty"`
+	// LastRequestErrorCurrent stays true until a successful request on a usable
+	// line or a recovery clears the failure period, without erasing the error.
+	LastRequestErrorCurrent bool `json:"last_request_error_current"`
 
 	RequestsOK       uint64 `json:"requests_ok"`
 	RequestsFailed   uint64 `json:"requests_failed"`
@@ -145,14 +162,16 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 		m := make(map[string]*upstreamRuntime, len(g.Upstreams))
 		for _, u := range g.Upstreams {
 			st := UpstreamState{
-				Group:    g.Name,
-				Name:     u.Name,
-				URL:      u.URL,
-				Priority: u.PriorityValue(),
-				Enabled:  u.IsEnabled(),
-				Comment:  u.Comment,
-				Kind:     u.Kind,
-				Status:   StatusUnknown,
+				Group:                 g.Name,
+				Name:                  u.Name,
+				URL:                   u.URL,
+				Priority:              u.PriorityValue(),
+				Enabled:               u.IsEnabled(),
+				Comment:               u.Comment,
+				Kind:                  u.Kind,
+				TLSInsecureSkipVerify: u.TLSInsecureSkipVerify,
+				Status:                StatusUnknown,
+				EffectivePolicy:       resolveLinePolicy(cfg, u),
 			}
 			if !u.IsEnabled() {
 				st.Status = StatusDisabled
@@ -171,6 +190,12 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 					st.LastRequestLatency = old.LastRequestLatency
 					st.LastRequestAt = old.LastRequestAt
 					st.LastRequestError = old.LastRequestError
+					st.LastRequestErrorAt = old.LastRequestErrorAt
+					st.LastRequestReason = old.LastRequestReason
+					st.LastRequestErrorCurrent = old.LastRequestErrorCurrent
+					st.LastSuccessAt = old.LastSuccessAt
+					st.LastObservedSuccessAt = old.LastObservedSuccessAt
+
 					st.ProbeFailures = old.ProbeFailures
 					st.ProbeSuccesses = old.ProbeSuccesses
 					if st.Enabled && old.Status != StatusDisabled {
@@ -180,6 +205,7 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 						st.ConsecutiveFailures = old.ConsecutiveFailures
 						st.ConsecutiveSuccesses = old.ConsecutiveSuccesses
 						st.LastProbeError = old.LastProbeError
+						st.LastProbeReason = old.LastProbeReason
 					}
 				}
 			}
@@ -249,8 +275,8 @@ func upstreamIdentity(g *GroupConfig, u UpstreamConfig) string {
 	}
 	sort.Strings(keys)
 	var b strings.Builder
-	fmt.Fprintf(&b, "url\x00%s\x00host\x00%s\x00keephost\x00%t\x00insecure\x00%t\x00servername\x00%s",
-		u.URL, u.Host, u.KeepClientHost, u.TLSInsecureSkipVerify, u.TLSServerName)
+	fmt.Fprintf(&b, "url\x00%s\x00host\x00%s\x00keephost\x00%t\x00insecure\x00%t\x00servername\x00%s\x00tls-ca\x00%s",
+		u.URL, u.Host, u.KeepClientHost, u.TLSInsecureSkipVerify, u.TLSServerName, tlsRootsFingerprint(u))
 	for _, k := range keys {
 		fmt.Fprintf(&b, "\x00h\x00%s\x00%s", k, headers[k])
 	}
@@ -361,14 +387,22 @@ func (s *Store) RecordSuccess(gen *Config, group, name string, latency time.Dura
 	rt.RequestsOK++
 	rt.LastRequestAt = time.Now()
 	rt.LastRequestLatency = latency.Milliseconds()
-	rt.LastRequestError = ""
 	rt.ConsecutiveFailures = 0
+
 	rt.ConsecutiveSuccesses++
 	rt.ProbeFailures = 0
 	s.maybeUpLocked(rt, rt.ConsecutiveSuccesses)
+	rt.noteSuccess(rt.LastRequestAt, rt.Status == StatusHealthy)
 }
 
-func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, latency time.Duration) {
+func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, latency time.Duration, reasons ...string) {
+	reason := ""
+	if len(reasons) > 0 {
+		reason = reasons[0]
+	}
+	if reason != "" {
+		errMsg = certificateErrorSummary(reason)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cfg != gen {
@@ -382,11 +416,15 @@ func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, la
 	rt.LastRequestAt = time.Now()
 	rt.LastRequestLatency = latency.Milliseconds()
 	rt.LastRequestError = errMsg
+	rt.LastRequestErrorAt = rt.LastRequestAt
+	rt.LastRequestReason = reason
+	rt.LastRequestErrorCurrent = true
 	rt.ConsecutiveSuccesses = 0
+
 	rt.ProbeSuccesses = 0
 	rt.ConsecutiveFailures++
 	if rt.ConsecutiveFailures >= s.th.FailThreshold {
-		s.markDownLocked(rt, errMsg)
+		s.markDownLocked(rt)
 	}
 }
 
@@ -438,48 +476,68 @@ func (s *Store) RecordProbeResult(group, name string, result ProbeResult) {
 	rt.Reach, rt.Class, rt.HTTPStatus = result.Reach, result.Class, result.HTTPStatus
 	rt.LastProbeAt = time.Now()
 	rt.LastProbeLatency = result.LatencyMS
+	rt.LastProbeReason = result.Reason
 	if result.OK {
 		rt.LastProbeError = ""
 		rt.ProbeFailures = 0
 		rt.ProbeSuccesses++
-		s.maybeUpLocked(rt, rt.ProbeSuccesses)
+		recovered := s.maybeUpLocked(rt, rt.ProbeSuccesses)
+		rt.noteSuccess(rt.LastProbeAt, recovered)
 		return
 	}
 	rt.LastProbeError = redactURLText(result.Error)
 	rt.ProbeSuccesses = 0
 	rt.ProbeFailures++
 	if rt.ProbeFailures >= s.th.FailThreshold {
-		s.markDownLocked(rt, result.Error)
+		s.markDownLocked(rt)
+	}
+}
+
+func (rt *upstreamRuntime) noteSuccess(at time.Time, resolvesRequestError bool) {
+	rt.LastObservedSuccessAt = at
+	if resolvesRequestError {
+		rt.LastRequestErrorCurrent = false
+	}
+	if !rt.LastRequestErrorCurrent {
+		rt.LastSuccessAt = at
 	}
 }
 
 // maybeUpLocked 用某一个来源的连续成功数判断能否恢复。
 // 从未探测过的线路一次成功就够；判死之后要走满恢复阈值。
-func (s *Store) maybeUpLocked(rt *upstreamRuntime, successes int) {
+// 返回值表示是否结束了已降级的故障期，而非首次变为可用。
+func (s *Store) maybeUpLocked(rt *upstreamRuntime, successes int) bool {
 	if rt.Status == StatusHealthy {
-		return
+		return false
 	}
 	need := s.th.RecoverThreshold
-	if rt.Status == StatusUnknown {
+	if rt.Status == StatusUnknown || need < 1 {
 		need = 1
 	}
-	if need < 1 {
-		need = 1
+	if successes < need {
+		return false
 	}
-	if successes >= need {
-		rt.Status = StatusHealthy
-		rt.UpSince = time.Now()
-		rt.DownSince = time.Time{}
+	recovered := rt.Status == StatusUnhealthy
+	rt.Status = StatusHealthy
+	rt.UpSince = time.Now()
+	rt.DownSince = time.Time{}
+	if recovered {
+		// Both sources start a fresh failure threshold after recovery.
+		rt.ConsecutiveFailures = 0
+		rt.ProbeFailures = 0
 	}
+	return recovered
 }
 
-func (s *Store) markDownLocked(rt *upstreamRuntime, errMsg string) {
+func (s *Store) markDownLocked(rt *upstreamRuntime) {
 	if rt.Status != StatusUnhealthy {
 		rt.Status = StatusUnhealthy
 		rt.DownSince = time.Now()
 		rt.UpSince = time.Time{}
+		// Successes from before the downgrade cannot count toward recovery.
+		rt.ConsecutiveSuccesses = 0
+		rt.ProbeSuccesses = 0
 	}
-	_ = errMsg
 }
 
 // SetEnabled 运行时启用/停用（不写回配置文件）。
@@ -519,7 +577,9 @@ func (s *Store) Snapshot(cfg *Config) []GroupState {
 			if rt == nil {
 				continue
 			}
-			gs.Upstreams = append(gs.Upstreams, rt.UpstreamState)
+			state := rt.UpstreamState
+			state.EffectivePolicy.FailureStatuses = slices.Clone(state.EffectivePolicy.FailureStatuses)
+			gs.Upstreams = append(gs.Upstreams, state)
 			if gs.Active == "" && rt.Enabled && rt.Status != StatusUnhealthy {
 				gs.Active = rt.Name
 			}
