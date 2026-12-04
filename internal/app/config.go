@@ -211,7 +211,9 @@ type UpstreamConfig struct {
 
 	TLSInsecureSkipVerify bool   `yaml:"tls_insecure_skip_verify,omitempty" json:"tls_insecure_skip_verify,omitempty"`
 	TLSServerName         string `yaml:"tls_server_name,omitempty" json:"tls_server_name,omitempty"`
-	// TLSCAFile adds a PEM CA bundle to the platform trust roots for this route.
+	// TLSCAFile adds a PEM bundle to the platform trust roots for this route.
+	// CAs extend chain trust; self-signed leaves pin the exact certificate until
+	// expiry and must be updated in the file when rotated.
 	TLSCAFile string `yaml:"tls_ca_file,omitempty" json:"tls_ca_file,omitempty"`
 
 	tlsRootCAs       *x509.CertPool `yaml:"-" json:"-"`

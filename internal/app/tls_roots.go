@@ -76,8 +76,10 @@ func decodeCACertificateBlock(data []byte) (*pem.Block, []byte) {
 	return block, remaining
 }
 
-// loadTLSRoots reads a strict PEM certificate bundle and adds its CA certificates
-// to a copy of the platform trust pool. The bundle never replaces public roots.
+// loadTLSRoots reads a strict PEM bundle without replacing the platform trust
+// roots. CAs extend chain trust; self-signed leaves pin only that certificate.
+// Normal certificate validity checks still apply, and rotation requires updating
+// the bundle.
 func loadTLSRoots(path string) (*x509.CertPool, string, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, "", nil
@@ -102,10 +104,25 @@ func loadTLSRoots(path string) (*x509.CertPool, string, error) {
 			return nil, "", errors.New("tls_ca_file: invalid PEM CERTIFICATE block")
 		}
 		cert, err := x509.ParseCertificate(block.Bytes)
-		if err != nil || !cert.IsCA || (cert.KeyUsage != 0 && cert.KeyUsage&x509.KeyUsageCertSign == 0) {
-			return nil, "", errors.New("tls_ca_file: bundle contains a non-CA or invalid certificate")
+		if err != nil {
+			return nil, "", errors.New("tls_ca_file: bundle contains an invalid certificate")
 		}
-		roots.AddCert(cert)
+		if cert.IsCA {
+			if cert.KeyUsage != 0 && cert.KeyUsage&x509.KeyUsageCertSign == 0 {
+				return nil, "", errors.New("tls_ca_file: bundle contains a CA certificate without certificate-signing key usage")
+			}
+			roots.AddCert(cert)
+		} else {
+			// CheckSignatureFrom also requires CA constraints, which leaves lack.
+			if !bytes.Equal(cert.RawSubject, cert.RawIssuer) || cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature) != nil {
+				return nil, "", errors.New("tls_ca_file: bundle contains a non-CA and non-self-signed certificate")
+			}
+			// Exact matches don't build a chain. Reject using the pin as an issuer,
+			// even for legacy v1 certificates that Go can otherwise chain to.
+			roots.AddCertWithConstraint(cert, func([]*x509.Certificate) error {
+				return errors.New("a pinned leaf cannot issue certificates")
+			})
+		}
 		_, _ = hash.Write(cert.Raw)
 		rest = bytes.TrimSpace(remaining)
 	}

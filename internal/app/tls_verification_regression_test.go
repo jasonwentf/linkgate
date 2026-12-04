@@ -105,11 +105,15 @@ func TestTLSVerificationReasonsMatchProbeAndForwarding(t *testing.T) {
 	}
 }
 
+// signTestCertificate uses the new key itself as signer when signer is nil.
 func signTestCertificate(t *testing.T, template, parent *x509.Certificate, signer crypto.Signer) (*x509.Certificate, *ecdsa.PrivateKey) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if signer == nil {
+		signer = key
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, parent, key.Public(), signer)
 	if err != nil {

@@ -88,6 +88,6 @@ groups:
           CF-Access-Client-Id: "<ID>"
           CF-Access-Client-Secret: "<SECRET>"
         health_path: /health
-        # tls_ca_file: ~/.linkgate/ca/route-ca.pem # 私有 CA 可选；PEM CA bundle 追加到系统信任根
+        # tls_ca_file: ~/.linkgate/ca/route-ca.pem # PEM 中的 CA 扩展系统信任链；自签叶只钉扎该证书，仍受有效期限制，轮换需更新文件
         max_body_bytes: 2097152      # 仅作显式限制的示例；默认不额外限制此线路的请求体
         failure_statuses: [524]      # 显式整表替换；省略才继承 kind: cf 的 [524]，[] 表示关闭
