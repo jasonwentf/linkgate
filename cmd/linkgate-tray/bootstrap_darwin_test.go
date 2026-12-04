@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -353,7 +354,16 @@ func TestDarwinTrayLaunchctlListParsesSemicolonArraySyntax(t *testing.T) {
 	if err != nil || identity.PID != 321 || identity.Label != "test" || len(identity.ProgramArguments) != 3 {
 		t.Fatalf("list syntax: %v", err)
 	}
-	_, loaded, err := queryDarwinTrayAgent("test", func(string, ...string) ([]byte, error) { return []byte(sample), nil })
+	_, loaded, err := queryDarwinTrayAgent("test", func(_ string, args ...string) ([]byte, error) {
+		switch args[0] {
+		case "manageruid":
+			return []byte(strconv.Itoa(os.Getuid())), nil
+		case "managername":
+			return []byte("Aqua"), nil
+		default:
+			return []byte(sample), nil
+		}
+	})
 	if err != nil || !loaded {
 		t.Fatal("query did not use list parser")
 	}
@@ -385,6 +395,12 @@ func TestDarwinStopAndRestoreRejectScriptJob(t *testing.T) {
 	}
 	mutations := 0
 	err := stopDarwinOwnedJob(f.tray, f.kernel, f.config, "test", func(name string, args ...string) ([]byte, error) {
+		switch args[0] {
+		case "manageruid":
+			return []byte(strconv.Itoa(os.Getuid())), nil
+		case "managername":
+			return []byte("Aqua"), nil
+		}
 		if args[0] != "list" {
 			mutations++
 			return nil, nil

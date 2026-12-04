@@ -19,6 +19,8 @@ import (
 	"text/scanner"
 	"time"
 
+	"linkgate/internal/launchd"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -274,6 +276,9 @@ func decodeDarwinTrayList(data []byte) (darwinTrayAgent, error) {
 }
 
 func queryDarwinTrayAgent(label string, command func(string, ...string) ([]byte, error)) (darwinTrayAgent, bool, error) {
+	if err := launchd.CheckGUI(command); err != nil {
+		return darwinTrayAgent{}, false, err
+	}
 	output, err := command("/bin/launchctl", "list", label)
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && (exit.ExitCode() == 3 || exit.ExitCode() == 113) {

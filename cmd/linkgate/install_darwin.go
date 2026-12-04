@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"linkgate/internal/app"
+	"linkgate/internal/launchd"
 )
 
 // Package-level dependencies allow isolated tests without environment-controlled production labels.
@@ -273,6 +274,9 @@ func decodeDarwinList(data []byte) (darwinAgentIdentity, error) {
 }
 
 func queryDarwinAgent(label string, command darwinCommand) (darwinAgentIdentity, bool, error) {
+	if err := launchd.CheckGUI(launchd.Command(command)); err != nil {
+		return darwinAgentIdentity{}, false, err
+	}
 	output, err := command("/bin/launchctl", "list", label)
 	if darwinAgentAbsent(err) {
 		return darwinAgentIdentity{}, false, nil
@@ -347,6 +351,10 @@ func installDarwinAgent(configPath, binary, home, label, agentDir string, uninst
 	plistPath := filepath.Join(agentDir, label+".plist")
 	statePath := filepath.Join(filepath.Dir(configPath), "."+label+".install-state")
 	domain := "gui/" + strconv.Itoa(os.Getuid())
+	live, loaded, err := ops.query(label)
+	if err != nil {
+		return err
+	}
 	oldPlist, err := ops.read(plistPath)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -360,10 +368,6 @@ func installDarwinAgent(configPath, binary, home, label, agentDir string, uninst
 		if err := verifyDarwinOwner(identity, binary, configPath, label); err != nil {
 			return err
 		}
-	}
-	live, loaded, err := ops.query(label)
-	if err != nil {
-		return err
 	}
 	if loaded {
 		if err := verifyDarwinOwner(live, binary, configPath, label); err != nil {
