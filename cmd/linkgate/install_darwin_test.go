@@ -255,6 +255,23 @@ func TestDarwinExplicitWindowsFlagsAreRejected(t *testing.T) {
 	}
 }
 
+func TestDarwinExplicitInstallRepairsMissingPlistWithInstalledMarker(t *testing.T) {
+	f := newDarwinInstallFixture(t, true)
+	if err := os.Remove(f.plist); err != nil {
+		t.Fatal(err)
+	}
+	f.loaded = false
+	if err := f.install(false); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.calls) != 2 || f.calls[0][3] != "-check" || f.calls[1][0] != "/bin/launchctl" || f.calls[1][1] != "bootstrap" {
+		t.Fatalf("explicit repair did not use normal install path: %v", f.calls)
+	}
+	if marker, err := os.ReadFile(f.state); err != nil || string(marker) != "installed\n" {
+		t.Fatalf("marker not restored: %q %v", marker, err)
+	}
+}
+
 func TestDarwinConditionalInitializationPreservesExistingAndUninstalledState(t *testing.T) {
 	f := newDarwinInstallFixture(t, true)
 	f.ops.initialOnly = true
@@ -329,5 +346,89 @@ func TestDarwinProductionLabelCannotBeChangedByEnvironment(t *testing.T) {
 	t.Setenv("LINKGATE_LAUNCHAGENTS_DIR", t.TempDir())
 	if darwinLaunchdLabel != "dev.linkgate.kernel" || darwinLaunchagentsDir != "" {
 		t.Fatal("environment changed production dependencies")
+	}
+}
+
+func TestDarwinPackageDetach(t *testing.T) {
+	for _, scenario := range []string{"owned", "never-opened", "user-uninstalled", "script-plist", "script-job", "program-override"} {
+		t.Run(scenario, func(t *testing.T) {
+			owned := scenario != "never-opened" && scenario != "user-uninstalled"
+			f := newDarwinInstallFixture(t, owned)
+			f.ops.packageDetach = true
+			script := filepath.Join(f.home, ".linkgate/bin/linkgate")
+			switch scenario {
+			case "user-uninstalled":
+				if err := os.WriteFile(f.state, []byte("uninstalled\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "script-plist":
+				if err := os.WriteFile(f.plist, darwinAgentPlist(script, f.config, f.home, "test", "log"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "script-job":
+				f.live.ProgramArguments[0] = script
+			case "program-override":
+				f.live.Program = script
+			}
+			before, _ := os.ReadFile(f.plist)
+			marker, _ := os.ReadFile(f.state)
+			config, _ := os.ReadFile(f.config)
+			err := f.install(true)
+			foreign := strings.HasPrefix(scenario, "script-") || scenario == "program-override"
+			if (err != nil) != foreign {
+				t.Fatalf("detach: %v", err)
+			}
+			if foreign {
+				after, _ := os.ReadFile(f.plist)
+				if !f.loaded || len(f.calls) != 0 || string(before) != string(after) {
+					t.Fatal("foreign service changed")
+				}
+			} else if _, err := os.Stat(f.plist); f.loaded || !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("registration remains")
+			}
+			for path, want := range map[string][]byte{f.state: marker, f.config: config} {
+				got, err := os.ReadFile(path)
+				if (err == nil) != (want != nil) || string(got) != string(want) {
+					t.Fatal("package operation changed user state")
+				}
+			}
+		})
+	}
+}
+
+func TestDarwinGuardedRestoreInsideInstallLock(t *testing.T) {
+	for _, marker := range []string{"installed", "missing", "uninstalled", "invalid", "missing-config", "owned-live"} {
+		t.Run(marker, func(t *testing.T) {
+			f := newDarwinInstallFixture(t, false)
+			f.ops.restoreMissing = true
+			if marker != "missing-config" {
+				if err := os.WriteFile(f.config, []byte("config"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if marker != "missing" {
+				value := marker
+				if marker == "owned-live" || marker == "missing-config" {
+					value = "installed"
+				}
+				if err := os.WriteFile(f.state, []byte(value), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.loaded = marker == "owned-live"
+			err := f.install(false)
+			allowed := marker == "installed" || marker == "missing" || marker == "owned-live"
+			if (err == nil) != allowed || (!allowed && len(f.calls) != 0) {
+				t.Fatalf("restore: %v, calls: %v", err, f.calls)
+			}
+			if allowed {
+				if _, err := os.Stat(f.plist); err != nil || !f.loaded {
+					t.Fatal("not restored")
+				}
+				if marker == "owned-live" && len(f.calls) != 1 {
+					t.Fatal("live service interrupted")
+				}
+			}
+		})
 	}
 }

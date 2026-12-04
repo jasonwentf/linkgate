@@ -28,6 +28,9 @@ func main() {
 	}
 }
 
+// Platform-specific modifiers must not accidentally fall through to serving traffic.
+var validateInstallModifiers func(install, uninstall bool) error
+
 func run() error {
 	configPath := flag.String("config", app.DefaultPath(), "配置文件路径（默认 ~/.linkgate/config.yaml）")
 	checkOnly := flag.Bool("check", false, "只校验配置，然后退出")
@@ -44,6 +47,11 @@ func run() error {
 	flag.BoolVar(&windowsInstall.preflight, "install-preflight", false, "只读核验 Windows 安装目标，不创建文件或启动项")
 	flag.StringVar(&windowsInstall.targetDir, "install-dir", "", "Windows 只读预检的目标绝对路径")
 	flag.Parse()
+	if validateInstallModifiers != nil {
+		if err := validateInstallModifiers(*install, *uninstall); err != nil {
+			return err
+		}
+	}
 
 	if windowsInstall.preflight || windowsInstall.targetDir != "" {
 		if runtime.GOOS != "windows" || !*install || *uninstall || !windowsInstall.preflight || windowsInstall.dryrun || !filepath.IsAbs(windowsInstall.targetDir) {

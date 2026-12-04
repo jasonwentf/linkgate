@@ -44,8 +44,10 @@ func newDarwinBootstrapFixture(t *testing.T, existing bool) *darwinBootstrapFixt
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(f.config, []byte("admin:\n  listen: 127.0.0.1:18766\n"), 0o600); err != nil {
-		t.Fatal(err)
+	if existing {
+		if err := os.WriteFile(f.config, []byte("admin:\n  listen: 127.0.0.1:18766\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	f.ops = darwinBootstrapOps{read: os.ReadFile, health: func(*client) bool { return false },
 		wait: func(*tray, string) error { return nil }, now: func() time.Time { return f.now }}
@@ -53,6 +55,11 @@ func newDarwinBootstrapFixture(t *testing.T, existing bool) *darwinBootstrapFixt
 	f.ops.command = func(name string, args ...string) ([]byte, error) {
 		f.calls = append(f.calls, append([]string{name}, args...))
 		if name == f.kernel {
+			if _, err := os.Stat(f.config); errors.Is(err, os.ErrNotExist) {
+				if err := os.WriteFile(f.config, []byte("admin: {}"), 0600); err != nil {
+					return nil, err
+				}
+			}
 			if err := os.WriteFile(f.plist, f.plistBytes(), 0o600); err != nil {
 				return nil, err
 			}
@@ -76,7 +83,7 @@ func (f *darwinBootstrapFixture) plistBytes() []byte {
 }
 
 func (f *darwinBootstrapFixture) ensure() (bool, error) {
-	return ensureDarwinKernel(f.tray, f.state, f.kernel, "test", f.agents, f.ops)
+	return ensureDarwinKernel(f.tray, f.state, f.kernel, "test", f.agents, f.ops, false)
 }
 
 func TestDarwinAdminDisabledNeverTouchesLaunchd(t *testing.T) {
@@ -170,6 +177,70 @@ func TestDarwinRemovedPlistNeverTriggersReinstall(t *testing.T) {
 	}
 	if _, err := f.ensure(); err == nil || len(f.calls) != 0 {
 		t.Fatal("persistent installed marker ignored")
+	}
+}
+
+func TestDarwinRemovedPlistCanBeExplicitlyRestored(t *testing.T) {
+	for _, marker := range []string{"installed\n", ""} {
+		t.Run(map[string]string{"installed\n": "installed-marker", "": "missing-marker"}[marker], func(t *testing.T) {
+			f := newDarwinBootstrapFixture(t, true)
+			if err := os.Remove(f.plist); err != nil {
+				t.Fatal(err)
+			}
+			f.loaded = false
+			if marker == "" {
+				if err := os.Remove(f.marker); err != nil && !errors.Is(err, os.ErrNotExist) {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(f.marker, []byte(marker), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := f.ensure(); err == nil || len(f.calls) != 0 {
+				t.Fatalf("automatic recovery was not blocked: %v calls=%v", err, f.calls)
+			}
+			started, err := ensureDarwinKernel(f.tray, f.state, f.kernel, "test", f.agents, f.ops, true)
+			if !started || err != nil {
+				t.Fatalf("explicit recovery: %v %v", started, err)
+			}
+			if len(f.calls) != 1 || len(f.calls[0]) != 5 || f.calls[0][4] != "-restore-missing" || f.calls[0][0] != f.kernel || f.calls[0][1] != "-config" || f.calls[0][2] != f.config || f.calls[0][3] != "-install" {
+				t.Fatalf("explicit install path: %v", f.calls)
+			}
+		})
+	}
+}
+
+func TestDarwinExplicitRecoveryRequiresConfig(t *testing.T) {
+	f := newDarwinBootstrapFixture(t, true)
+	if err := os.Remove(f.plist); err != nil {
+		t.Fatal(err)
+	}
+	f.loaded = false
+	if err := os.Remove(f.config); err != nil {
+		t.Fatal(err)
+	}
+	if started, err := ensureDarwinKernel(f.tray, f.state, f.kernel, "test", f.agents, f.ops, true); started || err == nil || !strings.Contains(err.Error(), "找不到配置") {
+		t.Fatalf("missing config was accepted: %v %v", started, err)
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("missing config changed service: %v", f.calls)
+	}
+}
+
+func TestDarwinExplicitRecoveryNeverOverridesUninstallIntent(t *testing.T) {
+	f := newDarwinBootstrapFixture(t, true)
+	if err := os.Remove(f.plist); err != nil {
+		t.Fatal(err)
+	}
+	f.loaded = false
+	if err := os.WriteFile(f.marker, []byte("uninstalled\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if started, err := ensureDarwinKernel(f.tray, f.state, f.kernel, "test", f.agents, f.ops, true); started || err == nil || !strings.Contains(err.Error(), "已卸载") {
+		t.Fatalf("uninstall intent was ignored: %v %v", started, err)
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("explicit recovery reinstalled an uninstalled service: %v", f.calls)
 	}
 }
 
@@ -303,5 +374,32 @@ func TestSettingsRefreshPreservesAdminOverride(t *testing.T) {
 	s := loadSettings(filepath.Join(t.TempDir(), "missing.yaml"), "127.0.0.1:18766")
 	if fresh := loadSettings(s.configPath, s.adminOverride); fresh.adminAddr != "127.0.0.1:18766" {
 		t.Fatal("admin override lost")
+	}
+}
+
+func TestDarwinStopAndRestoreRejectScriptJob(t *testing.T) {
+	f := newDarwinBootstrapFixture(t, true)
+	f.live.ProgramArguments[0] = filepath.Join(filepath.Dir(f.config), ".linkgate/bin/linkgate")
+	if _, err := ensureDarwinKernel(f.tray, f.state, f.kernel, "test", f.agents, f.ops, true); err == nil || len(f.calls) != 0 {
+		t.Fatal("restored foreign service")
+	}
+	mutations := 0
+	err := stopDarwinOwnedJob(f.tray, f.kernel, f.config, "test", func(name string, args ...string) ([]byte, error) {
+		if args[0] != "list" {
+			mutations++
+			return nil, nil
+		}
+		return []byte(fmt.Sprintf(`{"Label" = "test"; "PID" = 42; "ProgramArguments" = (%q; "-config"; %q;);};`, f.live.ProgramArguments[0], f.config)), nil
+	})
+	if err == nil || mutations != 0 {
+		t.Fatal("stopped foreign job")
+	}
+}
+func TestBundleSettingsPollDoesNotCreateMissingConfig(t *testing.T) {
+	t.Setenv("LINKGATE_TOKEN", "fixture")
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	s := readSettings(path, "", false)
+	if !errors.Is(s.configErr, os.ErrNotExist) {
+		t.Fatal("poll created config")
 	}
 }

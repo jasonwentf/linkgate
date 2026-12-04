@@ -163,11 +163,17 @@ func defaultConfigPath() string {
 }
 
 func loadSettings(configPath, adminOverride string) localSettings {
+	return readSettings(configPath, adminOverride, !bundleTray())
+}
+
+func readSettings(configPath, adminOverride string, initialize bool) localSettings {
 	configPath = expand(configPath)
 	s := localSettings{configPath: configPath, adminOverride: adminOverride, adminAddr: "127.0.0.1:8766"}
 	var initErr error
-	if _, err := app.EnsureDefaultConfig(configPath); err != nil {
-		initErr = err
+	// The bundle installer initializes only after checking the marker under lock.
+	// A status poll must not recreate a missing config before a restore decision.
+	if initialize {
+		_, initErr = app.EnsureDefaultConfig(configPath)
 	}
 
 	// 只取 admin 与 data_dir 两项；配置有别的错误时托盘仍能工作。
@@ -390,7 +396,9 @@ func openConfigFile(path string) error {
 
 // 平台钩子。只有 macOS 沿用既有 launchd 恢复；Windows 只在首次或手动重试时尝试。
 var (
+	bundleTray      = func() bool { return false }
 	bootstrapKernel = func(t *tray) (bool, error) { return false, nil }
+	restoreKernel   = func(t *tray) (bool, error) { return false, fmt.Errorf("当前平台不支持恢复后台服务") }
 	stopKernel      = func(t *tray) error { return fmt.Errorf("无法确认内核归属，未停止") }
 	trayLog         = func(format string, args ...any) {}
 )
@@ -409,6 +417,7 @@ type tray struct {
 	mServices   *systray.MenuItem
 	serviceRows map[string]*systray.MenuItem
 	mRetry      *systray.MenuItem
+	mRestore    *systray.MenuItem
 	mPanel      *systray.MenuItem
 	mReload     *systray.MenuItem
 	mConfig     *systray.MenuItem
@@ -472,6 +481,9 @@ func (t *tray) onReady() {
 	if runtime.GOOS == "windows" {
 		t.mRetry.SetTooltip("重试连接；仅在管理端口空闲时启动内核")
 	}
+	if bundleTray() {
+		t.mRestore = systray.AddMenuItem("恢复后台服务", "仅恢复本安装的 LaunchAgent；不会恢复已明确卸载的服务")
+	}
 	systray.AddSeparator()
 	t.mPanel = systray.AddMenuItem("打开面板", "")
 	t.mReload = systray.AddMenuItem("重新加载配置", "让内核重新读取配置文件并热加载")
@@ -494,6 +506,7 @@ type trayAction int
 
 const (
 	retryConnection trayAction = iota
+	restoreService
 	showPanel
 	reloadConfig
 	showConfig
@@ -507,6 +520,10 @@ const (
 // listening. Keep receiving while the tray loop is doing management I/O.
 func (t *tray) captureClicks(ctx context.Context) <-chan trayAction {
 	queue := make(chan trayAction, 16)
+	var restoreClicks <-chan struct{}
+	if t.mRestore != nil {
+		restoreClicks = t.mRestore.ClickedCh
+	}
 	go func() {
 		for {
 			var action trayAction
@@ -515,6 +532,8 @@ func (t *tray) captureClicks(ctx context.Context) <-chan trayAction {
 				return
 			case <-t.mRetry.ClickedCh:
 				action = retryConnection
+			case <-restoreClicks:
+				action = restoreService
 			case <-t.mPanel.ClickedCh:
 				action = showPanel
 			case <-t.mReload.ClickedCh:
@@ -566,6 +585,16 @@ func (t *tray) loop() {
 			case retryConnection:
 				trayLog("菜单：重试连接")
 				t.refresh(true)
+			case restoreService:
+				trayLog("菜单：恢复后台服务")
+				t.setInfo("正在核验并恢复后台服务…")
+				if started, restoreErr := restoreKernel(t); restoreErr != nil {
+					t.setInfo(restoreErr.Error())
+				} else if started {
+					t.refresh(false)
+				} else {
+					t.setInfo("后台服务已注册，无需恢复")
+				}
 			case showPanel:
 				trayLog("菜单：打开面板")
 				if err := openPanel(t.panelURL()); err != nil {
