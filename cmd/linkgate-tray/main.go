@@ -396,11 +396,12 @@ func openConfigFile(path string) error {
 
 // 平台钩子。只有 macOS 沿用既有 launchd 恢复；Windows 只在首次或手动重试时尝试。
 var (
-	bundleTray      = func() bool { return false }
-	bootstrapKernel = func(t *tray) (bool, error) { return false, nil }
-	restoreKernel   = func(t *tray) (bool, error) { return false, fmt.Errorf("当前平台不支持恢复后台服务") }
-	stopKernel      = func(t *tray) error { return fmt.Errorf("无法确认内核归属，未停止") }
-	trayLog         = func(format string, args ...any) {}
+	bundleTray       = func() bool { return false }
+	bootstrapKernel  = func(t *tray) (bool, error) { return false, nil }
+	restoreKernel    = func(t *tray) (bool, error) { return false, fmt.Errorf("当前平台不支持恢复后台服务") }
+	canRestoreKernel = func(t *tray) (bool, error) { return false, nil }
+	stopKernel       = func(t *tray) error { return fmt.Errorf("无法确认内核归属，未停止") }
+	trayLog          = func(format string, args ...any) {}
 )
 
 type tray struct {
@@ -411,21 +412,23 @@ type tray struct {
 	kernelChild     *kernelChild
 	bootstrapNotice string
 
-	mTitle      *systray.MenuItem
-	mInfo       *systray.MenuItem
-	mGroups     []*systray.MenuItem
-	mServices   *systray.MenuItem
-	serviceRows map[string]*systray.MenuItem
-	mRetry      *systray.MenuItem
-	mRestore    *systray.MenuItem
-	mPanel      *systray.MenuItem
-	mReload     *systray.MenuItem
-	mConfig     *systray.MenuItem
-	mUpdate     *systray.MenuItem
-	mUpdateInfo *systray.MenuItem
-	mRelease    *systray.MenuItem
-	mQuit       *systray.MenuItem
-	mQuitStop   *systray.MenuItem
+	mTitle        *systray.MenuItem
+	mInfo         *systray.MenuItem
+	mGroups       []*systray.MenuItem
+	mServices     *systray.MenuItem
+	serviceRows   map[string]*systray.MenuItem
+	mRetry        *systray.MenuItem
+	mRestore      *systray.MenuItem
+	mRestoreInfo  *systray.MenuItem
+	restoreNotice string
+	mPanel        *systray.MenuItem
+	mReload       *systray.MenuItem
+	mConfig       *systray.MenuItem
+	mUpdate       *systray.MenuItem
+	mUpdateInfo   *systray.MenuItem
+	mRelease      *systray.MenuItem
+	mQuit         *systray.MenuItem
+	mQuitStop     *systray.MenuItem
 }
 
 func newLocalHTTPClient(timeout time.Duration) *http.Client {
@@ -483,6 +486,10 @@ func (t *tray) onReady() {
 	}
 	if bundleTray() {
 		t.mRestore = systray.AddMenuItem("恢复后台服务", "仅恢复本安装的 LaunchAgent；不会恢复已明确卸载的服务")
+		t.mRestore.Hide()
+		t.mRestoreInfo = systray.AddMenuItem("", "")
+		t.mRestoreInfo.Disable()
+		t.mRestoreInfo.Hide()
 	}
 	systray.AddSeparator()
 	t.mPanel = systray.AddMenuItem("打开面板", "")
@@ -587,14 +594,7 @@ func (t *tray) loop() {
 				t.refresh(true)
 			case restoreService:
 				trayLog("菜单：恢复后台服务")
-				t.setInfo("正在核验并恢复后台服务…")
-				if started, restoreErr := restoreKernel(t); restoreErr != nil {
-					t.setInfo(restoreErr.Error())
-				} else if started {
-					t.refresh(false)
-				} else {
-					t.setInfo("后台服务已注册，无需恢复")
-				}
+				t.restoreBackgroundService()
 			case showPanel:
 				trayLog("菜单：打开面板")
 				if err := openPanel(t.panelURL()); err != nil {
@@ -670,6 +670,55 @@ func (t *tray) showUpdate(s trayUpdateStatus) {
 	}
 }
 
+func (t *tray) setRestoreNotice(message string) {
+	t.restoreNotice = message
+	if t.mRestoreInfo != nil {
+		t.mRestoreInfo.SetTitle(truncate(message, 88))
+		t.mRestoreInfo.SetTooltip(message)
+		t.mRestoreInfo.Show()
+	}
+}
+
+func (t *tray) restoreBackgroundService() {
+	t.setRestoreNotice("正在核验并恢复后台服务…")
+	t.reloadLocalSettings()
+	if t.settings.configErr != nil {
+		t.setRestoreNotice("恢复失败：配置不可用：" + t.settings.configErr.Error())
+		return
+	}
+	started, err := restoreKernel(t) // Always rechecks durable state and ownership.
+	switch {
+	case err != nil:
+		t.setRestoreNotice("恢复失败：" + err.Error())
+	case started:
+		t.setRestoreNotice("恢复成功：后台服务已恢复")
+	default:
+		t.setRestoreNotice("后台服务已注册，无需恢复")
+	}
+	if t.mTitle != nil {
+		t.refresh(false)
+	}
+}
+
+func (t *tray) restoreAvailable(disconnected bool) bool {
+	if !disconnected || t.settings.configErr != nil || t.settings.adminDisabled {
+		return false
+	}
+	available, err := canRestoreKernel(t)
+	return err == nil && available
+}
+
+func (t *tray) updateRestoreMenu(disconnected bool) {
+	if t.mRestore == nil {
+		return
+	}
+	if t.restoreAvailable(disconnected) {
+		t.mRestore.Show()
+	} else {
+		t.mRestore.Hide()
+	}
+}
+
 func (t *tray) setInfo(s string) {
 	t.mInfo.SetTitle(truncate(s, 60))
 	t.mInfo.SetTooltip(s)
@@ -704,6 +753,7 @@ func (t *tray) refresh(allowBootstrap bool) {
 	} else if err == nil && allowBootstrap && runtime.GOOS == "windows" {
 		trayLog("跳过内核启动：管理接口已连接")
 	}
+	t.updateRestoreMenu(err != nil)
 	if err != nil {
 		msg := "未连接：" + shortErr(err)
 		if t.settings.configErr != nil {

@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,6 +38,8 @@ type darwinBootstrapState struct {
 	retryAfter     time.Time
 	lastErr        error
 	terminal       error
+	snapshot       [sha256.Size]byte
+	hasSnapshot    bool
 }
 
 type darwinTrayAgent struct {
@@ -59,6 +62,7 @@ func init() {
 	bundleTray = func() bool { exe, err := os.Executable(); return err == nil && bundledKernel(exe) != "" }
 	bootstrapKernel = bootstrapDarwinKernel
 	restoreKernel = restoreDarwinKernel
+	canRestoreKernel = func(t *tray) (bool, error) { return operateDarwinKernelMode(t, false, true) }
 }
 
 func bundledKernel(executable string) string {
@@ -116,6 +120,10 @@ func restoreDarwinKernel(t *tray) (bool, error) {
 }
 
 func operateDarwinKernel(t *tray, explicitRestore bool) (bool, error) {
+	return operateDarwinKernelMode(t, explicitRestore, false)
+}
+
+func operateDarwinKernelMode(t *tray, explicitRestore, inspectOnly bool) (bool, error) {
 	executable, err := os.Executable()
 	if err != nil {
 		return false, err
@@ -144,6 +152,9 @@ func operateDarwinKernel(t *tray, explicitRestore bool) (bool, error) {
 	}
 	ops := darwinBootstrapOps{read: os.ReadFile, command: runDarwinTrayCommand, health: kernelReachable, wait: waitDarwinKernel, now: time.Now}
 	ops.query = func(label string) (darwinTrayAgent, bool, error) { return queryDarwinTrayAgent(label, ops.command) }
+	if inspectOnly {
+		return inspectDarwinRestore(t, kernel, darwinLaunchdLabel, agentDir, ops)
+	}
 	started, err := ensureDarwinKernel(t, state, kernel, darwinLaunchdLabel, agentDir, ops, explicitRestore)
 	if err != nil {
 		// The shared refresh path otherwise hides startup errors behind a missing-token error.
@@ -315,6 +326,51 @@ func verifyDarwinTrayOwner(identity darwinTrayAgent, kernel, config, label strin
 	return nil
 }
 
+// inspectDarwinRestore is read-only and never consults the automatic retry cache.
+// A visible menu is advisory; ensureDarwinKernel and the installer recheck on click.
+func inspectDarwinRestore(t *tray, kernel, label, agentDir string, ops darwinBootstrapOps) (bool, error) {
+	config, err := trayRealPath(t.settings.configPath)
+	if err != nil {
+		return false, err
+	}
+	data, err := ops.read(config)
+	if err != nil {
+		return false, err
+	}
+	var partial struct {
+		Admin struct {
+			Disabled bool `yaml:"disabled"`
+		} `yaml:"admin"`
+	}
+	if err := yaml.Unmarshal(data, &partial); err != nil {
+		return false, err
+	}
+	if partial.Admin.Disabled || ops.health(t.cli) {
+		return false, nil
+	}
+	live, loaded, err := ops.query(label)
+	if err != nil {
+		return false, err
+	}
+	if loaded {
+		if err := verifyDarwinTrayOwner(live, kernel, config, label); err != nil {
+			return false, err
+		}
+	}
+	marker, err := ops.read(filepath.Join(filepath.Dir(config), "."+label+".install-state"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	if err == nil && strings.TrimSpace(string(marker)) != "installed" {
+		return false, nil
+	}
+	_, err = ops.read(filepath.Join(agentDir, label+".plist"))
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+	return false, err
+}
+
 func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, agentDir string, ops darwinBootstrapOps, explicitRestore bool) (bool, error) {
 	if explicitRestore {
 		// A menu-triggered restore is a fresh, deliberate attempt rather than a
@@ -333,7 +389,7 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 	}
 	config, err := trayRealPath(t.settings.configPath)
 	if err != nil {
-		return terminal(fmt.Errorf("启动失败：无法定位配置: %w", err))
+		return false, fmt.Errorf("启动失败：无法定位配置: %w", err)
 	}
 	var partial struct {
 		Admin struct {
@@ -343,12 +399,12 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 	configData, configReadErr := ops.read(config)
 	if configReadErr == nil {
 		if err := yaml.Unmarshal(configData, &partial); err != nil {
-			return terminal(fmt.Errorf("启动失败：无法读取配置，未修改服务: %w", err))
+			return false, fmt.Errorf("启动失败：无法读取配置，未修改服务: %w", err)
 		}
 	} else if !errors.Is(configReadErr, os.ErrNotExist) {
-		return terminal(fmt.Errorf("启动失败：无法读取配置: %w", configReadErr))
+		return false, fmt.Errorf("启动失败：无法读取配置: %w", configReadErr)
 	} else if explicitRestore {
-		return terminal(fmt.Errorf("恢复失败：找不到配置文件，请先恢复配置后重试"))
+		return false, fmt.Errorf("恢复失败：找不到配置文件，请先恢复配置后重试")
 	}
 	if partial.Admin.Disabled {
 		return false, fmt.Errorf("管理接口已禁用，内核不会被重启")
@@ -356,12 +412,6 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 	if !explicitRestore && ops.health(t.cli) {
 		state.failures, state.lastErr, state.terminal = 0, nil, nil
 		return false, nil
-	}
-	if state.terminal != nil {
-		return false, state.terminal
-	}
-	if ops.now().Before(state.retryAfter) {
-		return false, state.lastErr
 	}
 	statePath := filepath.Join(filepath.Dir(config), "."+label+".install-state")
 	plistPath := filepath.Join(agentDir, label+".plist")
@@ -379,12 +429,26 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 		defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 		lockedExisting = true
 	}
-	marker, err := ops.read(statePath)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return terminal(fmt.Errorf("启动失败：无法核验安装状态: %w", err))
+	marker, markerErr := ops.read(statePath)
+	plist, plistErr := ops.read(plistPath)
+	// Cached failures belong to this durable installation snapshot, not to the
+	// tray's lifetime. External reinstall/repair must become visible immediately.
+	snapshot := sha256.Sum256([]byte(fmt.Sprintf("%q/%v/%q/%v/%q/%v", configData, configReadErr, marker, markerErr, plist, plistErr)))
+	if !state.hasSnapshot || state.snapshot != snapshot {
+		state.failures, state.retryAfter, state.lastErr, state.terminal = 0, time.Time{}, nil, nil
+		state.snapshot, state.hasSnapshot = snapshot, true
+	}
+	if state.terminal != nil {
+		return false, state.terminal
+	}
+	if ops.now().Before(state.retryAfter) {
+		return false, state.lastErr
+	}
+	if markerErr != nil && !errors.Is(markerErr, os.ErrNotExist) {
+		return terminal(fmt.Errorf("启动失败：无法核验安装状态: %w", markerErr))
 	}
 	markerState := strings.TrimSpace(string(marker))
-	if err == nil && markerState != "uninstalled" && markerState != "installed" {
+	if markerErr == nil && markerState != "uninstalled" && markerState != "installed" {
 		return terminal(fmt.Errorf("无法识别安装状态，未修改服务"))
 	}
 	if markerState == "uninstalled" {
@@ -393,11 +457,14 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 		quote := func(p string) string { return "'" + strings.ReplaceAll(p, "'", "'\\''") + "'" }
 		return terminal(fmt.Errorf("已卸载；如需重装，请在终端运行：%s -install -config %s", quote(kernel), quote(config)))
 	}
-	plist, err := ops.read(plistPath)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return terminal(fmt.Errorf("启动失败：无法读取 LaunchAgent: %w", err))
+	if plistErr != nil && !errors.Is(plistErr, os.ErrNotExist) {
+		return terminal(fmt.Errorf("启动失败：无法读取 LaunchAgent: %w", plistErr))
 	}
-	plistExists := err == nil
+	plistExists := plistErr == nil
+	live, loaded, err := ops.query(label)
+	if err != nil {
+		return fail(fmt.Errorf("启动失败：无法核验 launchd，未修改服务: %w", err))
+	}
 	if plistExists && configReadErr != nil {
 		return terminal(fmt.Errorf("配置不存在，未启动服务"))
 	}
@@ -409,10 +476,6 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 		if err := verifyDarwinTrayOwner(identity, kernel, config, label); err != nil {
 			return terminal(err)
 		}
-	}
-	live, loaded, err := ops.query(label)
-	if err != nil {
-		return fail(fmt.Errorf("启动失败：无法核验 launchd，未修改服务: %w", err))
 	}
 	if loaded {
 		if err := verifyDarwinTrayOwner(live, kernel, config, label); err != nil {
