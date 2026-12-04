@@ -95,9 +95,15 @@ See `configs/linkgate.example.yaml` for the full field reference.
 
 ### macOS
 
-1. Download `Linkgate-x.y.z.dmg` (for example `Linkgate-0.4.0.dmg`) from [Releases](https://github.com/jasonwentf/linkgate/releases), double-click to mount it, and drag `Linkgate.app` into **Applications**.
-2. Launch `Linkgate.app` from **Applications** (do not run it directly from the mounted DMG, or the tray will refuse to register with `launchd`). Because the app is unsigned and unnotarized, Gatekeeper will block the first launch. On recent macOS versions, open **System Settings → Privacy & Security**, find the "Linkgate was blocked" notice, and click **Open Anyway** (on older versions you can right-click the app and choose **Open**). You only need to do this once.
-3. On first launch, the tray registers the kernel as a user `LaunchAgent`, starts it in the background, and shows the Linkgate icon in the menu bar.
+Download `Linkgate-x.y.z.dmg` from [Releases](https://github.com/jasonwentf/linkgate/releases) and drag `Linkgate.app` into **Applications**. Alternatively, use the [project tap](https://github.com/jasonwentf/homebrew-tap) once its first supported release lands (0.4.2 is disabled):
+
+```bash
+brew install --cask jasonwentf/tap/linkgate
+```
+
+If Homebrew asks for trust, trust only this cask with `brew trust --cask jasonwentf/tap/linkgate`, then retry. Launch Linkgate from Applications, not the mounted DMG. On a fresh install, the menu bar app registers a per-user LaunchAgent and starts the kernel. The app has an ad-hoc signature and is not notarized. If Gatekeeper blocks it, choose **System Settings → Privacy & Security → Open Anyway**. An upgrade may require approval again.
+
+Upgrade with `brew upgrade --cask jasonwentf/tap/linkgate`. Open Linkgate from Applications, then choose **恢复后台服务** (Restore background service) in the menu bar to restore the missing registration. Reopening the app alone does not restore it. If you previously ran the kernel’s `-uninstall`, the menu will not undo it. `brew uninstall --cask jasonwentf/tap/linkgate` keeps everything under `~/.linkgate`, including with `--zap`. If a script installation owns the same service, Linkgate refuses to stop or replace it.
 
 For command-line installs, prebuilt `.tar.gz` archives are still included in each release, and `./scripts/install-macos.sh` (with `./scripts/uninstall-macos.sh`) remains available.
 

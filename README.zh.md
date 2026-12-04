@@ -204,9 +204,15 @@ groups:
 
 ### macOS（launchd）
 
-1. 从 [Releases](https://github.com/jasonwentf/linkgate/releases) 下载 `Linkgate-x.y.z.dmg`（例如 `Linkgate-0.4.0.dmg`），双击挂载后将 `Linkgate.app` 拖入 **Applications**（应用程序）目录。
-2. 首次启动必须从 **Applications** 中双击打开，不能直接在挂载的 DMG 窗口里运行，否则托盘会拒绝注册 `launchd` 服务。由于应用尚未签名和公证，首次打开会被 Gatekeeper 拦截：请打开 **系统设置 → 隐私与安全性**，找到「已阻止 Linkgate」的提示并点击“仍要打开”（较早版本的 macOS 可以在 Applications 中右键点击 `Linkgate.app` 选择“打开”）。只需操作一次。
-3. 首次启动时，托盘会将内核注册为用户级 `LaunchAgent` 并在后台拉起，随后顶部菜单栏会出现 Linkgate 图标。
+从 [Releases](https://github.com/jasonwentf/linkgate/releases) 下载 `Linkgate-x.y.z.dmg`，双击挂载，把 `Linkgate.app` 拖入「应用程序」。也可以在[项目 tap](https://github.com/jasonwentf/homebrew-tap) 收录首个支持版本后安装（0.4.2 已禁用）：
+
+```bash
+brew install --cask jasonwentf/tap/linkgate
+```
+
+如果 Homebrew 提示需要信任，运行 `brew trust --cask jasonwentf/tap/linkgate`，只信任这一项，再重试安装。从「应用程序」打开 Linkgate，不要直接从 DMG 运行。全新安装时，托盘会注册用户级 LaunchAgent 并启动内核。应用采用临时签名，未经过公证；如果 macOS 拦截，请到「系统设置 → 隐私与安全性」点「仍要打开」。升级后可能需要再次放行。
+
+运行 `brew upgrade --cask jasonwentf/tap/linkgate` 升级。从「应用程序」打开 Linkgate，点菜单栏图标 → **恢复后台服务**，重建缺失的注册项。仅重开应用不会恢复；如果你曾用内核的 `-uninstall` 明确卸载服务，菜单也不会撤销这项决定。`brew uninstall --cask jasonwentf/tap/linkgate` 会保留 `~/.linkgate` 下的全部文件，加 `--zap` 也一样。如果同名服务属于脚本安装，Linkgate 会拒绝停止或覆盖它。
 
 如果习惯命令行安装，Releases 中仍保留 `tar.gz` 压缩包，仓库内的 `./scripts/install-macos.sh` 与 `./scripts/uninstall-macos.sh` 脚本也继续可用。
 
