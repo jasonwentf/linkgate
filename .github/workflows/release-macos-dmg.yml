@@ -18,6 +18,9 @@ jobs:
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository
+    outputs:
+      stable: ${{ steps.upload.outputs.stable }}
+      tag: ${{ steps.upload.outputs.tag }}
     runs-on: macos-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -83,10 +86,79 @@ jobs:
       - name: Build drag-and-drop disk image
         run: bash deploy/macos/build-dmg.sh
 
-      - name: Upload DMG and its checksum to the same release
+      - id: upload
+        name: Upload DMG and its checksum to the same release
         shell: bash
         run: |
           set -euo pipefail
           dmg="Linkgate-$VERSION.dmg"
           (cd "$OUTPUT_DIR" && shasum -a 256 "$dmg" > "$dmg.sha256")
-          gh release upload "$RELEASE_TAG" "$OUTPUT_DIR/$dmg" "$OUTPUT_DIR/$dmg.sha256" --clobber
+          # Never clobber published stable bytes, even if a rebuilt DMG differs.
+          stable=false
+          if [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            excluded=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')
+            if [[ "$excluded" == false ]]; then stable=true; fi
+            existing=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
+            for file in "$dmg" "$dmg.sha256"; do
+              if grep -Fxq "$file" <<< "$existing"; then
+                mkdir -p "$RUNNER_TEMP/published"
+                gh release download "$RELEASE_TAG" -p "$file" -D "$RUNNER_TEMP/published"
+                cmp "$OUTPUT_DIR/$file" "$RUNNER_TEMP/published/$file" || { printf 'Published %s differs; refusing replacement.\n' "$file" >&2; exit 1; }
+              fi
+            done
+            for file in "$dmg" "$dmg.sha256"; do
+              if ! grep -Fxq "$file" <<< "$existing"; then gh release upload "$RELEASE_TAG" "$OUTPUT_DIR/$file"; fi
+            done
+          else
+            gh release upload "$RELEASE_TAG" "$OUTPUT_DIR/$dmg" "$OUTPUT_DIR/$dmg.sha256" --clobber
+          fi
+          printf 'stable=%s\ntag=%s\n' "$stable" "$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+  tap-pr:
+    needs: package
+    if: needs.package.outputs.stable == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.package.outputs.tag }}
+      TAP: jasonwentf/homebrew-tap
+    steps:
+      # This fresh runner executes only the verifier from the default branch,
+      # not code from the release tag or the downloaded disk image.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check published assets and prepare the two-line patch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/assets"
+          dmg="Linkgate-${TAG#v}.dmg"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$dmg" -p "$dmg.sha256" -D "$RUNNER_TEMP/assets"
+          git clone --branch main "https://github.com/$TAP.git" "$RUNNER_TEMP/tap"
+          python3 -I deploy/macos/update-cask.py "$TAG" "$RUNNER_TEMP/assets" "$RUNNER_TEMP/tap/Casks/linkgate.rb"
+      - name: Propose verified cask on the tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tap"
+          if git diff --quiet; then printf 'Cask already matches.\n'; exit 0; fi
+          : "${GH_TOKEN:?HOMEBREW_TAP_TOKEN is required}"
+          branch="update/linkgate-$TAG"
+          git switch -c "$branch"
+          git add -- Casks/linkgate.rb
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "chore(cask): update Linkgate ${TAG#v}"
+          if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+            git diff --exit-code "origin/$branch" HEAD || { printf 'Existing proposal differs; review it manually.\n' >&2; exit 1; }
+          else
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "HEAD:refs/heads/$branch"
+          fi
+          existing=$(gh pr list -R "$TAP" --head "$branch" --base main --state open --json number --jq length)
+          if [[ "$existing" == 0 ]]; then
+            gh pr create -R "$TAP" --base main --head "$branch" --title "chore(cask): update Linkgate ${TAG#v}" \
+              --body "Use the verified universal DMG from https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG."
+          fi
