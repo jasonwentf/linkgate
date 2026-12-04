@@ -383,6 +383,9 @@ func installDarwinAgent(configPath, binary, home, label, agentDir string, uninst
 		return err
 	}
 	stateExists := err == nil
+	// Only unattended initialization and missing-registration repair honor the
+	// uninstall veto. Bare -install is the user's new install intent; commit it
+	// to the marker only after the normal ownership checks and bootstrap succeed.
 	if ops.restoreMissing {
 		if stateExists && strings.TrimSpace(string(oldState)) != "installed" {
 			return fmt.Errorf("安装状态不允许恢复")

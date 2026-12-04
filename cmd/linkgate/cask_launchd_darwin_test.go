@@ -92,6 +92,14 @@ func TestCaskLaunchdLifecycle(t *testing.T) {
 	if err := run(f.binary, false); err == nil {
 		t.Fatal("revived explicit uninstall")
 	}
+	ops.restoreMissing = false
+	if err := run(f.binary, false); err != nil {
+		t.Fatal("explicit reinstall:", err)
+	}
+	pid()
+	if b, err := os.ReadFile(state); err != nil || string(b) != "installed\n" {
+		t.Fatal("explicit reinstall did not supersede uninstall intent")
+	}
 	if b, err := os.ReadFile(f.config); err != nil || string(b) != "fixture" {
 		t.Fatal("config changed")
 	}

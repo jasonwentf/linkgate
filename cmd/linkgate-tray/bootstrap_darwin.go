@@ -383,7 +383,10 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 		return terminal(fmt.Errorf("无法识别安装状态，未修改服务"))
 	}
 	if markerState == "uninstalled" {
-		return terminal(fmt.Errorf("已卸载内核；如需恢复，请明确运行 -install，不会自动重新安装"))
+		// Use the actual bundle and config, including non-default paths. Quote for
+		// the user's shell rather than suggesting the binary is on PATH.
+		quote := func(p string) string { return "'" + strings.ReplaceAll(p, "'", "'\\''") + "'" }
+		return terminal(fmt.Errorf("已卸载；如需重装，请在终端运行：%s -install -config %s", quote(kernel), quote(config)))
 	}
 	plist, err := ops.read(plistPath)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

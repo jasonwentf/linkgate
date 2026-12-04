@@ -272,6 +272,52 @@ func TestDarwinExplicitInstallRepairsMissingPlistWithInstalledMarker(t *testing.
 	}
 }
 
+func TestDarwinReinstallAfterExplicitUninstall(t *testing.T) {
+	f := newDarwinInstallFixture(t, true)
+	if err := f.install(true); err != nil {
+		t.Fatal(err)
+	}
+	f.calls = nil
+	assertUninstalled := func() {
+		t.Helper()
+		if marker, err := os.ReadFile(f.state); err != nil || string(marker) != "uninstalled\n" {
+			t.Fatalf("lost uninstall intent: %q, %v", marker, err)
+		}
+		if _, err := os.Stat(f.plist); !errors.Is(err, os.ErrNotExist) || f.loaded {
+			t.Fatal("registration revived")
+		}
+	}
+	for _, mode := range []string{"initial", "restore"} {
+		f.ops.initialOnly, f.ops.restoreMissing = mode == "initial", mode == "restore"
+		if err := f.install(false); err == nil || len(f.calls) != 0 {
+			t.Fatalf("%s ignored explicit uninstall: %v, %v", mode, err, f.calls)
+		}
+		assertUninstalled()
+	}
+	f.ops.restoreMissing = false // bare -install is an explicit new intent
+	command := f.ops.command
+	f.ops.command = func(name string, args ...string) ([]byte, error) {
+		if args[0] == "bootstrap" {
+			return nil, errors.New("bootstrap denied")
+		}
+		return command(name, args...)
+	}
+	if err := f.install(false); err == nil {
+		t.Fatal("reported reinstall success without bootstrap")
+	}
+	assertUninstalled()
+	f.ops.command = command
+	if err := f.install(false); err != nil {
+		t.Fatal(err)
+	}
+	if marker, err := os.ReadFile(f.state); err != nil || string(marker) != "installed\n" || !f.loaded {
+		t.Fatalf("reinstall did not commit intent: %q, %v", marker, err)
+	}
+	if config, err := os.ReadFile(f.config); err != nil || string(config) != "keep config" {
+		t.Fatal("reinstall changed user config")
+	}
+}
+
 func TestDarwinConditionalInitializationPreservesExistingAndUninstalledState(t *testing.T) {
 	f := newDarwinInstallFixture(t, true)
 	f.ops.initialOnly = true
