@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -186,6 +187,62 @@ func TestStoreRecoveryClearsFailurePeriod(t *testing.T) {
 			if got := store.Status("test", "primary"); got != StatusUnhealthy {
 				t.Fatalf("new failure threshold no longer works: %s", got)
 			}
+		})
+	}
+}
+
+func TestStoreRecoveryInSameClockTick(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failures int
+		probe    bool
+	}{
+		{name: "probe", failures: 2, probe: true},
+		{name: "request", failures: 2},
+		{name: "request on usable line", failures: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				cfg := testConfig(UpstreamConfig{Name: "primary", URL: "http://upstream.invalid"})
+				store := NewStore(cfg, Thresholds{FailThreshold: 2, RecoverThreshold: 2})
+				state := func() UpstreamState { return testState(t, store, cfg, "primary") }
+				fail := func() { store.RecordFailure(cfg, "test", "primary", "dial failed", 0) }
+				probe := func() { store.RecordProbe("test", "primary", true, 0, "") }
+				request := func() { store.RecordSuccess(cfg, "test", "primary", 0) }
+
+				request()
+				previous := state().LastSuccessAt
+				for range tc.failures {
+					fail()
+				}
+				failureAt := state().LastRequestErrorAt
+				probe()
+				if got := state(); !got.LastRequestErrorCurrent || !got.LastSuccessAt.Equal(previous) || !got.LastObservedSuccessAt.Equal(failureAt) {
+					t.Fatalf("same-tick probe should be observed without resolving the error: %+v", got)
+				}
+
+				if tc.probe {
+					probe()
+				} else {
+					for range tc.failures {
+						request()
+					}
+				}
+				recovered := state()
+				if !time.Now().Equal(failureAt) || recovered.LastRequestErrorCurrent || !recovered.LastSuccessAt.After(failureAt) || !recovered.LastSuccessAt.Equal(failureAt.Add(time.Nanosecond)) || !recovered.LastObservedSuccessAt.Equal(recovered.LastSuccessAt) {
+					t.Fatalf("same-tick recovery should advance success by one nanosecond: %+v", recovered)
+				}
+				probe()
+				if got := state(); !got.LastSuccessAt.Equal(recovered.LastSuccessAt) {
+					t.Fatalf("following success in the same tick undid recovery chronology: %+v", got)
+				}
+
+				fail()
+				probe()
+				if got := state(); !got.LastRequestErrorCurrent || !got.LastSuccessAt.Equal(recovered.LastSuccessAt) || got.LastSuccessAt.After(got.LastRequestErrorAt) {
+					t.Fatalf("new failure in the same tick should be current without advancing success: %+v", got)
+				}
+			})
 		})
 	}
 }

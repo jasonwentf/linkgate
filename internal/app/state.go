@@ -370,7 +370,7 @@ func (s *Store) RecordSelected(gen *Config, group, name string, backup bool) {
 		if backup {
 			rt.SelectedAsBackup++
 		}
-		rt.LastRequestAt = time.Now()
+		rt.LastRequestAt = rt.observationTime()
 	}
 }
 
@@ -385,7 +385,7 @@ func (s *Store) RecordSuccess(gen *Config, group, name string, latency time.Dura
 		return
 	}
 	rt.RequestsOK++
-	rt.LastRequestAt = time.Now()
+	rt.LastRequestAt = rt.observationTime()
 	rt.LastRequestLatency = latency.Milliseconds()
 	rt.ConsecutiveFailures = 0
 
@@ -413,7 +413,7 @@ func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, la
 		return
 	}
 	rt.RequestsFailed++
-	rt.LastRequestAt = time.Now()
+	rt.LastRequestAt = rt.observationTime()
 	rt.LastRequestLatency = latency.Milliseconds()
 	rt.LastRequestError = errMsg
 	rt.LastRequestErrorAt = rt.LastRequestAt
@@ -441,7 +441,7 @@ func (s *Store) RecordHTTPError(gen *Config, group, name string, latency time.Du
 		return
 	}
 	rt.RequestsFailed++
-	rt.LastRequestAt = time.Now()
+	rt.LastRequestAt = rt.observationTime()
 	rt.LastRequestLatency = latency.Milliseconds()
 }
 
@@ -474,7 +474,7 @@ func (s *Store) RecordProbeResult(group, name string, result ProbeResult) {
 		return
 	}
 	rt.Reach, rt.Class, rt.HTTPStatus = result.Reach, result.Class, result.HTTPStatus
-	rt.LastProbeAt = time.Now()
+	rt.LastProbeAt = rt.observationTime()
 	rt.LastProbeLatency = result.LatencyMS
 	rt.LastProbeReason = result.Reason
 	if result.OK {
@@ -493,14 +493,29 @@ func (s *Store) RecordProbeResult(group, name string, result ProbeResult) {
 	}
 }
 
+func (rt *upstreamRuntime) observationTime() time.Time {
+	now := time.Now()
+	// A later observation in the same tick must not predate a clamped success.
+	if now.Before(rt.LastSuccessAt) {
+		return rt.LastSuccessAt
+	}
+	return now
+}
+
 func (rt *upstreamRuntime) noteSuccess(at time.Time, resolvesRequestError bool) {
-	rt.LastObservedSuccessAt = at
 	if resolvesRequestError {
 		rt.LastRequestErrorCurrent = false
 	}
 	if !rt.LastRequestErrorCurrent {
+		// Compare wall times, as clients do after JSON serialization. Coarse
+		// clocks can give a recovery the same timestamp as the error it cleared.
+		at = at.Round(0)
+		if !rt.LastRequestErrorAt.IsZero() && !at.After(rt.LastRequestErrorAt) {
+			at = rt.LastRequestErrorAt.Add(time.Nanosecond).Round(0)
+		}
 		rt.LastSuccessAt = at
 	}
+	rt.LastObservedSuccessAt = at
 }
 
 // maybeUpLocked 用某一个来源的连续成功数判断能否恢复。

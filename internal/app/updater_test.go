@@ -216,7 +216,7 @@ func TestUpdateAPICoalescesAndCaches(t *testing.T) {
 	u.mu.Unlock()
 	updateTestStatus(t, adminRequest(a, http.MethodPost, updateTestPath+"check", ""), http.StatusAccepted)
 	refreshed := updateTestWait(t, a)
-	if requests.Load() != 2 || refreshed.Latest != cached.Latest || refreshed.State != cached.State || !refreshed.CheckedAt.After(*cached.CheckedAt) {
+	if requests.Load() != 2 || refreshed.Latest != cached.Latest || refreshed.State != cached.State || !refreshed.CheckedAt.After(past) {
 		t.Fatalf("conditional refresh lost listing: requests=%d, status=%+v", requests.Load(), refreshed)
 	}
 }
