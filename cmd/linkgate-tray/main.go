@@ -852,7 +852,9 @@ func shortErr(err error) string {
 	if strings.HasPrefix(s, "HTTP 401") {
 		return "端口或令牌不匹配"
 	}
-	return truncate(s, 48)
+	// Menu titles are truncated by setInfo; preserve full diagnostics (including
+	// shell commands) here for the status line and tooltip.
+	return s
 }
 
 func truncate(s string, n int) string {

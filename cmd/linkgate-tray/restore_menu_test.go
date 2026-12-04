@@ -10,6 +10,23 @@ import (
 	"testing"
 )
 
+func TestReinstallGuidanceKeepsFullCommandOutsideMenuTitle(t *testing.T) {
+	command := "'/Applications/Linkgate Long Name.app/Contents/MacOS/linkgate' -install -config '/example/configuration directory/custom config.yaml'"
+	guidance := "已卸载；如需重装，请在终端运行：" + command
+	message := "未连接：" + shortErr(errors.New(guidance))
+	if message != "未连接："+guidance || !strings.Contains(message, command) {
+		t.Fatalf("reinstall command was shortened before rendering: %q", message)
+	}
+	if title := truncate(message, 60); len([]rune(title)) > 60 || title == message {
+		t.Fatal("menu title should remain bounded independently of its tooltip")
+	}
+	tt := &tray{}
+	tt.setRestoreNotice(message)
+	if tt.restoreNotice != message {
+		t.Fatal("status line lost the full reinstall command")
+	}
+}
+
 func TestRestoreAvailabilityRequiresDisconnectedUsableConfig(t *testing.T) {
 	old := canRestoreKernel
 	t.Cleanup(func() { canRestoreKernel = old })
