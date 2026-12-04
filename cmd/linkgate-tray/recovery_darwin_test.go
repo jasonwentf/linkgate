@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDarwinTerminalExpiresAfterMarkerAndPlistChange(t *testing.T) {
@@ -39,6 +40,59 @@ func TestDarwinTerminalExpiresAfterMarkerAndPlistChange(t *testing.T) {
 	}
 	if started, err := f.ensure(); !started || err != nil {
 		t.Fatalf("plist repair remained blocked: %v %v", started, err)
+	}
+}
+
+func TestDarwinTerminalExpiresAfterLiveOwnerOnlyChanges(t *testing.T) {
+	for _, change := range []string{"removed", "replaced"} {
+		t.Run(change, func(t *testing.T) {
+			f := newDarwinBootstrapFixture(t, true)
+			f.live.Program = "/foreign/linkgate"
+			beforeConfig, _ := os.ReadFile(f.config)
+			beforeMarker, markerErr := os.ReadFile(f.marker)
+			beforePlist, _ := os.ReadFile(f.plist)
+			for i := 0; i < 2; i++ {
+				if started, err := f.ensure(); started || err == nil || !strings.Contains(err.Error(), "其他安装") {
+					t.Fatalf("foreign owner accepted: %v %v", started, err)
+				}
+			}
+			if len(f.calls) != 0 || f.state.terminal == nil {
+				t.Fatal("foreign job was modified or conflict was not cached")
+			}
+			if change == "removed" {
+				f.loaded = false
+			} else {
+				f.live.Program, f.live.PID = "", 0
+			}
+			if started, err := f.ensure(); !started || err != nil {
+				t.Fatalf("owner-only change remained blocked: %v %v", started, err)
+			}
+			want := "bootstrap"
+			if change == "replaced" {
+				want = "kickstart"
+			}
+			if len(f.calls) != 1 || f.calls[0][1] != want || f.queries != 3 {
+				t.Fatalf("recovery calls=%v queries=%d", f.calls, f.queries)
+			}
+			afterConfig, _ := os.ReadFile(f.config)
+			afterMarker, afterMarkerErr := os.ReadFile(f.marker)
+			afterPlist, _ := os.ReadFile(f.plist)
+			if string(beforeConfig) != string(afterConfig) || string(beforeMarker) != string(afterMarker) || errors.Is(markerErr, os.ErrNotExist) != errors.Is(afterMarkerErr, os.ErrNotExist) || string(beforePlist) != string(afterPlist) {
+				t.Fatal("owner-only recovery changed installation files")
+			}
+		})
+	}
+}
+
+func TestDarwinPIDChangesDoNotRenewRecoveryBudget(t *testing.T) {
+	f := newDarwinBootstrapFixture(t, true)
+	for i := 0; i < darwinRecoveryLimit+2; i++ {
+		f.live.PID++
+		_, _ = f.ensure()
+		f.now = f.now.Add(time.Minute)
+	}
+	if f.state.failures != darwinRecoveryLimit || f.state.terminal == nil || len(f.calls) != 0 {
+		t.Fatal("PID-only changes renewed the automatic recovery budget")
 	}
 }
 

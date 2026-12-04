@@ -431,9 +431,12 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 	}
 	marker, markerErr := ops.read(statePath)
 	plist, plistErr := ops.read(plistPath)
-	// Cached failures belong to this durable installation snapshot, not to the
-	// tray's lifetime. External reinstall/repair must become visible immediately.
-	snapshot := sha256.Sum256([]byte(fmt.Sprintf("%q/%v/%q/%v/%q/%v", configData, configReadErr, marker, markerErr, plist, plistErr)))
+	// Re-query even when a terminal error is cached: a foreign job can be
+	// removed or replaced without changing any of the on-disk installation files.
+	live, loaded, queryErr := ops.query(label)
+	// PID is deliberately excluded: process churn must not renew the automatic
+	// retry budget while the registration and its ownership remain unchanged.
+	snapshot := sha256.Sum256([]byte(fmt.Sprintf("%q/%v/%q/%v/%q/%v/%t/%q/%q/%q/%v", configData, configReadErr, marker, markerErr, plist, plistErr, loaded, live.Label, live.Program, live.ProgramArguments, queryErr)))
 	if !state.hasSnapshot || state.snapshot != snapshot {
 		state.failures, state.retryAfter, state.lastErr, state.terminal = 0, time.Time{}, nil, nil
 		state.snapshot, state.hasSnapshot = snapshot, true
@@ -461,9 +464,8 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 		return terminal(fmt.Errorf("启动失败：无法读取 LaunchAgent: %w", plistErr))
 	}
 	plistExists := plistErr == nil
-	live, loaded, err := ops.query(label)
-	if err != nil {
-		return fail(fmt.Errorf("启动失败：无法核验 launchd，未修改服务: %w", err))
+	if queryErr != nil {
+		return fail(fmt.Errorf("启动失败：无法核验 launchd，未修改服务: %w", queryErr))
 	}
 	if plistExists && configReadErr != nil {
 		return terminal(fmt.Errorf("配置不存在，未启动服务"))

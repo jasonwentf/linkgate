@@ -280,7 +280,7 @@ func TestDarwinRecoveryStopsAfterThreeFailures(t *testing.T) {
 		_, _ = f.ensure()
 		f.now = f.now.Add(time.Minute)
 	}
-	if len(f.calls) != darwinRecoveryLimit || f.queries != darwinRecoveryLimit || !strings.Contains(f.state.terminal.Error(), "自动恢复已停止") {
+	if len(f.calls) != darwinRecoveryLimit || f.queries != 10 || !strings.Contains(f.state.terminal.Error(), "自动恢复已停止") {
 		t.Fatal("unbounded recovery")
 	}
 }
