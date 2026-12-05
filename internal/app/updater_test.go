@@ -320,7 +320,8 @@ func TestUpdateAdminAccess(t *testing.T) {
 	expectCode(t, w, http.StatusForbidden)
 	expectCode(t, adminRequest(a, http.MethodGet, updateTestPath+"check", ""), http.StatusMethodNotAllowed)
 	expectCode(t, adminRequest(a, http.MethodPost, updateTestPath+"status", ""), http.StatusMethodNotAllowed)
-	for _, absent := range []string{"download", "apply"} {
+	expectCode(t, adminRequest(a, http.MethodPost, updateTestPath+"download", ""), http.StatusForbidden)
+	for _, absent := range []string{"apply", "execute", "recover"} {
 		expectCode(t, adminRequest(a, http.MethodPost, updateTestPath+absent, ""), http.StatusNotFound)
 	}
 	a.Update(&Config{Admin: AdminConfig{Disabled: true}})

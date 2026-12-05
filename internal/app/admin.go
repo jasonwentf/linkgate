@@ -40,6 +40,7 @@ type AdminServer struct {
 	version        string
 	prober         Prober
 	updater        *updateService
+	updateDownload *updateDownloadService
 }
 
 // Prober 是即时探测能力（由 HealthMonitor 实现）。
@@ -117,6 +118,7 @@ func (a *AdminServer) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/__linkgate/v1/health", a.handleHealth)
 	mux.HandleFunc("/__linkgate/v1/status", a.auth(a.handleStatus))
+	mux.HandleFunc("/__linkgate/v1/update/download", a.auth(a.handleUpdateDownload))
 	mux.HandleFunc("/__linkgate/v1/update/check", a.auth(a.handleUpdate(http.MethodPost)))
 	mux.HandleFunc("/__linkgate/v1/update/status", a.auth(a.handleUpdate(http.MethodGet)))
 	mux.HandleFunc("/__linkgate/v1/events", a.auth(a.handleEvents))
@@ -294,10 +296,13 @@ func (a *AdminServer) handleUpdate(method string) http.HandlerFunc {
 			a.updater = newUpdateService(a.version, a.events)
 		}
 		updater := a.updater
+		download, dataDir := a.updateDownload, a.cfg.DataDir
 		a.mu.Unlock()
 
 		if method == http.MethodGet {
-			writeJSON(w, http.StatusOK, updater.snapshot())
+			status := updater.snapshot()
+			status.Download, status.Transaction = updateProgressSnapshot(dataDir, download)
+			writeJSON(w, http.StatusOK, status)
 			return
 		}
 		status := updater.start()

@@ -28,15 +28,17 @@ const (
 )
 
 type updateStatus struct {
-	State         string       `json:"state"`
-	Current       string       `json:"current"`
-	Latest        string       `json:"latest,omitempty"`
-	ReleaseURL    string       `json:"release_url,omitempty"`
-	AssetReady    *bool        `json:"asset_ready,omitempty"`
-	InstallMethod string       `json:"install_method"`
-	CheckedAt     *time.Time   `json:"checked_at,omitempty"`
-	Error         *updateError `json:"error,omitempty"`
-	Message       string       `json:"message,omitempty"`
+	State         string                   `json:"state"`
+	Current       string                   `json:"current"`
+	Latest        string                   `json:"latest,omitempty"`
+	ReleaseURL    string                   `json:"release_url,omitempty"`
+	AssetReady    *bool                    `json:"asset_ready,omitempty"`
+	InstallMethod string                   `json:"install_method"`
+	CheckedAt     *time.Time               `json:"checked_at,omitempty"`
+	Error         *updateError             `json:"error,omitempty"`
+	Message       string                   `json:"message,omitempty"`
+	Download      *UpdateDownloadStatus    `json:"download,omitempty"`
+	Transaction   *UpdateTransactionStatus `json:"transaction,omitempty"`
 }
 
 type updateError struct {
@@ -52,9 +54,7 @@ type updateRelease struct {
 	Assets     []updateAsset `json:"assets"`
 }
 
-type updateAsset struct {
-	Name string `json:"name"`
-}
+type updateAsset = UpdateReleaseAsset
 
 type updatePage struct {
 	etag     string
