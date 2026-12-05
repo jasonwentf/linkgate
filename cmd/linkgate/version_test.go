@@ -15,7 +15,7 @@ import (
 )
 
 func TestVersionDefaultAndLdflagsInjection(t *testing.T) {
-	if app.Version != "0.4.6-dev" || version != app.Version {
+	if app.Version != "0.4.6" || version != app.Version {
 		t.Fatalf("default main=%s app=%s", version, app.Version)
 	}
 	bin := filepath.Join(t.TempDir(), "linkgate")
