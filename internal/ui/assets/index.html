@@ -17,7 +17,7 @@
   --r-card: 14px; --r-ctl: 8px; --r-tag: 6px; --r-dialog: 16px;
   --pad-x: max(32px, calc((100% - 1040px) / 2 + 32px));
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --old: #8a919c; --cb-s: 55%; --cb-l: 42%; --cb-a: .72; --tip-shadow: 0 8px 28px rgba(0,0,0,.16);
+  --old: #8a919c; --cb-s: 55%; --cb-l: 42%; --cb-a: .72; --tip-shadow: 0 8px 28px rgba(0,0,0,.16); --okbar: rgba(36,119,70,.42); --strip: #f7f7f9;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -27,11 +27,11 @@
     --accent: #64adff; --accent-soft: rgba(100,173,255,.14); --on-accent: #102237; --flow: rgba(100,173,255,.45);
     --ok: #76cf94; --ok-soft: rgba(118,207,148,.1); --warn: #efb35e; --warn-soft: rgba(239,179,94,.1);
     --err: #ff8c8c; --err-soft: rgba(255,140,140,.1); --shadow: 0 24px 80px rgba(0,0,0,.5); --card-shadow: none;
-    --old: #6e737c; --cb-s: 60%; --cb-l: 66%; --cb-a: .8; --tip-shadow: 0 8px 28px rgba(0,0,0,.5);
+    --old: #6e737c; --cb-s: 60%; --cb-l: 66%; --cb-a: .8; --tip-shadow: 0 8px 28px rgba(0,0,0,.5); --okbar: rgba(118,207,148,.45); --strip: #313134;
   }
 }
-html[data-theme=dark] { --bg:#1c1c1e; --surface:#2c2c2e; --sidebar:rgba(36,36,39,.85); --field:#38383b; --node:#353538; --text:#f0f0f2; --muted:#b0b0b8; --faint:#8e8e96; --line:rgba(235,235,245,.12); --hover:rgba(235,235,245,.07); --press:rgba(235,235,245,.12); --accent:#64adff; --accent-soft:rgba(100,173,255,.14); --on-accent:#102237; --flow:rgba(100,173,255,.45); --ok:#76cf94; --ok-soft:rgba(118,207,148,.1); --warn:#efb35e; --warn-soft:rgba(239,179,94,.1); --err:#ff8c8c; --err-soft:rgba(255,140,140,.1); --shadow:0 24px 80px rgba(0,0,0,.5); --card-shadow:none; --old:#6e737c; --cb-s:60%; --cb-l:66%; --cb-a:.8; --tip-shadow:0 8px 28px rgba(0,0,0,.5); }
-html[data-theme=light] { --bg:#f5f5f7; --surface:#fff; --sidebar:rgba(235,236,240,.78); --field:#f2f2f5; --node:#f5f5f7; --text:#242427; --muted:#65656b; --faint:#8e8e93; --line:rgba(60,60,67,.12); --hover:rgba(60,60,67,.06); --press:rgba(60,60,67,.1); --accent:#0067d5; --accent-soft:rgba(0,103,213,.09); --on-accent:#fff; --flow:rgba(0,103,213,.42); --ok:#247746; --ok-soft:rgba(36,119,70,.09); --warn:#9a5a08; --warn-soft:rgba(154,90,8,.09); --err:#c03334; --err-soft:rgba(192,51,52,.08); --shadow:0 24px 80px rgba(0,0,0,.2); --card-shadow:0 1px 2px rgba(0,0,0,.04); --old:#8a919c; --cb-s:55%; --cb-l:42%; --cb-a:.72; --tip-shadow:0 8px 28px rgba(0,0,0,.16); }
+html[data-theme=dark] { --bg:#1c1c1e; --surface:#2c2c2e; --sidebar:rgba(36,36,39,.85); --field:#38383b; --node:#353538; --text:#f0f0f2; --muted:#b0b0b8; --faint:#8e8e96; --line:rgba(235,235,245,.12); --hover:rgba(235,235,245,.07); --press:rgba(235,235,245,.12); --accent:#64adff; --accent-soft:rgba(100,173,255,.14); --on-accent:#102237; --flow:rgba(100,173,255,.45); --ok:#76cf94; --ok-soft:rgba(118,207,148,.1); --warn:#efb35e; --warn-soft:rgba(239,179,94,.1); --err:#ff8c8c; --err-soft:rgba(255,140,140,.1); --shadow:0 24px 80px rgba(0,0,0,.5); --card-shadow:none; --old:#6e737c; --cb-s:60%; --cb-l:66%; --cb-a:.8; --tip-shadow:0 8px 28px rgba(0,0,0,.5); --okbar:rgba(118,207,148,.45); --strip:#313134; }
+html[data-theme=light] { --bg:#f5f5f7; --surface:#fff; --sidebar:rgba(235,236,240,.78); --field:#f2f2f5; --node:#f5f5f7; --text:#242427; --muted:#65656b; --faint:#8e8e93; --line:rgba(60,60,67,.12); --hover:rgba(60,60,67,.06); --press:rgba(60,60,67,.1); --accent:#0067d5; --accent-soft:rgba(0,103,213,.09); --on-accent:#fff; --flow:rgba(0,103,213,.42); --ok:#247746; --ok-soft:rgba(36,119,70,.09); --warn:#9a5a08; --warn-soft:rgba(154,90,8,.09); --err:#c03334; --err-soft:rgba(192,51,52,.08); --shadow:0 24px 80px rgba(0,0,0,.2); --card-shadow:0 1px 2px rgba(0,0,0,.04); --old:#8a919c; --cb-s:55%; --cb-l:42%; --cb-a:.72; --tip-shadow:0 8px 28px rgba(0,0,0,.16); --okbar:rgba(36,119,70,.42); --strip:#f7f7f9; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
@@ -175,6 +175,58 @@ p.service-info { margin-top: 10px; font-size: 12px; }
 .route-hint b { color: var(--text); font-weight: 500; }
 .insecure-tag { font-size: 11px; height: 20px; padding: 0 8px; border-radius: var(--r-tag); display: inline-flex; align-items: center; color: var(--warn); background: var(--warn-soft); font-weight: 500; white-space: nowrap; cursor: help; }
 .result.stale { color: var(--muted); opacity: .8; }
+
+/* ---------- Probe history strip & request minutes ---------- */
+/* Every mark lives inside a fixed-height, overflow-hidden box: bars are percentages of it,
+   so nothing can poke out of the card whatever the latency. */
+.pstrip { margin: 0 0 12px; padding: 10px 12px 9px; background: var(--strip); border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+.pstrip-head { display: flex; align-items: center; gap: 6px 8px; font-size: 12px; margin-bottom: 8px; flex-wrap: wrap; min-width: 0; }
+.pstrip-head b { font-weight: 600; }
+.pstrip-head .segmented button { min-height: 22px; padding: 1px 9px; font-size: 11.5px; }
+.pstrip-head button.small { min-height: 24px; padding: 2px 8px; }
+.pchart { position: relative; height: 44px; display: flex; align-items: flex-end; gap: 1px; overflow: hidden; cursor: crosshair; border-radius: 2px; }
+.pchart:focus-visible { outline-offset: 3px; }
+.pchart .b { flex: 1 1 0; min-width: 0; height: 0; border-radius: 1.5px 1.5px 0 0; background: var(--okbar); }
+.pchart .b.slow { background: var(--warn); opacity: .85; }
+.pchart .b.fail { background: var(--err); }
+.pchart .b.manual { box-shadow: inset 0 2px 0 var(--accent); }
+.pchart .b.hl { outline: 1.5px solid var(--text); outline-offset: -1.5px; }
+.pbudget { position: absolute; left: 0; right: 0; top: 0; border-top: 1px dashed var(--faint); pointer-events: none; }
+.pbudget span { position: absolute; right: 0; top: 1px; font-size: 10px; line-height: 12px; color: var(--faint); background: var(--strip); padding: 0 0 1px 4px; border-radius: 0 0 0 4px; }
+.phalf { position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dotted var(--line); pointer-events: none; }
+.pmark { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px solid var(--accent); pointer-events: none; }
+.pmark::before { content: ""; position: absolute; top: 0; left: -4.75px; border: 4px solid transparent; border-top: 5px solid var(--accent); }
+.preq { position: relative; height: 14px; margin-top: 4px; overflow: hidden; }
+.preq i { position: absolute; bottom: 0; display: flex; flex-direction: column-reverse; min-width: 1px; }
+.preq i u { display: block; background: var(--muted); opacity: .4; text-decoration: none; }
+.preq i s { display: block; background: var(--err); text-decoration: none; }
+.paxis { position: relative; display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--faint); margin-top: 3px; height: 15px; overflow: hidden; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.psum { font-size: 12px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.psum b { color: var(--text); font-weight: 500; }
+.psum .bad { color: var(--err); font-weight: 500; }
+.psum .warn { color: var(--warn); font-weight: 500; }
+button.pstrip-collapsed { width: 100%; justify-content: flex-start; min-height: 30px; margin: 0 0 12px; padding: 5px 12px; background: var(--strip); box-shadow: inset 0 0 0 1px var(--line); font-size: 12px; color: var(--muted); border-radius: 10px; gap: 8px; overflow: hidden; }
+button.pstrip-collapsed:hover { background: var(--hover); }
+.pstrip-collapsed .txt { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pstrip-collapsed .txt b { color: var(--text); font-weight: 500; }
+.pstrip-collapsed .txt .bad { color: var(--err); font-weight: 500; }
+.pstrip-collapsed .more { flex: none; color: var(--faint); }
+.pmini { display: inline-flex; align-items: flex-end; gap: 1px; height: 12px; width: 90px; flex: none; overflow: hidden; }
+.pmini i { flex: 1 1 0; min-width: 0; background: var(--okbar); border-radius: 1px; }
+.pmini i.slow { background: var(--warn); }
+.pmini i.fail { background: var(--err); }
+.pmini i.none { background: transparent; }
+.spark { display: inline-flex; align-items: flex-end; gap: 1px; height: 16px; width: 120px; flex: none; overflow: hidden; vertical-align: middle; }
+.spark i { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column-reverse; height: 100%; }
+.spark i u { display: block; background: var(--accent); opacity: .5; text-decoration: none; border-radius: 1px 1px 0 0; }
+.spark i s { display: block; background: var(--err); text-decoration: none; }
+.metric-trend { display: inline-flex; align-items: center; gap: 6px; }
+.dashboard-card .trend { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; font-size: 11px; color: var(--muted); min-width: 0; }
+.dashboard-card .trend .spark { flex: 1; width: auto; height: 14px; }
+.dashboard-card .trend span:last-child { flex: none; font-variant-numeric: tabular-nums; }
+.inflight { font-variant-numeric: tabular-nums; }
+.inflight b { color: var(--text); font-weight: 500; }
+.inflight.full b { color: var(--warn); }
 
 /* ---------- Dashboard ---------- */
 .dashboard-heading { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
@@ -560,7 +612,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     </div>
   </main>
   <section id="globalDrawer" class="bottom-drawer" aria-label="全局面板" hidden><div class="drawer-handle" id="drawerHandle"></div><div class="drawer-toolbar"><div class="segmented" role="group" aria-label="全局面板页签"><button id="drawerEventsTab" type="button">全局事件</button><button id="drawerRuntimeTab" type="button">运行状况</button></div><select id="globalGroup" aria-label="全局事件服务"><option value="">全部服务</option></select><select id="globalFilter" aria-label="全局事件类型"><option value="state">重要</option><option value="failover">换线</option><option value="health">健康</option><option value="request">请求</option><option value="all">全部</option></select><input id="globalSearch" type="search" placeholder="搜索事件" aria-label="搜索全局事件"><label class="filter"><input id="globalFollow" type="checkbox" checked>跟随最新</label><span class="spacer"></span><div class="drawer-actions"><button id="drawerMax" class="icon quiet" type="button" aria-label="最大化全局面板" title="最大化全局面板"></button><button id="drawerClose" class="icon quiet" type="button" aria-label="关闭全局面板" title="关闭全局面板（Esc）"></button></div></div><div class="drawer-body" id="globalEventBody"><div class="event-list" id="globalEvents" tabindex="0" aria-label="全局事件流"></div></div><div class="drawer-body" id="runtimeBody" hidden><dl class="runtime-grid" id="runtimeInfo"></dl></div></section>
-  <footer class="statusbar" id="statusbar"><div class="drawer-handle" id="statusHandle"></div><span class="connection" role="status"><span id="conndot" class="dot"></span><span id="conntext">连接中</span></span><span id="version">—</span><span>运行 <span id="uptime">—</span></span><button id="unread" type="button" class="unread" hidden></button><span class="spacer"></span><button id="drawerToggle" type="button" class="quiet" aria-expanded="false" aria-controls="globalDrawer" title="⌘J 切换全局面板"><span id="drawerToggleText">展开全局面板</span></button></footer>
+  <footer class="statusbar" id="statusbar"><div class="drawer-handle" id="statusHandle"></div><span class="connection" role="status"><span id="conndot" class="dot"></span><span id="conntext">连接中</span></span><span id="version">—</span><span>运行 <span id="uptime">—</span></span><span id="inflight" class="inflight" hidden></span><button id="unread" type="button" class="unread" hidden></button><span class="spacer"></span><button id="drawerToggle" type="button" class="quiet" aria-expanded="false" aria-controls="globalDrawer" title="⌘J 切换全局面板"><span id="drawerToggleText">展开全局面板</span></button></footer>
 </div>
 <dialog id="editor" aria-labelledby="editorTitle" aria-describedby="editorSubtitle">
   <form id="editorForm" novalidate>
@@ -853,8 +905,9 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const up = iconButton("up", "上移 " + u.name, () => reorder(g.name, u.name, -1)), down = iconButton("down", "下移 " + u.name, () => reorder(g.name, u.name, 1)), del = iconButton("trash", "删除线路 " + u.name, () => confirmDelete("route", g.name, u.name));
     order.append(up, down, del); bottom.append(test, toggle, edit, result, order);
     const probe = make("div", "route-probe"), error = make("div", "route-error"), hint = make("div", "route-hint"); probe.hidden = error.hidden = hint.hidden = true;
-    card.append(top, url, comment, stats, bottom, probe, error, hint);
-    return { card, kind, priority, budget, current, pins, insecure, pill, url, comment, metrics, test, toggle, edit, up, down, del, result, probe, error, hint };
+    const strip = make("div", "route-strip");
+    card.append(top, url, comment, stats, strip, bottom, probe, error, hint);
+    return { card, kind, priority, budget, current, pins, insecure, pill, url, comment, metrics, strip, test, toggle, edit, up, down, del, result, probe, error, hint };
   }
   // ---------- Route observations (probe line, request error, certificate hint) ----------
   const REQUEST_ERROR_FRESH_MS = 30 * 60e3, PROBE_WINDOW_MS = 10 * 60e3, ACTION_FRESH_MS = 60e3, ACTION_TTL_MS = 5 * 60e3;
@@ -922,7 +975,8 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     [probeSeen, requestErrorSeen].forEach(m => m.forEach((_, k) => { if (!live.has(k)) m.delete(k); }));
   }
   function renderObservations(r, g, u) {
-    const k = key(g.name, u.name), probeAt = hasTime(u.last_probe_at) ? u.last_probe_at : null, seen = probeFailuresSeen(k);
+    // Kernels with probe history report the last hour themselves; older ones fall back to what the panel saw.
+    const k = key(g.name, u.name), probeAt = hasTime(u.last_probe_at) ? u.last_probe_at : null, kernelWindow = !!u.probe_window, seen = kernelWindow ? u.probe_window.failed || 0 : probeFailuresSeen(k);
     const probeReason = certReason(u, certReasonKeys.probe), reqReason = certReason(u, certReasonKeys.request);
     let hint = null;
     // Latest probe: a secondary line, so an isolated timeout does not read as an outage.
@@ -945,7 +999,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         const cert = certInfo(u.last_probe_error, probeReason); if (cert) hint = cert;
       }
       // Only worth saying when it adds to the consecutive count, i.e. failures are intermittent.
-      if (seen > (failing ? u.probe_failures || 0 : 0)) text += ` · 近 10 分钟不可达 ${seen} 次（面板打开期间所见）`;
+      if (seen > (failing ? u.probe_failures || 0 : 0)) text += kernelWindow ? ` · 近 1 小时失败 ${seen} / ${u.probe_window.total} 次` : ` · 近 10 分钟不可达 ${seen} 次（面板打开期间所见）`;
       r.probe.textContent = `最近探针 · ${ago(probeAt)}：${text}`; r.probe.className = "route-probe" + (cls ? " " + cls : "");
       r.probe.title = (title ? title + "\n" : "") + `探测时间 ${dateTime(probeAt)}。连续 ${failThreshold} 次失败才降级；单次超时不改变选路。`; r.probe.hidden = false;
     }
@@ -979,7 +1033,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const ups = g.upstreams || [], normal = ups.filter(u => u.status === "healthy").length;
     $("serviceHealth").textContent = `${normal} / ${ups.length} 条可用 · 当前 ${g.active || "无可用线路"}`;
     $("routeCount").textContent = ups.length + " 条"; $("addRoute").disabled = !connected || mutationBusy;
-    const root = $("routes"), seen = new Set(); root.querySelector(".empty")?.remove();
+    const root = $("routes"), seen = new Set(); root.querySelector(".empty")?.remove(); syncProbeHistory(g);
     ups.forEach((u, i) => {
       seen.add(u.name); let r = cards.get(u.name); if (!r) { r = buildCard(g, u); cards.set(u.name, r); }
       if (root.children[i] !== r.card) root.insertBefore(r.card, root.children[i] || null);
@@ -992,7 +1046,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       if (r.pins.dataset.k !== pinKey) { r.pins.dataset.k = pinKey; r.pins.replaceChildren(...(pinned.length ? [pinTag(`${pinned.length} 条 UA 规则指定`, "这些调用方优先走本线路：\n" + pinned.map(ruleText).join("\n"))] : [])); }
       r.metrics.probe.textContent = ms(u.last_probe_latency_ms, u.last_probe_at); r.metrics.request.textContent = ms(u.last_request_latency_ms, u.last_request_at);
       r.metrics.ok.textContent = u.requests_ok || 0; r.metrics.failed.textContent = u.requests_failed || 0; r.metrics.out.textContent = u.failovers_out || 0; r.metrics.backup.textContent = u.selected_as_backup || 0;
-      renderObservations(r, g, u);
+      renderObservations(r, g, u); renderStrip(r, g, u);
       const state = currentAction(key(g.name, u.name)); r.test.disabled = !connected || state.busy || mutationBusy; r.toggle.disabled = r.test.disabled;
       r.test.classList.toggle("loading", state.busy === "probe"); r.test.textContent = state.busy === "probe" ? "测试中" : "测试"; if (state.busy === "probe") r.test.prepend(icon("spin"));
       r.toggle.textContent = state.busy === "toggle" ? "更新中" : u.enabled ? "停用" : "启用"; r.toggle.setAttribute("aria-label", (u.enabled ? "停用 " : "启用 ") + u.name);
@@ -1003,7 +1057,13 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     });
     cards.forEach((r, name) => { if (!seen.has(name)) { r.card.remove(); cards.delete(name); } });
     const serviceStats = lastStats?.groups?.find(s => s.name === g.name);
-    $("serviceMetrics").textContent = `本次运行 · 请求 ${serviceStats?.total ?? "—"} · 成功 ${serviceStats?.success ?? "—"} · 失败 ${serviceStats?.failed ?? "—"} · 换线 ${serviceStats?.failover ?? "—"} · 取消 ${serviceStats?.canceled ?? 0}`;
+    const metricsEl = $("serviceMetrics"), mSig = JSON.stringify([serviceStats?.total, serviceStats?.success, serviceStats?.failed, serviceStats?.failover, serviceStats?.canceled, g.request_buckets, lastStatus?.inflight?.per_group?.[g.name], Math.floor(Date.now() / 60e3)]);
+    if (metricsEl.dataset.sig !== mSig) {
+      metricsEl.dataset.sig = mSig; metricsEl.replaceChildren(`本次运行 · 请求 ${serviceStats?.total ?? "—"} · 成功 ${serviceStats?.success ?? "—"} · 失败 ${serviceStats?.failed ?? "—"} · 换线 ${serviceStats?.failover ?? "—"} · 取消 ${serviceStats?.canceled ?? 0}`);
+      // In-flight = requests actually buffering or forwarding now (waiting for a slot is not counted).
+      const inf = lastStatus?.inflight; if (inf && typeof inf.per_group?.[g.name] === "number") { const el = make("span", "inflight"); el.append("在途 ", make("b", null, String(inf.per_group[g.name])), " / " + inf.per_group_limit); el.title = "正在缓冲或转发的请求；等待并发名额的不计入。上限为每服务的 buffer.max_concurrent"; metricsEl.append(el); }
+      if (Array.isArray(g.request_buckets)) { const t = make("span", "metric-trend"), sp = spark(g.request_buckets, 30, "近 30 分钟"); t.append("近 30 分钟", sp.el); metricsEl.append(t); }
+    }
     renderRules(g); renderFlow(g,serviceStats);
     if (!ups.length) root.append(make("div", "empty", "还没有线路，添加一条后即可转发请求。"));
   }
@@ -1101,6 +1161,12 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     b.title = list.slice(-5).map(e => `${dateTime(e.time)} · ${e.group || "全局"} · ` + (e.kind === "failover" ? `${e.from || "?"} → ${e.to || "?"}` : (e.upstream ? e.upstream + " · " : "") + e.message)).join("\n") + "\n点击打开全局事件（重要）";
   }
   $("unread").onclick = () => { $("globalGroup").value = ""; $("globalFilter").value = "state"; globalScope = null; setDrawerTab("events"); setDrawer(true); markEventsSeen(); };
+  function renderInflight(inf) {
+    const el = $("inflight"); el.hidden = !inf || typeof inf.global !== "number"; if (el.hidden) return;
+    const busy = Object.entries(inf.per_group || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    el.replaceChildren("在途 ", make("b", null, String(inf.global)), "/" + inf.global_limit); el.classList.toggle("full", inf.global_limit > 0 && inf.global >= inf.global_limit);
+    el.title = "正在缓冲或转发的请求（全局上限 buffer.global_max_concurrent）；等待名额的不计入，已删除但仍在排空的服务也算在内。" + (busy.length ? "\n" + busy.map(([n, c]) => `${n}：${c} / ${inf.per_group_limit}`).join("\n") : "");
+  }
   async function poll() {
     if (inflight) return inflight;
     inflight = (async () => {
@@ -1111,7 +1177,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         observeFlows(lastStats, restart);
         try { await pullStateEvents(st.last_seq || 0, restart); } catch (_) {}
         if (!groups().some(g => g.name === selected)) { selected = groups()[0]?.name || null; if (!selected) dashboard = true; }
-        $("version").textContent = st.version || "—"; $("uptime").textContent = duration(st.uptime_seconds);
+        $("version").textContent = st.version || "—"; $("uptime").textContent = duration(st.uptime_seconds); renderInflight(st.inflight);
         updateConnection(true, "已连接"); if (connectionNotice) { notice(""); connectionNotice = false; } renderServices(); renderDetail();
         if (!dashboard && !settingsView) refreshThreshold(restart);
         try { await pullEvents(st.last_seq || 0, restart); await pullGlobalEvents(st.last_seq || 0,restart); renderRuntime(); } catch (e) { $("eventCount").textContent = "事件读取失败：" + e.message; }
@@ -1169,11 +1235,12 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       line.append("当前线路 · ", make("b", null, g.active || "暂无符合健康期望的线路")); line.title = line.textContent;
       card.append(head, make("p", "mono", g.listen), line);
       const stats = make("dl", "stats"); [["总请求",st?.total],["成功",st?.success],["失败",st?.failed],["换线",st?.failover]].forEach(([label, value]) => { const wrap = make("div"); wrap.append(make("dt", null, label), make("dd", null, value ?? "—")); stats.append(wrap); }); card.append(stats);
+      if (Array.isArray(g.request_buckets)) { const tr = make("div", "trend"), sp = spark(g.request_buckets, 60, "近 60 分钟"); tr.append(make("span", null, "近 60 分钟"), sp.el, make("span", null, sp.bad ? `${sp.ok + sp.bad} 次 · 失败 ${sp.bad}` : `${sp.ok} 次`)); card.append(tr); }
       const tools = make("div", "route-bottom"); tools.append(button("查看线路", null, () => selectView(g.name)), make("span", "spacer"));
       if (panelSort === "config") { const up = iconButton("up", "服务上移 " + g.name, () => moveService(g.name, groups()[i-1]?.name)), down = iconButton("down", "服务下移 " + g.name, () => moveService(g.name, groups()[i+1]?.name)); up.disabled = i === 0 || mutationBusy; down.disabled = i === groups().length-1 || mutationBusy; const order = make("div", "order"); order.append(up, down); tools.append(order); }
       card.append(tools); grid.append(card);
     });
-    root.append(make("p", "page-foot", "配置顺序可拖动左侧服务列表，或使用卡片上下移。最近调用按入站时间；计数为本次运行，不提供历史趋势。"));
+    root.append(make("p", "page-foot", "配置顺序可拖动左侧服务列表，或使用卡片上下移。最近调用按入站时间；计数为本次运行，趋势为近 60 分钟，重启清零。"));
     renderDashFlows(host);
   }
   const dashMain = make("div");
@@ -1189,12 +1256,16 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         const err = u.last_probe_error || (u.last_request_error_current ? u.last_request_error : "");
         const why = err ? shortError(err, u.last_probe_error ? "probe" : "request", certReason(u, u.last_probe_error ? certReasonKeys.probe : certReasonKeys.request), "") : "";
         out.push({ key: "down:" + key(g.name, u.name), rank: 0, dot: "unhealthy", title: g.name + " · " + u.name, why: since + (why ? " · " + why : "") + (g.active === u.name ? " · 仍作兜底" : ""), go: () => openRoute(g.name, u.name) });
+      } else if (u.probe_window?.failed && u.probe_window.total) {
+        // Intermittent: probes fail now and then but the line was never degraded.
+        const pw = u.probe_window, pct = (pw.failed / pw.total * 100).toFixed(1).replace(/\.0$/, "");
+        out.push({ key: "flaky:" + key(g.name, u.name) + ":" + pw.failed, rank: 2, dot: "warn", title: g.name + " · " + u.name, why: `近 1 小时探针失败 ${pw.failed} / ${pw.total} 次（${pct}%），未降级`, go: () => openRoute(g.name, u.name) });
       }
     }));
     const recent = new Map();
     stateEvents.forEach(e => { if (e.kind !== "failover" || !e.group || now - timeMs(e.time) > ATTENTION_FAILOVER_MS) return; const r = recent.get(e.group) || { n: 0, last: null }; r.n++; r.last = e; recent.set(e.group, r); });
     groups().forEach(g => { const r = recent.get(g.name); if (!r) return; out.push({ key: "failover:" + g.name + ":" + r.n, rank: 1, dot: "info", title: g.name, why: `1 小时内换线 ${r.n} 次 · 最近 ${r.last.from || "?"} → ${r.last.to || "?"}，${ago(r.last.time)}`, go: () => openRoute(g.name, null) }); });
-    groups().forEach(g => (g.upstreams || []).forEach(u => { if (insecureRoute(u)) out.push({ key: "insecure:" + key(g.name, u.name), rank: 2, dot: "warn", title: g.name + " · " + u.name, why: "未验证服务器身份（tls_insecure_skip_verify）", go: () => openRoute(g.name, u.name) }); }));
+    groups().forEach(g => (g.upstreams || []).forEach(u => { if (insecureRoute(u)) out.push({ key: "insecure:" + key(g.name, u.name), rank: 3, dot: "warn", title: g.name + " · " + u.name, why: "未验证服务器身份（tls_insecure_skip_verify）", go: () => openRoute(g.name, u.name) }); }));
     return out.sort((a, b) => a.rank - b.rank);
   }
   function renderAttention(root) {
@@ -1691,6 +1762,176 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     });
     dashFlow.mini.forEach((entry, name) => { if (!seen.has(name)) { entry.card.remove(); dashFlow.mini.delete(name); } });
     if (pending.length) pending.map(c => c.measure()).forEach(draw => draw && draw());
+  }
+  // ---------- Probe history (GET /probes) & request minutes (/status request_buckets) ----------
+  // The kernel keeps the last 240 probes per line (about an hour at the default 15 s) and
+  // a 60-minute request ring; both reset on restart. The panel mirrors the ring only for
+  // the service on screen: one full read, then incremental reads (after=last seq) when
+  // last_probe_at moves, plus a full resync every minute so an edited line (new identity,
+  // emptied ring) never keeps stale samples.
+  const PROBE_RING = 240, PROBE_RESYNC_MS = 60e3, PROBE_BARS = 60;
+  const probeHist = new Map(), stripOpen = new Map();
+  let probeWin = prefEnum("probeWindow", ["15m", "1h", "run"]);
+  const routeSig = u => JSON.stringify([u.url, u.kind, u.enabled]);
+  function syncProbeHistory(g) {
+    (g.upstreams || []).forEach(u => {
+      const k = key(g.name, u.name); let h = probeHist.get(k);
+      if (!h || h.run !== startedAt || h.sig !== routeSig(u)) { h = { run: startedAt, sig: routeSig(u), samples: [], lastSeq: 0, full: 0, probeAt: null, busy: false, loaded: false, failed: false }; probeHist.set(k, h); }
+      if (h.busy) return;
+      const full = !h.loaded || Date.now() - h.full > PROBE_RESYNC_MS;
+      if (!full && u.last_probe_at === h.probeAt) return;
+      h.busy = true; const probeAt = u.last_probe_at, path = `/probes?group=${encodeURIComponent(g.name)}&upstream=${encodeURIComponent(u.name)}&window=run&limit=${PROBE_RING}&after=`;
+      (async () => {
+        let after = full ? 0 : h.lastSeq, got = [];
+        for (let page = 0; page < 3; page++) { const d = await api(path + after); got = got.concat(d.probes || []); after = d.last_seq || after; if (!d.has_more) break; }
+        if (probeHist.get(k) !== h) return;
+        h.samples = (full ? got : h.samples.concat(got)).filter((p, i, a) => i === 0 || p.seq > a[i - 1].seq).slice(-PROBE_RING);
+        h.samples.forEach(p => { p.t = timeMs(p.time); });
+        h.lastSeq = h.samples.at(-1)?.seq || after; h.probeAt = probeAt; h.loaded = true; h.failed = false; if (full) h.full = Date.now();
+      })().catch(() => { h.failed = true; }).finally(() => { h.busy = false; if (probeHist.get(k) === h && !dashboard && !settingsView && selected === g.name) refreshStrips(); });
+    });
+  }
+  function refreshStrips() { const g = currentGroup(); if (!g) return; (g.upstreams || []).forEach(u => { const r = cards.get(u.name); if (r) renderStrip(r, g, u); }); }
+  const parseDuration = text => { let ms = 0, ok = false; String(text || "").replace(/(\d+(?:\.\d+)?)(ns|us|µs|μs|ms|s|m|h)/g, (_, n, unit) => { ok = true; ms += +n * { ns: 1e-6, us: 1e-3, "µs": 1e-3, "μs": 1e-3, ms: 1, s: 1e3, m: 6e4, h: 36e5 }[unit]; }); return ok ? ms : null; };
+  const fmtMs = v => v == null ? "—" : v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " s" : Math.round(v) + " ms";
+  const fmtSpan = ms => ms >= 36e5 ? (ms / 36e5).toFixed(ms % 36e5 ? 1 : 0) + " 小时" : ms >= 6e4 ? Math.round(ms / 6e4) + " 分钟" : Math.round(ms / 1e3) + " 秒";
+  const clock = t => { const d = new Date(t), p = n => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+  // Same statistics as the kernel's probe_window: failures included, median, P95 nearest rank.
+  function latencyStats(list) {
+    const v = list.map(p => p.latency_ms || 0).sort((a, b) => a - b), n = v.length;
+    return n ? { p50: (v[(n - 1) >> 1] + v[n >> 1]) / 2, p95: v[Math.ceil(n * .95) - 1] } : { p50: null, p95: null };
+  }
+  const probeReasonText = { timeout: "超时", dns: "DNS 解析失败", connect: "连接失败", canceled: "已取消", configuration: "探针配置错误", tls: "TLS 握手失败", other: "其他错误" };
+  function probeWhy(p, budget) {
+    if (p.ok) return "正常";
+    const cert = knownCertReasons[p.reason]; if (cert) return certText[cert][0];
+    if (p.reason === "timeout") return `超时（探针总时限${budget ? " " + budget + " " : ""}已用尽）`;
+    if (p.reason === "http_status" || (p.reach && !probeReasonText[p.reason])) return `已连通 · HTTP ${p.http_status || "?"}（未满足健康期望）`;
+    return probeReasonText[p.reason] || p.reason || "失败";
+  }
+  const winSpan = { "15m": 15 * 60e3, "1h": 60 * 60e3 };
+  function stripWindow(h, now) {
+    if (probeWin !== "run") return { start: now - winSpan[probeWin], span: winSpan[probeWin], label: probeWin === "15m" ? "近 15 分钟" : "近 1 小时", left: probeWin === "15m" ? "-15 分" : "-1 小时", mid: probeWin === "15m" ? "-7.5 分" : "-30 分" };
+    // "本次运行" is bounded by the ring: when it has wrapped, the strip says where it starts.
+    const boot = timeMs(lastStatus?.started_at) || now, first = h?.samples[0]?.t, wrapped = (h?.samples.length || 0) >= PROBE_RING && first > boot;
+    const start = Math.min(now - 60e3, wrapped ? first : boot), span = now - start;
+    return { start, span, label: wrapped ? "最近 " + PROBE_RING + " 次" : "本次运行", left: (wrapped ? "最早 " : "启动 ") + hhmm(new Date(start).toISOString()), mid: "-" + fmtSpan(span / 2), wrapped };
+  }
+  function failoverMarks(g, u, start) {
+    return stateEvents.filter(e => e.kind === "failover" && e.group === g.name && (e.from === u.name || e.to === u.name) && timeMs(e.time) >= start).map(e => ({ t: timeMs(e.time), text: `换线 ${e.from || "?"} → ${e.to || "?"}` }));
+  }
+  function renderStrip(r, g, u) {
+    const k = key(g.name, u.name), h = probeHist.get(k), pw = u.probe_window, now = Date.now();
+    const budgetMs = parseDuration(u.effective_policy?.probe_timeout), budgetText = u.effective_policy?.probe_timeout?.replace(/(\d)m0s$/, "$1m") || "";
+    const failing = (pw?.failed || 0) > 0 || u.status === "unhealthy";
+    const open = stripOpen.has(k) ? stripOpen.get(k) : failing;
+    const w = stripWindow(h, now), step = w.span / PROBE_BARS;
+    const sig = JSON.stringify([open, probeWin, h?.lastSeq, h?.loaded, h?.failed, pw, budgetMs, u.enabled, u.status, u.request_buckets, Math.floor(now / step), stateSeq]);
+    if (r.strip.dataset.sig === sig) return; r.strip.dataset.sig = sig;
+    const toggle = next => { stripOpen.set(k, next); r.strip.dataset.sig = ""; renderStrip(r, g, u); r.strip.querySelector(next ? ".pstrip-head button.small" : "button.pstrip-collapsed")?.focus(); };
+    // ---- collapsed: one line, still carries the verdict (failures in red) and a 30-probe mini strip.
+    if (!open) {
+      const b = button(null, "pstrip-collapsed", () => toggle(true)), txt = make("span", "txt"), mini = make("span", "pmini");
+      b.setAttribute("aria-expanded", "false");
+      if (!pw || !pw.total) txt.append("探针 · ", make("b", null, u.enabled === false ? "线路已停用，不探测" : "近 1 小时尚无记录"));
+      else {
+        txt.append("探针 · 近 1 小时 ", make("b", null, pw.total + " 次"));
+        if (pw.failed) txt.append(" · ", make("span", "bad", `失败 ${pw.failed}（${(pw.failed / pw.total * 100).toFixed(1).replace(/\.0$/, "")}%）`));
+        else txt.append(" ", make("b", null, "全部正常"));
+        txt.append(` · 中位 ${fmtMs(pw.p50_ms)} · P95 ${fmtMs(pw.p95_ms)}`);
+      }
+      const last = (h?.samples || []).slice(-30);
+      for (let i = 0; i < 30 - last.length; i++) mini.append(make("i", "none"));
+      last.forEach(p => { const i = make("i", !p.ok ? "fail" : budgetMs && p.latency_ms > budgetMs / 2 ? "slow" : null); i.style.height = (!p.ok ? 100 : Math.max(20, Math.min(100, budgetMs ? p.latency_ms / budgetMs * 100 * 4 : 60))) + "%"; mini.append(i); });
+      mini.setAttribute("aria-hidden", "true");
+      b.append(txt, mini, make("span", "spacer"), make("span", "more", "展开历史 ▸"));
+      b.title = "探针历史（内核保留最近 240 次，重启清零）。点击展开"; r.strip.pointer = r.strip.focused = false; r.strip.hover = null; r.strip.replaceChildren(b); return;
+    }
+    // ---- expanded
+    const wrap = make("div", "pstrip"), head = make("div", "pstrip-head"), seg = make("div", "segmented");
+    seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "探针历史窗口");
+    [["15m", "15 分钟"], ["1h", "1 小时"], ["run", "本次运行"]].forEach(([v, t]) => { const b = button(t, null, () => { if (probeWin === v) return; probeWin = v; preferences.write("probeWindow", v); flowTip.hidden = true; refreshStrips(); }); b.setAttribute("aria-pressed", String(probeWin === v)); seg.append(b); });
+    const fold = button("收起", "quiet small", () => toggle(false)); fold.setAttribute("aria-expanded", "true");
+    head.append(make("b", null, "探针历史"), make("span", "muted", "每根 " + fmtSpan(step)), make("span", "spacer"), seg, fold);
+    const list = (h?.samples || []).filter(p => p.t > w.start && p.t <= now), buckets = [];
+    const chart = make("div", "pchart"); chart.tabIndex = 0;
+    for (let i = 0; i < PROBE_BARS; i++) {
+      const from = w.start + i * step, to = from + step, items = list.filter(p => p.t > from && p.t <= to), bar = make("i", "b");
+      const fails = items.filter(p => !p.ok).length, okLat = items.filter(p => p.ok).map(p => p.latency_ms || 0), top = okLat.length ? Math.max(...okLat) : 0;
+      if (items.length) {
+        let hgt = budgetMs ? Math.min(1, top / budgetMs) : .5;
+        if (fails) { bar.classList.add("fail"); hgt = items.length === 1 ? 1 : Math.max(hgt, .3 + .7 * fails / items.length); }
+        else if (budgetMs && top > budgetMs / 2) bar.classList.add("slow");
+        if (items.some(p => p.source === "manual")) bar.classList.add("manual");
+        bar.style.height = Math.max(8, Math.round(hgt * 100)) + "%";
+      }
+      chart.append(bar); buckets.push({ from, to, items, fails, el: bar });
+    }
+    const bl = make("div", "pbudget"); bl.append(make("span", null, budgetText ? "时限 " + budgetText : "时限未知")); chart.append(bl, make("div", "phalf"));
+    const marks = failoverMarks(g, u, w.start);
+    marks.forEach(m => { const el = make("div", "pmark"); el.style.left = Math.min(99.6, Math.max(0, (m.t - w.start) / w.span * 100)) + "%"; chart.append(el); });
+    // Request minutes for this line: sparse UTC minutes; each bar spans its minute on the same time axis.
+    const req = make("div", "preq"), mins = (u.request_buckets || []).map(b => ({ t: timeMs(b.minute), ok: b.success || 0, bad: b.failed || 0 })).filter(b => b.t + 60e3 > w.start && b.t <= now);
+    const maxR = Math.max(1, ...mins.map(b => b.ok + b.bad)); let reqOk = 0, reqBad = 0;
+    mins.forEach(b => {
+      reqOk += b.ok; reqBad += b.bad;
+      const left = Math.max(0, (b.t - w.start) / w.span), right = Math.min(1, (b.t + 60e3 - w.start) / w.span), i = make("i"), okEl = make("u"), badEl = make("s");
+      i.style.left = (left * 100) + "%"; i.style.width = `calc(${((right - left) * 100).toFixed(3)}% - 1px)`;
+      okEl.style.height = (b.ok / maxR * 14).toFixed(1) + "px"; badEl.style.height = b.bad ? Math.max(2, b.bad / maxR * 14).toFixed(1) + "px" : "0";
+      i.append(okEl, badEl); req.append(i);
+    });
+    req.title = "每分钟真实请求（灰 = 成功，红 = 失败）；按完成时间计，线路计尝试";
+    const axis = make("div", "paxis"); axis.append(make("span", null, w.left), make("span", null, w.mid), make("span", null, "现在"));
+    const sum = make("div", "psum"), st = latencyStats(list), fails = list.filter(p => !p.ok).length;
+    if (!h?.loaded) sum.append(h?.failed ? "探针历史读取失败，稍后重试" : "正在读取探针历史…");
+    else if (!list.length) sum.append(w.label + " 没有探针记录" + (u.enabled === false ? "（线路已停用）" : ""));
+    else if (fails === list.length) sum.append(w.label + " ", make("b", null, list.length + " 次"), " · ", make("span", "bad", "全部失败 · " + probeWhy(list.at(-1), budgetText)));
+    else sum.append(w.label + " ", make("b", null, list.length + " 次"), " · 失败 ", make(fails ? "span" : "b", fails ? "bad" : null, `${fails}（${(fails / list.length * 100).toFixed(1).replace(/\.0$/, "")}%）`), ` · 中位 ${fmtMs(st.p50)} · P95 ${fmtMs(st.p95)}` + (budgetText ? ` · 时限 ${budgetText}` : ""));
+    if (mins.length) sum.append(" · 请求 ", make("b", null, String(reqOk + reqBad)), reqBad ? make("span", "bad", `（失败 ${reqBad}）`) : "");
+    if (w.wrapped) sum.append(make("span", "muted", " · 内核只保留最近 240 次"));
+    chart.setAttribute("role", "img"); chart.setAttribute("aria-label", "探针历史：" + sum.textContent + "。左右方向键逐格查看");
+    // Hover / keyboard detail for one bucket.
+    const tipFor = b => {
+      const foMap = new Map(); marks.filter(m => m.t > b.from && m.t <= b.to).forEach(m => { const k2 = clock(m.t) + " · " + m.text; foMap.set(k2, (foMap.get(k2) || 0) + 1); });
+      const fo = [...foMap].map(([k2, n]) => k2 + (n > 1 ? ` ×${n}` : ""));
+      if (!b.items.length) return tipContent(clock(b.from).slice(0, 5) + " – " + clock(b.to).slice(0, 5), "此段没有探针", [], fo.join("\n"));
+      if (b.items.length === 1) { const p = b.items[0]; return tipContent(clock(p.t) + (p.source === "manual" ? " · 手动测试" : " · 定时探针"), p.ok ? `正常 · ${fmtMs(p.latency_ms)}` + (budgetMs && p.latency_ms > budgetMs / 2 ? "（偏慢，超过时限一半）" : "") + (p.http_status ? ` · HTTP ${p.http_status}` : "") : probeWhy(p, budgetText) + ` · ${fmtMs(p.latency_ms)}`, [], (fo.length ? fo.join("\n") + "\n" : "") + `连续 ${failThreshold} 次失败才降级；单次失败不改变选路`); }
+      const s2 = latencyStats(b.items), why = [...new Set(b.items.filter(p => !p.ok).map(p => probeWhy(p, budgetText)))];
+      return tipContent(clock(b.from).slice(0, 5) + " – " + clock(b.to).slice(0, 5), `${b.items.length} 次 · 失败 ${b.fails} · 中位 ${fmtMs(s2.p50)} · P95 ${fmtMs(s2.p95)}` + (b.items.some(p => p.source === "manual") ? " · 含手动测试" : ""), [], [why.length ? "失败原因：" + why.join("、") : "", ...fo].filter(Boolean).join("\n"));
+    };
+    const highlight = (i, x, y) => { r.strip.hover = i; buckets.forEach((b, j) => b.el.classList.toggle("hl", j === i)); if (i == null) { flowTip.hidden = true; return; } showFlowTip(tipFor(buckets[i]), x, y); };
+    const atBar = i => { const rc = buckets[i].el.getBoundingClientRect(); return [rc.left + rc.width / 2, chart.getBoundingClientRect().top]; };
+    chart.addEventListener("mouseenter", () => { r.strip.pointer = true; });
+    chart.addEventListener("mousemove", e => { r.strip.pointer = true; flowMouse = { x: e.clientX, y: e.clientY }; const rc = chart.getBoundingClientRect(), i = Math.max(0, Math.min(PROBE_BARS - 1, Math.floor((e.clientX - rc.left) / rc.width * PROBE_BARS))); if (i !== r.strip.hover || flowTip.hidden) highlight(i, e.clientX, e.clientY); else placeFlowTip(e.clientX, e.clientY); });
+    chart.addEventListener("mouseleave", () => { r.strip.pointer = false; flowMouse = null; highlight(null); });
+    chart.addEventListener("focus", () => { r.strip.focused = true; });
+    chart.addEventListener("blur", () => { if (r.strip.rebuilding) return; r.strip.focused = false; if (!r.strip.pointer) highlight(null); });
+    chart.addEventListener("keydown", e => {
+      if (e.key === "Escape" && r.strip.hover != null) { e.preventDefault(); e.stopPropagation(); highlight(null); return; }
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "End" && e.key !== "Home") return; e.preventDefault();
+      let i = r.strip.hover ?? PROBE_BARS; i = e.key === "Home" ? 0 : e.key === "End" ? PROBE_BARS - 1 : Math.max(0, Math.min(PROBE_BARS - 1, i + (e.key === "ArrowLeft" ? -1 : 1)));
+      highlight(i, ...atBar(i));
+    });
+    wrap.append(head, chart, req, axis, sum);
+    const hadFocus = r.strip.focused && r.strip.contains(document.activeElement) && document.activeElement.classList.contains("pchart");
+    r.strip.rebuilding = true; r.strip.replaceChildren(wrap); r.strip.rebuilding = false;
+    if (hadFocus) chart.focus({ preventScroll: true });
+    // A redraw while the pointer or keyboard is on a bar keeps that bar highlighted and the tooltip current.
+    if (r.strip.hover != null && (r.strip.pointer || hadFocus)) highlight(r.strip.hover, ...(r.strip.pointer && flowMouse ? [flowMouse.x, flowMouse.y] : atBar(r.strip.hover)));
+    else r.strip.hover = null;
+  }
+  // Last 60 minutes of a request_buckets array as fixed slots, oldest first.
+  function minuteSlots(list, n = 60) {
+    const now = Math.floor(Date.now() / 60e3), slots = Array.from({ length: n }, () => ({ ok: 0, bad: 0 }));
+    (list || []).forEach(b => { const i = n - 1 - (now - Math.floor(timeMs(b.minute) / 60e3)); if (i >= 0 && i < n) { slots[i].ok += b.success || 0; slots[i].bad += b.failed || 0; } });
+    return slots;
+  }
+  function spark(list, n, label) {
+    const slots = minuteSlots(list, n), el = make("span", "spark"), max = Math.max(1, ...slots.map(s => s.ok + s.bad));
+    slots.forEach(s => { const i = make("i"), okEl = make("u"), badEl = make("s"); okEl.style.height = (s.ok / max * 100) + "%"; badEl.style.height = s.bad ? Math.max(12, s.bad / max * 100) + "%" : "0"; i.append(okEl, badEl); el.append(i); });
+    const ok = slots.reduce((a, s) => a + s.ok, 0), bad = slots.reduce((a, s) => a + s.bad, 0);
+    el.setAttribute("role", "img"); el.setAttribute("aria-label", `${label}：请求 ${ok + bad} 次，失败 ${bad}`); el.title = `${label}每分钟请求 · 共 ${ok + bad} 次 · 失败 ${bad}\n蓝 = 成功，红 = 失败；按完成时间计，重启清零`;
+    return { el, ok, bad };
   }
   // ---------- Structured editors ----------
   function field(container, id, label, value = "", options = {}) {
