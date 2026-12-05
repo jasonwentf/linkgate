@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"linkgate/internal/app"
 )
 
 func TestLinkgateReleaseURL(t *testing.T) {
@@ -117,6 +119,40 @@ func TestTrayUpdateCachedFailuresAndMenuStates(t *testing.T) {
 				t.Fatalf("Retry-After ignored: %v", delay)
 			}
 		})
+	}
+}
+
+type testTrayUpdateInstaller struct{}
+
+func (testTrayUpdateInstaller) Channel() app.UpdateChannel                      { return app.UpdateWindowsInno }
+func (testTrayUpdateInstaller) Available(localSettings, trayUpdateStatus) error { return nil }
+func (testTrayUpdateInstaller) Start(context.Context, localSettings, trayUpdateSelection) error {
+	return nil
+}
+
+func TestTrayUpdateInstallRequiresMatchingSignedTransaction(t *testing.T) {
+	previous := platformUpdateInstaller
+	platformUpdateInstaller = testTrayUpdateInstaller{}
+	defer func() { platformUpdateInstaller = previous }()
+	candidate := app.UpdateCandidate{Channel: app.UpdateWindowsInno, Version: "1.2.3", Trust: app.UpdateTrustSigned}
+	s := trayUpdateStatus{State: "available", Latest: "1.2.3", InstallMethod: "inno",
+		Download:    &app.UpdateDownloadStatus{State: "verified", Candidate: &candidate},
+		Transaction: &app.UpdateTransactionStatus{ID: "selected", Phase: app.UpdateVerified, Candidate: candidate}}
+	if action, _ := s.action(localSettings{}); action != "install" {
+		t.Fatal(action)
+	}
+	s.Transaction.Candidate.Version = "1.2.4"
+	if action, _ := s.action(localSettings{}); action == "install" {
+		t.Fatal("mismatched transaction was actionable")
+	}
+	s.Transaction.Candidate = candidate
+	s.Transaction.Candidate.Trust = app.UpdateTrustSHA256
+	if action, _ := s.action(localSettings{}); action == "install" {
+		t.Fatal("checksum-only transaction was actionable")
+	}
+	text := updateConfirmationText(trayUpdateSelection{Version: candidate.Version}, 7)
+	if !strings.Contains(text, "将中断正在转发请求") || !strings.Contains(text, "当前在途：7") || !strings.Contains(text, "v1.2.3") {
+		t.Fatal(text)
 	}
 }
 

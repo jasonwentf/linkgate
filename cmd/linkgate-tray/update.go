@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"linkgate/internal/app"
 )
 
 const (
@@ -22,12 +24,17 @@ const (
 )
 
 type trayUpdateStatus struct {
-	State      string           `json:"state"`
-	Latest     string           `json:"latest"`
-	ReleaseURL string           `json:"release_url"`
-	AssetReady *bool            `json:"asset_ready"`
-	Error      *trayUpdateError `json:"error"`
-	Message    string           `json:"message"`
+	State         string                       `json:"state"`
+	Latest        string                       `json:"latest"`
+	ReleaseURL    string                       `json:"release_url"`
+	AssetReady    *bool                        `json:"asset_ready"`
+	Error         *trayUpdateError             `json:"error"`
+	Message       string                       `json:"message"`
+	InstallMethod string                       `json:"install_method"`
+	Download      *app.UpdateDownloadStatus    `json:"download,omitempty"`
+	Transaction   *app.UpdateTransactionStatus `json:"transaction,omitempty"`
+	LocalAction   string                       `json:"-"`
+	Notice        string                       `json:"-"`
 }
 
 type trayUpdateError struct {
@@ -40,6 +47,13 @@ func updateFailure(kind, message string) trayUpdateStatus {
 }
 
 func (s trayUpdateStatus) menuText() (string, string) {
+	if info, ok := s.workflowMenuText(); ok {
+		release := ""
+		if isLinkgateReleaseURL(s.ReleaseURL) {
+			release = "打开发布页"
+		}
+		return info, release
+	}
 	switch s.State {
 	case "checking":
 		return "正在检查…", ""
@@ -142,7 +156,7 @@ func requestTrayUpdate(ctx context.Context, c client, method, path string) (tray
 		return updateFailure("parse", "无法读取内核返回的更新结果"), 0
 	}
 	switch s.State {
-	case "checking", "uptodate", "error":
+	case "idle", "checking", "uptodate", "error":
 	case "available":
 		if s.Latest == "" || !isLinkgateReleaseURL(s.ReleaseURL) {
 			return updateFailure("parse", "新版信息缺少有效的版本或发布页链接"), 0

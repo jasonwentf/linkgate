@@ -132,6 +132,7 @@ func (c *client) reload() error {
 
 type localSettings struct {
 	configPath    string
+	dataDir       string
 	adminOverride string
 	adminAddr     string
 	adminListen   string
@@ -218,6 +219,13 @@ func readSettings(configPath, adminOverride string, initialize bool) localSettin
 		}
 	}
 
+	s.dataDir = expand(partial.DataDir)
+	if s.dataDir == "" {
+		home, err := os.UserHomeDir()
+		if err == nil {
+			s.dataDir = filepath.Join(home, ".linkgate")
+		}
+	}
 	if t := strings.TrimSpace(os.Getenv("LINKGATE_TOKEN")); t != "" {
 		s.token = t
 		return s
@@ -427,6 +435,8 @@ type tray struct {
 	mUpdate       *systray.MenuItem
 	mUpdateInfo   *systray.MenuItem
 	mRelease      *systray.MenuItem
+	mUpdateAction *systray.MenuItem
+	mUpdateNote   *systray.MenuItem
 	mQuit         *systray.MenuItem
 	mQuitStop     *systray.MenuItem
 }
@@ -502,6 +512,11 @@ func (t *tray) onReady() {
 	t.mUpdateInfo.Hide()
 	t.mRelease = systray.AddMenuItem("", "在默认浏览器打开发布页")
 	t.mRelease.Hide()
+	t.mUpdateAction = systray.AddMenuItem("", "")
+	t.mUpdateAction.Hide()
+	t.mUpdateNote = systray.AddMenuItem("", "")
+	t.mUpdateNote.Disable()
+	t.mUpdateNote.Hide()
 	systray.AddSeparator()
 	t.mQuit = systray.AddMenuItem("退出托盘", "只退出托盘，内核继续运行")
 	t.mQuitStop = systray.AddMenuItem("退出并停止内核", "停止当前安装的内核，会中断正在转发的请求")
@@ -519,6 +534,7 @@ const (
 	showConfig
 	checkUpdate
 	showRelease
+	updateWorkflow
 	quitTray
 	quitAndStop
 )
@@ -549,6 +565,8 @@ func (t *tray) captureClicks(ctx context.Context) <-chan trayAction {
 				action = showConfig
 			case <-t.mUpdate.ClickedCh:
 				action = checkUpdate
+			case <-t.mUpdateAction.ClickedCh:
+				action = updateWorkflow
 			case <-t.mRelease.ClickedCh:
 				action = showRelease
 			case <-t.mQuit.ClickedCh:
@@ -574,13 +592,34 @@ func (t *tray) loop() {
 	clicks := t.captureClicks(ctx)
 	updateResults := make(chan trayUpdateStatus, 1)
 	var update trayUpdateStatus
+	busyUpdate := false
+	var handoffAt time.Time
 	trayLog("托盘启动")
 	t.refresh(true)
+	update = localTrayTransaction(update, t.settings)
+	if update.Transaction != nil {
+		t.showUpdate(update)
+	}
 	for {
 		select {
 		case <-tick.C:
-			t.refresh(runtime.GOOS == "darwin")
+			t.refresh(runtime.GOOS == "darwin" && !update.installing())
+			if !busyUpdate && (platformUpdateInstaller != nil || update.Transaction != nil) {
+				if update.LocalAction == "handoff" && time.Since(handoffAt) > 60*time.Second {
+					update.LocalAction = ""
+					update.Notice = "本机执行器未开始切换；服务未执行重启，请检查后重试"
+				}
+				busyUpdate = true
+				c, previous, settings := *t.cli, update, t.settings
+				go func() { updateResults <- refreshTrayUpdate(ctx, c, previous, settings) }()
+			}
 		case update = <-updateResults:
+			busyUpdate = false
+			if update.LocalAction != "handoff" {
+				handoffAt = time.Time{}
+			} else if handoffAt.IsZero() {
+				handoffAt = time.Now()
+			}
 			kind := ""
 			if update.Error != nil {
 				kind = update.Error.Kind
@@ -590,6 +629,9 @@ func (t *tray) loop() {
 		case action := <-clicks:
 			switch action {
 			case retryConnection:
+				if update.installing() || update.LocalAction == "confirm" {
+					continue
+				}
 				trayLog("菜单：重试连接")
 				t.refresh(true)
 			case restoreService:
@@ -602,6 +644,9 @@ func (t *tray) loop() {
 					t.setInfo("打开面板失败: " + err.Error())
 				}
 			case reloadConfig:
+				if update.installing() || update.LocalAction == "confirm" {
+					continue
+				}
 				trayLog("菜单：重新加载配置")
 				if err := t.cli.reload(); err != nil {
 					trayLog("重新加载配置失败")
@@ -616,27 +661,50 @@ func (t *tray) loop() {
 					t.setInfo("打开配置文件失败: " + err.Error())
 				}
 			case checkUpdate:
-				if update.State == "checking" {
+				if busyUpdate || update.State == "checking" || update.installing() || update.downloading() {
 					continue
 				}
 				trayLog("菜单：检查更新")
 				update = trayUpdateStatus{State: "checking"}
+				busyUpdate = true
 				t.showUpdate(update)
 				c := *t.cli // Refresh may change its base or token while the worker is polling.
 				go func() { updateResults <- checkTrayUpdates(ctx, c) }()
+			case updateWorkflow:
+				if busyUpdate {
+					continue
+				}
+				action, _ := update.action(t.settings)
+				if action == "" {
+					continue
+				}
+				busyUpdate = true
+				previous, settings, c := update, t.settings, *t.cli
+				update.LocalAction, update.Notice = action, ""
+				if action == "install" {
+					update.LocalAction = "confirm"
+				}
+				t.showUpdate(update)
+				go func() { updateResults <- runTrayUpdateAction(ctx, c, settings, previous, action) }()
 			case showRelease:
-				if update.State == "available" {
+				if link := updateReleaseLink(update); link != "" {
 					trayLog("菜单：打开发布页")
-					if err := openDefault(update.ReleaseURL); err != nil {
+					if err := openDefault(link); err != nil {
 						trayLog("打开发布页失败")
 						t.mUpdateInfo.SetTitle("无法打开发布页，请重试")
 					}
 				}
 			case quitTray:
+				if update.installing() || update.LocalAction == "confirm" {
+					continue
+				}
 				trayLog("菜单：只退出托盘")
 				systray.Quit()
 				return
 			case quitAndStop:
+				if update.installing() || update.LocalAction == "confirm" {
+					continue
+				}
 				trayLog("菜单：退出并停止内核")
 				if err := stopKernel(t); err != nil {
 					trayLog("内核未停止")
@@ -654,14 +722,31 @@ func (t *tray) loop() {
 
 func (t *tray) showUpdate(s trayUpdateStatus) {
 	info, release := s.menuText()
-	if s.State == "checking" {
+	if s.State == "checking" || s.installing() || s.downloading() || s.LocalAction != "" {
 		t.mUpdate.Disable()
 	} else {
 		t.mUpdate.Enable()
 	}
 	t.mUpdateInfo.SetTitle(truncate(info, 88))
 	t.mUpdateInfo.SetTooltip(info)
-	t.mUpdateInfo.Show()
+	if info == "" {
+		t.mUpdateInfo.Hide()
+	} else {
+		t.mUpdateInfo.Show()
+	}
+	if _, label := s.action(t.settings); label != "" {
+		t.mUpdateAction.SetTitle(label)
+		t.mUpdateAction.Show()
+	} else {
+		t.mUpdateAction.Hide()
+	}
+	if note := s.availabilityNotice(t.settings); note != "" && (s.State == "available" || s.Transaction != nil && s.Transaction.Phase == app.UpdateVerified) {
+		t.mUpdateNote.SetTitle(truncate(note, 88))
+		t.mUpdateNote.SetTooltip(note)
+		t.mUpdateNote.Show()
+	} else {
+		t.mUpdateNote.Hide()
+	}
 	if release == "" {
 		t.mRelease.Hide()
 	} else {
@@ -866,6 +951,9 @@ func truncate(s string, n int) string {
 }
 
 func main() {
+	if platformUpdateEarlyMain() {
+		return
+	}
 	configPath := flag.String("config", defaultConfigPath(), "配置文件路径（默认 LINKGATE_CONFIG 或 ~/.linkgate/config.yaml）")
 	adminAddr := flag.String("admin", "", "管理接口地址，覆盖配置里的 admin.listen（也可用 LINKGATE_ADMIN）")
 	once := flag.Bool("once", false, "只拉取一次状态并打印菜单摘要，然后退出（用于排查）")
