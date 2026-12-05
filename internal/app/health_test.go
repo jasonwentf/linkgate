@@ -102,7 +102,7 @@ func TestManualProbeEventsUseStateRing(t *testing.T) {
 	}
 	// Background failure below/at a threshold and repeated failures never add
 	// probe events, and request traffic cannot evict the manual audit trail.
-	monitor.probeOne(context.Background(), cfg, "test", cfg.Groups[0].Upstreams[0])
+	monitor.probeOne(context.Background(), cfg, "test", cfg.Groups[0].Upstreams[0], false)
 	for i := 0; i < 150; i++ {
 		events.Add(Event{Kind: "request", Level: "warn", Group: "test", Message: "request failed"})
 	}

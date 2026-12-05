@@ -63,6 +63,7 @@ type UpstreamState struct {
 	LastProbeError   string              `json:"last_probe_error,omitempty"`
 	LastProbeReason  string              `json:"last_probe_reason,omitempty"`
 	EffectivePolicy  EffectiveLinePolicy `json:"effective_policy"`
+	ProbeWindow      *ProbeWindow        `json:"probe_window,omitempty"`
 
 	LastRequestAt      time.Time `json:"last_request_at,omitempty"`
 	LastRequestLatency int64     `json:"last_request_latency_ms"`
@@ -100,6 +101,7 @@ type upstreamRuntime struct {
 	UpstreamState
 	// identity 是“这条线路还是不是原来那条”的指纹，见 upstreamIdentity。
 	identity string
+	probes   probeRing
 }
 
 // stateTable 是某一代配置的整张运行时状态表。
@@ -122,10 +124,11 @@ func (t *stateTable) line(group, name string) *upstreamRuntime {
 
 // Store 保存当前代的线路运行时状态，线程安全。
 type Store struct {
-	mu    sync.RWMutex
-	cfg   *Config
-	th    Thresholds
-	table *stateTable
+	mu       sync.RWMutex
+	cfg      *Config
+	th       Thresholds
+	table    *stateTable
+	probeSeq uint64 // process-local cursor; never reused across identity changes
 }
 
 // NewStore 依据配置创建状态表。
@@ -177,8 +180,10 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 				st.Status = StatusDisabled
 			}
 			identity := upstreamIdentity(g, u)
+			runtime := &upstreamRuntime{identity: identity}
 			if old != nil {
 				if old := old.line(g.Name, u.Name); old != nil && old.identity == identity {
+					runtime.probes = old.probes
 					st.RequestsOK = old.RequestsOK
 					st.RequestsFailed = old.RequestsFailed
 					st.FailoversOut = old.FailoversOut
@@ -209,7 +214,8 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 					}
 				}
 			}
-			m[u.Name] = &upstreamRuntime{UpstreamState: st, identity: identity}
+			runtime.UpstreamState = st
+			m[u.Name] = runtime
 		}
 		newRuntimes[g.Name] = m
 	}
@@ -463,18 +469,24 @@ func (s *Store) RecordProbe(group, name string, ok bool, latency time.Duration, 
 	if ok {
 		class = "healthy"
 	}
-	s.RecordProbeResult(group, name, ProbeResult{OK: ok, Reach: ok, Class: class, LatencyMS: latency.Milliseconds(), Error: errMsg})
+	s.RecordProbeResult(group, name, ProbeResult{OK: ok, Reach: ok, Class: class, LatencyMS: latency.Milliseconds(), Error: errMsg}, false)
 }
 
-func (s *Store) RecordProbeResult(group, name string, result ProbeResult) {
+func (s *Store) RecordProbeResult(group, name string, result ProbeResult, manual bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rt := s.get(group, name)
-	if rt == nil || !rt.Enabled {
+	if rt == nil || (!rt.Enabled && !manual) {
 		return
 	}
+	at := rt.observationTime()
+	s.probeSeq++
+	rt.probes.add(s.probeSeq, at, result, manual)
+	if !rt.Enabled {
+		return // Testing a disabled line must not change its live health state.
+	}
 	rt.Reach, rt.Class, rt.HTTPStatus = result.Reach, result.Class, result.HTTPStatus
-	rt.LastProbeAt = rt.observationTime()
+	rt.LastProbeAt = at
 	rt.LastProbeLatency = result.LatencyMS
 	rt.LastProbeReason = result.Reason
 	if result.OK {
@@ -575,9 +587,18 @@ func (s *Store) SetEnabled(group, name string, enabled bool) {
 
 // Snapshot 返回可用于 JSON 序列化的完整快照。
 func (s *Store) Snapshot(cfg *Config) []GroupState {
+	return s.snapshot(cfg, false)
+}
+
+// Trends are computed only for the status endpoint, not selection, cooldown or /stats.
+func (s *Store) snapshot(cfg *Config, includeTrends bool) []GroupState {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	var now time.Time
+	if includeTrends {
+		now = time.Now().UTC()
+	}
 	out := make([]GroupState, 0, len(cfg.Groups))
 	for gi := range cfg.Groups {
 		g := &cfg.Groups[gi]
@@ -593,6 +614,10 @@ func (s *Store) Snapshot(cfg *Config) []GroupState {
 				continue
 			}
 			state := rt.UpstreamState
+			if includeTrends {
+				window := rt.probes.window(now.Add(-probeWindowDuration))
+				state.ProbeWindow = &window
+			}
 			state.EffectivePolicy.FailureStatuses = slices.Clone(state.EffectivePolicy.FailureStatuses)
 			gs.Upstreams = append(gs.Upstreams, state)
 			if gs.Active == "" && rt.Enabled && rt.Status != StatusUnhealthy {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -114,7 +115,7 @@ func (m *HealthMonitor) probeAll(ctx context.Context) {
 			wg.Add(1)
 			go func(group string, up UpstreamConfig) {
 				defer wg.Done()
-				m.probeOne(ctx, cfg, group, up)
+				m.probeOne(ctx, cfg, group, up, false)
 			}(g.Name, u)
 		}
 	}
@@ -150,17 +151,43 @@ type ProbeResult struct {
 	Reason          string               `json:"reason,omitempty"`
 	EffectivePolicy *EffectiveLinePolicy `json:"effective_policy,omitempty"`
 	latency         time.Duration
+	historyReason   string // non-certificate category, kept out of the legacy result JSON
 }
 
 func unreachableProbe(latency time.Duration, msg string) ProbeResult {
-	return ProbeResult{Class: "unreachable", LatencyMS: latency.Milliseconds(), latency: latency, Error: redactURLText(msg)}
+	return ProbeResult{Class: "unreachable", LatencyMS: latency.Milliseconds(), latency: latency, Error: redactURLText(msg), historyReason: "configuration"}
 }
 
 func unreachableProbeError(latency time.Duration, err error) ProbeResult {
 	reason := certificateErrorReason(err)
 	result := unreachableProbe(latency, formatUpstreamError(err, reason))
 	result.Reason = reason
+	if reason == "" {
+		result.historyReason = probeTransportReason(err)
+	}
 	return result
+}
+
+func probeTransportReason(err error) string {
+	var netErr net.Error
+	var dnsErr *net.DNSError
+	var opErr *net.OpError
+	var tlsHeader tls.RecordHeaderError
+	var tlsAlert tls.AlertError
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+		return "timeout"
+	case errors.As(err, &dnsErr):
+		return "dns"
+	case errors.As(err, &tlsHeader), errors.As(err, &tlsAlert):
+		return "tls"
+	case errors.As(err, &opErr) && opErr.Op == "dial":
+		return "connect"
+	default:
+		return "other"
+	}
 }
 
 func responseClass(code int) string {
@@ -194,7 +221,7 @@ func (m *HealthMonitor) ProbeNowResult(group, name string) ProbeResult {
 	if u == nil {
 		return unreachableProbe(0, "未知的线路")
 	}
-	return m.probeOne(context.Background(), cfg, group, *u)
+	return m.probeOne(context.Background(), cfg, group, *u, true)
 }
 
 // Probe dispatch is independent from the forwarding engine.
@@ -234,7 +261,7 @@ func effectiveProbe(cfg *Config, u UpstreamConfig) (ProbeConfig, EffectiveLinePo
 	return p, policy
 }
 
-func (m *HealthMonitor) probeOne(ctx context.Context, cfg *Config, group string, u UpstreamConfig) ProbeResult {
+func (m *HealthMonitor) probeOne(ctx context.Context, cfg *Config, group string, u UpstreamConfig, manual bool) ProbeResult {
 	p, policy := effectiveProbe(cfg, u)
 	var probe healthProbe = httpHealthProbe{}
 	if p.Type == "tcp_connect" {
@@ -254,7 +281,7 @@ func (m *HealthMonitor) probeOne(ctx context.Context, cfg *Config, group string,
 		return result
 	}
 	prev := m.store.Status(group, u.Name)
-	m.store.RecordProbeResult(group, u.Name, result)
+	m.store.RecordProbeResult(group, u.Name, result, manual)
 	now := m.store.Status(group, u.Name)
 	if prev != now {
 		level := "info"
@@ -303,7 +330,9 @@ func (m *HealthMonitor) logProbeResult(ctx context.Context, group, name string, 
 var errProbeBudgetExhausted = errors.New("probe total budget exhausted")
 
 func probeBudgetExhausted(latency, timeout time.Duration) ProbeResult {
-	return unreachableProbe(latency, fmt.Sprintf("context deadline exceeded (probe total budget %s exhausted)", timeout))
+	result := unreachableProbe(latency, fmt.Sprintf("context deadline exceeded (probe total budget %s exhausted)", timeout))
+	result.historyReason = "timeout"
+	return result
 }
 
 // The probe context owns the total deadline. A phase may impose an earlier

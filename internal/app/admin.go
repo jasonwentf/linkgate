@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -126,6 +127,7 @@ func (a *AdminServer) Handler() http.Handler {
 	mux.HandleFunc("/__linkgate/v1/groups", a.auth(a.handleGroups))
 	mux.HandleFunc("/__linkgate/v1/groups/", a.auth(a.handleGroupUpstreams))
 	mux.HandleFunc("/__linkgate/v1/probe", a.auth(a.handleProbe))
+	mux.HandleFunc("/__linkgate/v1/probes", a.auth(a.handleProbes))
 	mux.HandleFunc("/__linkgate/v1/toggle", a.auth(a.handleToggle))
 	mux.HandleFunc("/__linkgate/v1/reload", a.auth(a.handleReload))
 	mux.HandleFunc("/__linkgate/ui", a.handleUI)
@@ -254,7 +256,7 @@ func (a *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		UI             UIConfig     `json:"ui"`
 		PendingRestart []string     `json:"pending_restart"`
 	}
-	groups := a.store.Snapshot(cfg)
+	groups := a.store.snapshot(cfg, true)
 	sortServiceStates(groups, cfg.UI)
 	writeJSON(w, http.StatusOK, status{
 		Version:        ver,
@@ -391,6 +393,57 @@ func (a *AdminServer) handleProbe(w http.ResponseWriter, r *http.Request) {
 	a.events.Add(Event{Level: level, Kind: "probe", Group: group, Upstream: name,
 		Status: result.HTTPStatus, DurationMS: result.LatencyMS, Message: message})
 	writeJSON(w, http.StatusOK, result)
+}
+
+func (a *AdminServer) handleProbes(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 GET"})
+		return
+	}
+	q := r.URL.Query()
+	group, name := q.Get("group"), q.Get("upstream")
+	if group == "" || name == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "必须指定 group 和 upstream"})
+		return
+	}
+	var since time.Time
+	switch q.Get("window") {
+	case "", "1h":
+		since = time.Now().Add(-probeWindowDuration)
+	case "15m":
+		since = time.Now().Add(-15 * time.Minute)
+	case "run":
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "window 只支持 15m/1h/run"})
+		return
+	}
+	limit := probeHistoryCapacity
+	if q.Has("limit") {
+		n, err := strconv.ParseUint(q.Get("limit"), 10, 64)
+		if err != nil || n == 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "limit 必须为正整数"})
+			return
+		}
+		limit = int(min(n, probeHistoryCapacity))
+	}
+	var after *uint64
+	if q.Has("after") {
+		seq, err := strconv.ParseUint(q.Get("after"), 10, 64)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "after 必须为非负整数"})
+			return
+		}
+		after = &seq
+	}
+	a.gate.RLock()
+	page, ok := a.store.queryProbes(group, name, since, after, limit)
+	a.gate.RUnlock()
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "没有这条线路"})
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
 }
 
 func (a *AdminServer) handleToggle(w http.ResponseWriter, r *http.Request) {

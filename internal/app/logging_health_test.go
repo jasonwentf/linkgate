@@ -46,7 +46,7 @@ func TestProbeFailureLogsCompressRepeats(t *testing.T) {
 	monitor := NewHealthMonitor(cfg, store, events, slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	for _, code := range []int{503, 503, 503, 503, 502, 204, 503} {
 		status.Store(int32(code))
-		monitor.probeOne(context.Background(), cfg, "test", cfg.Groups[0].Upstreams[0])
+		monitor.probeOne(context.Background(), cfg, "test", cfg.Groups[0].Upstreams[0], false)
 	}
 	decoder := json.NewDecoder(&logs)
 	wantLevels := []string{"WARN", "WARN", "DEBUG", "DEBUG", "WARN", "INFO", "WARN"}
@@ -89,12 +89,12 @@ func TestProbeFailureLogsRetainIntermittentFailuresAtInfo(t *testing.T) {
 	monitor := NewHealthMonitor(cfg, store, events, slog.New(slog.NewJSONHandler(&logs, nil)))
 	for _, code := range []int{204, 503, 503, 204, 503} {
 		status.Store(int32(code))
-		monitor.probeOne(context.Background(), cfg, "test", cfg.Groups[0].Upstreams[0])
+		monitor.probeOne(context.Background(), cfg, "test", cfg.Groups[0].Upstreams[0], false)
 	}
 	// A different upstream and a new config generation must each warn anew.
-	monitor.probeOne(context.Background(), cfg, "test", cfg.Groups[0].Upstreams[1])
+	monitor.probeOne(context.Background(), cfg, "test", cfg.Groups[0].Upstreams[1], false)
 	monitor.Update(cfg)
-	monitor.probeOne(context.Background(), cfg, "test", cfg.Groups[0].Upstreams[0])
+	monitor.probeOne(context.Background(), cfg, "test", cfg.Groups[0].Upstreams[0], false)
 	decoder := json.NewDecoder(&logs)
 	for i, level := range []string{"WARN", "INFO", "WARN", "WARN", "WARN"} {
 		var record map[string]any
