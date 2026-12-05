@@ -169,7 +169,7 @@ func TestTrayShowsPortOrTokenMismatchForUnauthorized(t *testing.T) {
 }
 
 func TestTrayVersionDefaultAndLdflags(t *testing.T) {
-	if version != "0.4.3" || version != app.Version {
+	if version != "0.4.4" || version != app.Version {
 		t.Fatalf("tray=%s app=%s", version, app.Version)
 	}
 	bin := filepath.Join(t.TempDir(), "linkgate-tray")
