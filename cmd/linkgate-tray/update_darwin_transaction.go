@@ -224,6 +224,28 @@ func (u *darwinManualUpdate) observeFiles(j app.UpdateJournal) (bool, error) {
 	return original, nil
 }
 
+func (u *darwinManualUpdate) recover(ctx context.Context, tx *app.UpdateTransaction) error {
+	hooks := u.recoveryHooks()
+	observe, restore := hooks.Observe, hooks.Restore
+	var detail error
+	hooks.Observe = func(ctx context.Context, j app.UpdateJournal) (app.UpdateRecoveryObservation, error) {
+		observation, err := observe(ctx, j)
+		detail = err
+		return observation, err
+	}
+	hooks.Restore = func(ctx context.Context, j app.UpdateJournal) error {
+		detail = restore(ctx, j)
+		return detail
+	}
+	err := tx.Recover(ctx, hooks)
+	if err != nil {
+		if j := tx.Journal(); j != nil && j.Phase == app.UpdateManualRepair && j.Failure != "" {
+			return fmt.Errorf("%w (%s)", errors.Join(err, detail), j.Failure)
+		}
+	}
+	return err
+}
+
 func (u *darwinManualUpdate) recoveryHooks() app.UpdateRecoveryHooks {
 	return app.UpdateRecoveryHooks{
 		Observe: func(ctx context.Context, j app.UpdateJournal) (app.UpdateRecoveryObservation, error) {
@@ -291,7 +313,7 @@ func (u *darwinManualUpdate) restore(ctx context.Context, j app.UpdateJournal) e
 		return err
 	}
 	if err := u.stop(ctx, state); err != nil {
-		return err
+		return fmt.Errorf("停止待恢复服务失败: %w", err)
 	}
 	for _, entry := range u.files() {
 		_, present := files[entry.name]
@@ -305,7 +327,7 @@ func (u *darwinManualUpdate) restore(ctx context.Context, j app.UpdateJournal) e
 		}
 	}
 	if err := u.bootstrap(ctx, u.kernelLabel); err != nil {
-		return err
+		return fmt.Errorf("启动原内核失败: %w", err)
 	}
 	ready, cancel := context.WithTimeout(ctx, app.UpdateHealthBudget)
 	defer cancel()
@@ -325,7 +347,7 @@ func (u *darwinManualUpdate) restore(ctx context.Context, j app.UpdateJournal) e
 		return err
 	}
 	if err := darwinCheckRollbackHealth(ready, expected, beforeTray, probe); err != nil {
-		return err
+		return fmt.Errorf("恢复后原内核未通过健康核验: %w", err)
 	}
 	return u.startTray(ready, *j.Baseline)
 }
@@ -359,7 +381,7 @@ func (u *darwinManualUpdate) execute(ctx context.Context, id string, recoverOnly
 		return fmt.Errorf("没有匹配的 macOS 手工更新事务")
 	}
 	if j.Phase == app.UpdateCommitted || j.Phase == app.UpdateRestored || j.Phase == app.UpdateManualRepair {
-		return tx.Recover(ctx, u.recoveryHooks())
+		return u.recover(ctx, tx)
 	}
 	if _, err := darwinUpdateOwned(u.agentDir, true); err != nil {
 		return err
@@ -374,7 +396,7 @@ func (u *darwinManualUpdate) execute(ctx context.Context, id string, recoverOnly
 	}
 	defer unix.Flock(int(lock.Fd()), unix.LOCK_UN)
 	if j.Phase != app.UpdateVerified || recoverOnly {
-		return tx.Recover(ctx, u.recoveryHooks())
+		return u.recover(ctx, tx)
 	}
 	verified, err := tx.Verified()
 	if err != nil {
@@ -393,11 +415,11 @@ func (u *darwinManualUpdate) execute(ctx context.Context, id string, recoverOnly
 	}
 	j = tx.Journal()
 	if original, err := u.observeFiles(*j); err != nil || !original {
-		return tx.Recover(ctx, u.recoveryHooks())
+		return u.recover(ctx, tx)
 	}
 	check, err := u.inspect(ctx)
 	if err != nil || check != state {
-		return tx.Recover(ctx, u.recoveryHooks())
+		return u.recover(ctx, tx)
 	}
 	if err := tx.StartSwitch(); err != nil {
 		return err
@@ -407,7 +429,7 @@ func (u *darwinManualUpdate) execute(ctx context.Context, id string, recoverOnly
 		// first one must not prevent the one offline recovery attempt.
 		recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 90*time.Second)
 		defer cancel()
-		if restoreErr := tx.Recover(recovery, u.recoveryHooks()); restoreErr != nil {
+		if restoreErr := u.recover(recovery, tx); restoreErr != nil {
 			return errors.Join(err, restoreErr)
 		}
 		return fmt.Errorf("更新未完成，已恢复并验证原安装: %w", err)

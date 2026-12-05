@@ -30,7 +30,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var errDarwinUpdateProcessGone = errors.New("launchd process already exited")
+var (
+	errDarwinUpdateProcessGone      = errors.New("launchd process already exited")
+	errDarwinUpdateProcessUnsettled = errors.New("launchd process identity not ready")
+)
 
 type darwinUpdatePlist struct {
 	darwinTrayAgent
@@ -213,6 +216,20 @@ func (u *darwinManualUpdate) verifyPlist(p darwinUpdatePlist, label, binary stri
 
 // Read only identity fields from launchctl print, targeting the explicit GUI domain.
 func (u *darwinManualUpdate) job(ctx context.Context, label string, plist darwinUpdatePlist) (app.UpdateProcessIdentity, bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	for {
+		proc, loaded, err := u.readJob(ctx, label, plist)
+		if !errors.Is(err, errDarwinUpdateProcessUnsettled) {
+			return proc, loaded, err
+		}
+		if err := darwinUpdateWait(ctx, 35*time.Millisecond); err != nil {
+			return proc, loaded, fmt.Errorf("无法核验 LaunchAgent 进程身份: %w", err)
+		}
+	}
+}
+
+func (u *darwinManualUpdate) readJob(ctx context.Context, label string, plist darwinUpdatePlist) (app.UpdateProcessIdentity, bool, error) {
 	var empty app.UpdateProcessIdentity
 	data, err := u.command(ctx, "/bin/launchctl", "print", u.domain()+"/"+label)
 	if darwinUpdateAbsent(err) {
@@ -288,7 +305,7 @@ func darwinUpdateBirth(pid int) (string, uint32, error) {
 	}
 	born := p.Proc.P_starttime
 	if born.Sec <= 0 {
-		return "", 0, fmt.Errorf("无法核验进程启动时间")
+		return "", 0, errDarwinUpdateProcessUnsettled
 	}
 	return fmt.Sprintf("%d:%d:%d", pid, born.Sec, born.Usec), p.Eproc.Pcred.P_ruid, nil
 }
@@ -307,6 +324,9 @@ func darwinUpdateProcess(pid int, path string) (app.UpdateProcessIdentity, error
 	}
 	if instance != second {
 		return empty, errDarwinUpdateProcessGone
+	}
+	if n <= 0 && uid == uint32(os.Getuid()) {
+		return empty, errDarwinUpdateProcessUnsettled
 	}
 	if n <= 0 || n >= len(buf) || string(bytes.TrimRight(buf[:n], "\x00")) != path || uid != uint32(os.Getuid()) {
 		return empty, fmt.Errorf("LaunchAgent 进程的实际执行路径或用户不匹配")
@@ -381,7 +401,12 @@ func darwinUpdateListenerOwned(out []byte, pid int, endpoint, port string) bool 
 
 func (u *darwinManualUpdate) bootout(ctx context.Context, label string) error {
 	_, err := u.command(ctx, "/bin/launchctl", "bootout", u.domain()+"/"+label)
-	if darwinUpdateAbsent(err) {
+	if err == nil || darwinUpdateAbsent(err) {
+		return nil
+	}
+	// A job exiting during bootout can make launchctl report a generic
+	// error. Treat it as stopped only if a new query confirms absence.
+	if _, printErr := u.command(ctx, "/bin/launchctl", "print", u.domain()+"/"+label); darwinUpdateAbsent(printErr) {
 		return nil
 	}
 	return err
@@ -406,7 +431,7 @@ func (u *darwinManualUpdate) stop(ctx context.Context, current darwinUpdateRunti
 			if errors.Is(err, errDarwinUpdateProcessGone) || (err == nil && birth != p.Instance) {
 				break
 			}
-			if err != nil {
+			if err != nil && !errors.Is(err, errDarwinUpdateProcessUnsettled) {
 				return err
 			}
 			if err := darwinUpdateWait(ctx, 100*time.Millisecond); err != nil {

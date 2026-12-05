@@ -71,6 +71,18 @@ func TestDarwinUpdateListenerOwnership(t *testing.T) {
 	}
 }
 
+func darwinTestListen() (net.Listener, error) {
+	// Keep fixture listeners outside macOS outgoing ephemeral ranges. The
+	// listener is intentionally absent during the failed-release window.
+	for i := range 100 {
+		port := 20000 + (os.Getpid()+i*31)%15000
+		if l, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port))); err == nil {
+			return l, nil
+		}
+	}
+	return nil, fmt.Errorf("no isolated test port available")
+}
+
 func TestDarwinUpdateAquaEndToEnd(t *testing.T) {
 	if os.Getenv("LINKGATE_TEST_AQUA_UPDATE") != "1" {
 		t.Skip("set LINKGATE_TEST_AQUA_UPDATE=1 in an Aqua session to launch isolated jobs")
@@ -94,11 +106,11 @@ func TestDarwinUpdateAquaEndToEnd(t *testing.T) {
 	defer cancel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "isolated-route-ok") }))
 	defer upstream.Close()
-	adminListener, err := net.Listen("tcp4", "127.0.0.1:0")
+	adminListener, err := darwinTestListen()
 	if err != nil {
 		t.Fatal(err)
 	}
-	routeListener, err := net.Listen("tcp4", "127.0.0.1:0")
+	routeListener, err := darwinTestListen()
 	if err != nil {
 		adminListener.Close()
 		t.Fatal(err)
