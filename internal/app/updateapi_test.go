@@ -244,6 +244,58 @@ func TestUpdateDownloadedTransactionBlocksOtherCandidate(t *testing.T) {
 	}
 }
 
+func TestUpdateDownloadShowsProgressAndCancelsWithoutJournal(t *testing.T) {
+	a := updateTestAdmin(t, "1.0.0")
+	body := []byte(strings.Repeat("package", 8192))
+	name, _ := updateTarget(UpdateWindowsInno, "windows", "amd64", "1.2.3")
+	streaming := make(chan struct{})
+	stop := make(chan struct{})
+	defer close(stop)
+	fetcher, selection := updateTestFetcher(t, UpdateWindowsInno, body, nil, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, ".sha256") {
+			fmt.Fprintf(w, "%s  %s\n", updateTestDigest(body), name)
+			return
+		}
+		w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+		_, _ = w.Write(body[:16384])
+		w.(http.Flusher).Flush()
+		close(streaming)
+		select {
+		case <-r.Context().Done():
+		case <-stop:
+		}
+	})
+	updateDownloadTestPrepare(t, a, fetcher, selection)
+	expectCode(t, updateDownloadRequest(a, `{"channel":"windows-inno"}`), http.StatusAccepted)
+	select {
+	case <-streaming:
+	case <-time.After(3 * time.Second):
+		t.Fatal("package body did not begin")
+	}
+	seen := false
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); {
+		status := updateTestStatus(t, adminRequest(a, http.MethodGet, updateTestPath+"status", ""), http.StatusOK)
+		if status.Download.Received > 0 && status.Download.Received < status.Download.Total && status.Download.Total == int64(len(body)) {
+			seen = true
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if !seen {
+		t.Fatal("partial package progress not reported")
+	}
+	r := httptest.NewRequest(http.MethodDelete, "http://127.0.0.1:8766"+updateTestPath+"download", nil)
+	r.RemoteAddr = "127.0.0.1:41800"
+	r.Header.Set("X-Linkgate-Token", a.Token())
+	w := httptest.NewRecorder()
+	a.Handler().ServeHTTP(w, r)
+	expectCode(t, w, http.StatusOK)
+	status := waitUpdateDownload(t, a)
+	if status.Download.State != "canceled" || status.Transaction != nil {
+		t.Fatal("cancel persisted a usable candidate")
+	}
+}
+
 func TestUpdateStatusReadDoesNotCreateStorage(t *testing.T) {
 	dataDir := filepath.Join(t.TempDir(), "not-created")
 	if journal, err := ReadUpdateJournal(dataDir); err != nil || journal != nil {

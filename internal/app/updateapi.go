@@ -20,6 +20,8 @@ type UpdateDownloadStatus struct {
 	StartedAt *time.Time       `json:"started_at,omitempty"`
 	UpdatedAt *time.Time       `json:"updated_at,omitempty"`
 	Error     *UpdateFailure   `json:"error,omitempty"`
+	Received  int64            `json:"received"`
+	Total     int64            `json:"total"`
 }
 
 // UpdateTransactionStatus is the deliberately path/ownership-free public view.
@@ -33,16 +35,18 @@ type UpdateTransactionStatus struct {
 }
 
 type updateDownloadService struct {
-	mu      sync.Mutex
-	dataDir string
-	fetcher *UpdateFetcher
-	events  *EventLog
-	status  UpdateDownloadStatus
-	channel UpdateChannel
+	mu              sync.Mutex
+	dataDir         string
+	fetcher         *UpdateFetcher
+	events          *EventLog
+	status          UpdateDownloadStatus
+	channel         UpdateChannel
+	cancel          context.CancelFunc
+	cancelRequested bool
 }
 
 func newUpdateDownloadService(dataDir string, events *EventLog) *updateDownloadService {
-	return &updateDownloadService{dataDir: dataDir, events: events, fetcher: NewUpdateFetcher(UpdateManifestVerifier{}), status: UpdateDownloadStatus{State: "idle"}}
+	return &updateDownloadService{dataDir: dataDir, events: events, fetcher: NewUpdateFetcher(compiledUpdateManifestVerifier()), status: UpdateDownloadStatus{State: "idle"}}
 }
 
 func (s *updateDownloadService) snapshot() *UpdateDownloadStatus {
@@ -161,14 +165,42 @@ func (s *updateDownloadService) start(selection UpdateSelection) (*UpdateDownloa
 	if s.events != nil {
 		s.events.Add(Event{Kind: "update", Level: "info", Message: "更新下载开始"})
 	}
-	go s.run(selection, tx)
+	ctx, cancel := context.WithTimeout(context.Background(), updateDownloadBudget)
+	s.cancel, s.cancelRequested = cancel, false
+	go s.run(ctx, selection, tx)
 	return s.snapshotLocked(), http.StatusAccepted
 }
 
-func (s *updateDownloadService) run(selection UpdateSelection, tx *UpdateTransaction) {
-	ctx, cancel := context.WithTimeout(context.Background(), updateDownloadBudget)
-	defer cancel()
-	verified, err := s.fetcher.Fetch(ctx, s.dataDir, selection)
+func (s *updateDownloadService) cancelDownload() *UpdateDownloadStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.status.State == "downloading" && s.cancel != nil {
+		s.cancelRequested = true
+		s.cancel()
+	}
+	return s.snapshotLocked()
+}
+
+func (s *updateDownloadService) run(ctx context.Context, selection UpdateSelection, tx *UpdateTransaction) {
+	// Clone the fetcher: callbacks belong to this attempt, never a later retry.
+	fetcher := *s.fetcher
+	asset, _ := updateTarget(selection.Channel, selection.GOOS, selection.GOARCH, strings.TrimPrefix(selection.Release, "v"))
+	fetcher.progress = func(name string, received, total int64) {
+		if name != asset {
+			return
+		}
+		s.mu.Lock()
+		s.status.Received, s.status.Total = received, total
+		s.mu.Unlock()
+	}
+	verified, err := fetcher.Fetch(ctx, s.dataDir, selection)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Serialize cancel and RecordVerified. A successful cancel can never install
+	// an artifact which finished downloading concurrently with the click.
+	if s.cancelRequested || ctx.Err() != nil {
+		err = updateFailure("canceled")
+	}
 	if err == nil {
 		err = tx.RecordVerified(verified)
 	}
@@ -176,8 +208,12 @@ func (s *updateDownloadService) run(selection UpdateSelection, tx *UpdateTransac
 	if err == nil {
 		err = closeErr
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.cancel()
+	s.cancel = nil
+	if s.cancelRequested {
+		s.status.State, s.status.Error = "canceled", nil
+		return
+	}
 	now := time.Now().UTC()
 	s.status.UpdatedAt = &now
 	if err != nil {
@@ -201,9 +237,9 @@ func (s *updateDownloadService) run(selection UpdateSelection, tx *UpdateTransac
 // No install/execute/recover endpoint is exposed. This endpoint only selects
 // official artifacts and stages inert files. Platform confirmation stays local.
 func (a *AdminServer) handleUpdateDownload(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", http.MethodPost)
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 POST"})
+	if r.Method != http.MethodPost && r.Method != http.MethodDelete {
+		w.Header().Set("Allow", "POST, DELETE")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 POST 或 DELETE"})
 		return
 	}
 	// Unlike the general admin API, a valid token alone never permits a remote
@@ -250,6 +286,10 @@ func (a *AdminServer) handleUpdateDownload(w http.ResponseWriter, r *http.Reques
 	}
 	service := a.updateDownload
 	a.mu.Unlock()
+	if r.Method == http.MethodDelete {
+		writeJSON(w, http.StatusOK, map[string]any{"download": service.cancelDownload()})
+		return
+	}
 	selection, err := updater.downloadSelection(channel)
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": &UpdateFailure{Kind: updateFailureKind(err)}})

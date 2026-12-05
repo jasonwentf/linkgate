@@ -92,6 +92,7 @@ type UpdateFetcher struct {
 	allowURL    func(*url.URL) bool
 	verifier    UpdateManifestVerifier
 	backoff     []time.Duration
+	progress    func(name string, received, total int64)
 }
 
 func NewUpdateFetcher(verifier UpdateManifestVerifier) *UpdateFetcher {
@@ -209,18 +210,24 @@ func (f *UpdateFetcher) Fetch(ctx context.Context, dataDir string, selection Upd
 	if size <= 0 || size > updateMaxAssetSize || assets[checksumName] <= 0 || assets[checksumName] > updateMaxMetadataSize {
 		return result, updateFailure("asset_unavailable")
 	}
-	_, manifestListed := assets[UpdateManifestName]
+	manifestName := UpdateManifestName
+	if selection.Channel == UpdateWindowsInno {
+		if _, exists := assets[UpdateWindowsManifestName]; exists {
+			manifestName = UpdateWindowsManifestName
+		}
+	}
+	_, manifestListed := assets[manifestName]
 	if !manifestListed && f.verifier.RequireSigned {
 		return result, updateFailure("signature_required")
 	}
-	if manifestListed && (assets[UpdateManifestName] <= 0 || assets[UpdateManifestName] > updateMaxMetadataSize) {
+	if manifestListed && (assets[manifestName] <= 0 || assets[manifestName] > updateMaxMetadataSize) {
 		return result, updateFailure("manifest")
 	}
 	root, err := prepareUpdateDirectory(dataDir)
 	if err != nil {
 		return result, err
 	}
-	reserve := size + assets[checksumName] + assets[UpdateManifestName]
+	reserve := size + assets[checksumName] + assets[manifestName]
 	if len(expected) > 0 {
 		reserve += updateMaxExpandedSize
 	}
@@ -277,7 +284,7 @@ func (f *UpdateFetcher) Fetch(ctx context.Context, dataDir string, selection Upd
 	candidate := UpdateCandidate{Release: selection.Release, Version: version, Channel: selection.Channel,
 		GOOS: selection.GOOS, GOARCH: selection.GOARCH, AssetName: name, Size: size, SHA256: digest, Trust: UpdateTrustSHA256}
 	if manifestListed {
-		data, err := fetch(UpdateManifestName, updateMaxMetadataSize, assets[UpdateManifestName])
+		data, err := fetch(manifestName, updateMaxMetadataSize, assets[manifestName])
 		if err != nil {
 			return result, err
 		}
@@ -379,7 +386,14 @@ func (f *UpdateFetcher) downloadAttempt(ctx context.Context, endpoint string, fi
 		(resp.Header.Get("Content-Encoding") != "" && resp.Header.Get("Content-Encoding") != "identity") {
 		return false, updateFailure("size")
 	}
-	n, err := io.Copy(file, io.LimitReader(resp.Body, min(limit, exact)+1))
+	var destination io.Writer = file
+	if f.progress != nil {
+		f.progress(filepath.Base(file.Name()), 0, exact)
+		destination = &updateProgressWriter{Writer: file, total: exact, report: func(received, total int64) {
+			f.progress(filepath.Base(file.Name()), received, total)
+		}}
+	}
+	n, err := io.Copy(destination, io.LimitReader(resp.Body, min(limit, exact)+1))
 	if err != nil {
 		return retryUpdateNetwork(err), updateFailure("network")
 	}
@@ -390,6 +404,19 @@ func (f *UpdateFetcher) downloadAttempt(ctx context.Context, endpoint string, fi
 		return false, updateFailure("size")
 	}
 	return false, nil
+}
+
+type updateProgressWriter struct {
+	io.Writer
+	received, total int64
+	report          func(int64, int64)
+}
+
+func (w *updateProgressWriter) Write(p []byte) (int, error) {
+	n, err := w.Writer.Write(p)
+	w.received += int64(n)
+	w.report(min(w.received, w.total), w.total)
+	return n, err
 }
 
 func retryUpdateNetwork(err error) bool {

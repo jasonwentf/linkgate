@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -16,10 +18,25 @@ import (
 type UpdateTrust string
 
 const (
-	UpdateTrustSHA256  UpdateTrust = "sha256-only"
-	UpdateTrustSigned  UpdateTrust = "ed25519"
-	UpdateManifestName             = "update-manifest.json"
+	UpdateTrustSHA256         UpdateTrust = "sha256-only"
+	UpdateTrustSigned         UpdateTrust = "ed25519"
+	UpdateManifestName                    = "update-manifest.json"
+	UpdateWindowsManifestName             = "update-manifest-windows-inno.json"
 )
+
+// Release packagers inject the public key only. An absent or malformed key trusts
+// no signed Windows artifact; it cannot enable unsigned package execution.
+var WindowsUpdateReleasePublicKey string
+
+const WindowsUpdateReleaseKeyID = "windows-inno-v1"
+
+func compiledUpdateManifestVerifier() UpdateManifestVerifier {
+	key, err := base64.StdEncoding.Strict().DecodeString(WindowsUpdateReleasePublicKey)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return UpdateManifestVerifier{}
+	}
+	return UpdateManifestVerifier{Keys: map[string]ed25519.PublicKey{WindowsUpdateReleaseKeyID: key}}
+}
 
 // UpdateManifest v1 signs the compact encoding/json encoding of these fields in
 // declaration order, with Signature omitted. Assets retain their listed order.
@@ -111,6 +128,38 @@ func (v UpdateManifestVerifier) Verify(data []byte, candidate UpdateCandidate, c
 		return "", updateFailure("manifest")
 	}
 	return manifest.MinimumVersion, nil
+}
+
+// VerifyWindowsUpdateManifest checks the compiled publisher key again immediately
+// before execution; the journal's trust field alone is not proof of a signature.
+func VerifyWindowsUpdateManifest(update VerifiedUpdate, current string) error {
+	if update.Candidate.Channel != UpdateWindowsInno || update.Candidate.Trust != UpdateTrustSigned {
+		return updateFailure("signature_required")
+	}
+	verifier := compiledUpdateManifestVerifier()
+	for _, name := range []string{UpdateWindowsManifestName, UpdateManifestName} {
+		file, err := os.Open(filepath.Join(update.Directory, name))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return updateFailure("manifest")
+		}
+		data, err := io.ReadAll(io.LimitReader(file, updateMaxMetadataSize+1))
+		file.Close()
+		if err != nil {
+			return updateFailure("manifest")
+		}
+		minimum, err := verifier.Verify(data, update.Candidate, current)
+		if err != nil {
+			return err
+		}
+		if minimum != update.Candidate.MinimumVersion {
+			return updateFailure("manifest")
+		}
+		return nil
+	}
+	return updateFailure("signature_required")
 }
 
 func validUpdateDigest(digest string) bool {
