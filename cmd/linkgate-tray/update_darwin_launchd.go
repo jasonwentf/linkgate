@@ -33,6 +33,7 @@ import (
 var (
 	errDarwinUpdateProcessGone      = errors.New("launchd process already exited")
 	errDarwinUpdateProcessUnsettled = errors.New("launchd process identity not ready")
+	errDarwinUpdateProcessMismatch  = errors.New("LaunchAgent 进程的实际执行路径或用户不匹配")
 )
 
 type darwinUpdatePlist struct {
@@ -220,11 +221,13 @@ func (u *darwinManualUpdate) job(ctx context.Context, label string, plist darwin
 	defer cancel()
 	for {
 		proc, loaded, err := u.readJob(ctx, label, plist)
-		if !errors.Is(err, errDarwinUpdateProcessUnsettled) {
+		// launchd can publish the child PID before exec or setuid completes.
+		// Retry only inspection: no ownership is accepted until both match.
+		if !errors.Is(err, errDarwinUpdateProcessUnsettled) && !errors.Is(err, errDarwinUpdateProcessMismatch) {
 			return proc, loaded, err
 		}
-		if err := darwinUpdateWait(ctx, 35*time.Millisecond); err != nil {
-			return proc, loaded, fmt.Errorf("无法核验 LaunchAgent 进程身份: %w", err)
+		if waitErr := darwinUpdateWait(ctx, 35*time.Millisecond); waitErr != nil {
+			return proc, loaded, fmt.Errorf("无法核验 LaunchAgent 进程身份: %w", errors.Join(err, waitErr))
 		}
 	}
 }
@@ -329,7 +332,7 @@ func darwinUpdateProcess(pid int, path string) (app.UpdateProcessIdentity, error
 		return empty, errDarwinUpdateProcessUnsettled
 	}
 	if n <= 0 || n >= len(buf) || string(bytes.TrimRight(buf[:n], "\x00")) != path || uid != uint32(os.Getuid()) {
-		return empty, fmt.Errorf("LaunchAgent 进程的实际执行路径或用户不匹配")
+		return empty, errDarwinUpdateProcessMismatch
 	}
 	return app.UpdateProcessIdentity{PID: pid, Instance: instance, Owner: strconv.FormatUint(uint64(uid), 10), Executable: path}, nil
 }
