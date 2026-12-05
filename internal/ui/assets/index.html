@@ -111,7 +111,6 @@ h3 { font-size: 14px; font-weight: 600; }
 .service-list > .empty { padding: 16px 10px; font-size: 12px; text-align: left; }
 .sidebar-add { margin-top: 4px; }
 .sidebar-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
-.sidebar-foot p { padding: 6px 10px 2px; line-height: 1.55; color: var(--faint); }
 
 /* ---------- Workspace ---------- */
 .workspace { min-width: 0; overflow: auto; }
@@ -192,6 +191,15 @@ p.service-info { margin-top: 10px; font-size: 12px; }
 .dashboard-card .stats { grid-template-columns: repeat(4,minmax(0,1fr)); margin: 16px 0 14px; }
 .dashboard-card .route-bottom { margin-top: auto; }
 .page-foot { color: var(--faint); font-size: 11px; margin-top: 16px; }
+.attention-section { margin: 0 0 28px; }
+.attention { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--card-shadow); overflow: hidden; }
+.attention button { width: 100%; min-height: 40px; justify-content: flex-start; background: transparent; border-radius: 0; padding: 9px 20px; gap: 10px; font-size: 12px; white-space: normal; text-align: left; }
+.attention button + button { border-top: 1px solid var(--line); }
+.attention button:hover { background: var(--hover); }
+.attention button b { font-weight: 600; flex: none; }
+.attention .why { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.attention .go { margin-left: auto; color: var(--faint); flex: none; font-size: 14px; }
+.dot.info { background: var(--accent); }
 .route.flash { box-shadow: 0 0 0 2px var(--accent); transition: box-shadow 300ms; }
 .dash-flow-section { margin-top: 36px; }
 .dash-flow-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(440px,1fr)); gap: 16px; }
@@ -374,6 +382,9 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 .statusbar #drawerToggle svg { width: 12px; height: 12px; transition: transform 120ms; }
 .statusbar #drawerToggle[aria-expanded=true] svg { transform: rotate(180deg); }
 .connection { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+.unread { min-height: 22px; padding: 1px 9px; font-size: 11px; background: var(--warn-soft); color: var(--warn); font-weight: 500; border-radius: 99px; gap: 5px; }
+.unread:hover { background: var(--warn-soft); opacity: .85; }
+.unread svg { width: 12px; height: 12px; stroke-width: 2; }
 .configpath { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; text-align: right; }
 .sidebar-toggle { display: none; }
 .shell.sidebar-hidden { grid-template-columns: minmax(0,1fr); }
@@ -501,7 +512,6 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   .brand { padding: 0 4px 12px; }
   .brand-sub { display: none; }
   .sidebar-foot { padding-top: 4px; }
-  .sidebar-foot p { display: none; }
   .search { margin: 4px 0 8px; }
   .service-list { display: flex; gap: 8px; overflow: auto; }
   .service-item { width: 180px; flex: none; }
@@ -536,7 +546,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     <label class="search"><span id="searchIcon"></span><input id="search" type="search" placeholder="搜索服务" aria-label="搜索服务"></label>
     <details class="services-disclosure" id="serviceDisclosure" open><summary>服务 <span id="serviceCount">0</span></summary><nav class="service-list" id="serviceList" aria-label="选择服务"></nav></details>
     <button class="nav-item accent sidebar-add" id="addService" type="button"><span class="nav-icon" id="addServiceIcon"></span>添加服务</button>
-    <div class="sidebar-foot"><button class="nav-item" id="settingsButton" type="button"><span class="nav-icon" id="settingsIcon"></span>设置</button><p>只在连接建立前换线路。<br>连接建立后，绝不重发。</p></div>
+    <div class="sidebar-foot"><button class="nav-item" id="settingsButton" type="button"><span class="nav-icon" id="settingsIcon"></span>设置</button></div>
   </aside>
   <main class="workspace">
     <div class="toolbar"><button class="icon quiet sidebar-toggle" id="expandSidebar" aria-label="展开服务导航" title="展开服务导航"></button><div class="breadcrumb"><span>服务</span><span aria-hidden="true">/</span><span id="breadcrumb">概览</span></div><span class="spacer"></span><span id="reloadResult" class="result" role="status"></span><button class="quiet" id="openYaml" type="button" title="直接编辑整份配置文件（YAML）">编辑 YAML</button><button class="quiet" id="reload" type="button" title="重新读取配置文件并应用">重新加载</button></div>
@@ -550,7 +560,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     </div>
   </main>
   <section id="globalDrawer" class="bottom-drawer" aria-label="全局面板" hidden><div class="drawer-handle" id="drawerHandle"></div><div class="drawer-toolbar"><div class="segmented" role="group" aria-label="全局面板页签"><button id="drawerEventsTab" type="button">全局事件</button><button id="drawerRuntimeTab" type="button">运行状况</button></div><select id="globalGroup" aria-label="全局事件服务"><option value="">全部服务</option></select><select id="globalFilter" aria-label="全局事件类型"><option value="state">重要</option><option value="failover">换线</option><option value="health">健康</option><option value="request">请求</option><option value="all">全部</option></select><input id="globalSearch" type="search" placeholder="搜索事件" aria-label="搜索全局事件"><label class="filter"><input id="globalFollow" type="checkbox" checked>跟随最新</label><span class="spacer"></span><div class="drawer-actions"><button id="drawerMax" class="icon quiet" type="button" aria-label="最大化全局面板" title="最大化全局面板"></button><button id="drawerClose" class="icon quiet" type="button" aria-label="关闭全局面板" title="关闭全局面板（Esc）"></button></div></div><div class="drawer-body" id="globalEventBody"><div class="event-list" id="globalEvents" tabindex="0" aria-label="全局事件流"></div></div><div class="drawer-body" id="runtimeBody" hidden><dl class="runtime-grid" id="runtimeInfo"></dl></div></section>
-  <footer class="statusbar" id="statusbar"><div class="drawer-handle" id="statusHandle"></div><span class="connection" role="status"><span id="conndot" class="dot"></span><span id="conntext">连接中</span></span><span id="version">—</span><span>运行 <span id="uptime">—</span></span><span class="spacer"></span><button id="drawerToggle" type="button" class="quiet" aria-expanded="false" aria-controls="globalDrawer" title="⌘J 切换全局面板"><span id="drawerToggleText">展开全局面板</span></button></footer>
+  <footer class="statusbar" id="statusbar"><div class="drawer-handle" id="statusHandle"></div><span class="connection" role="status"><span id="conndot" class="dot"></span><span id="conntext">连接中</span></span><span id="version">—</span><span>运行 <span id="uptime">—</span></span><button id="unread" type="button" class="unread" hidden></button><span class="spacer"></span><button id="drawerToggle" type="button" class="quiet" aria-expanded="false" aria-controls="globalDrawer" title="⌘J 切换全局面板"><span id="drawerToggleText">展开全局面板</span></button></footer>
 </div>
 <dialog id="editor" aria-labelledby="editorTitle" aria-describedby="editorSubtitle">
   <form id="editorForm" novalidate>
@@ -1063,6 +1073,34 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (Number.isInteger(e.status)) return { label: "内核错误", notice: `内核返回 HTTP ${e.status}：${e.message}`, bad: true };
     return { label: "无法连接", notice: `无法连接内核：${e.message}（每 2 秒重试）`, bad: true };
   }
+  // Important state events (failover, degradation, warnings) for the status-bar badge and
+  // the dashboard's attention list. Incremental over the state ring, independent of the
+  // drawer. "Seen" is remembered per kernel run, so a reload does not resurface old items.
+  const STATE_KEEP = 300; let stateEvents = [], stateSeq = 0, stateRun = null, unreadSeen = null;
+  const importantEvent = e => e.kind === "failover" || ((e.kind === "health" || e.kind === "config") && (e.level === "warn" || e.level === "error"));
+  async function pullStateEvents(seq, restart) {
+    if (restart || seq < stateSeq) { stateEvents = []; stateSeq = 0; }
+    if (stateRun !== startedAt) {
+      stateRun = startedAt; const saved = preferences.read("eventsSeen", null);
+      // First visit: start from now. Another kernel run: everything since its start is unseen.
+      unreadSeen = saved && typeof saved.seq === "number" ? (saved.run === startedAt ? saved.seq : 0) : seq;
+      if (!saved || saved.run !== startedAt) preferences.write("eventsSeen", { run: startedAt, seq: unreadSeen });
+    }
+    if (stateSeq && seq === stateSeq) return;
+    const d = await api("/events?stream=state&limit=" + STATE_KEEP + (stateSeq ? "&after=" + stateSeq : ""));
+    stateEvents = stateEvents.concat((d.events || []).filter(e => e.seq > stateSeq)).slice(-STATE_KEEP); stateSeq = Math.max(stateSeq, d.last_seq || 0);
+    renderUnread();
+  }
+  function markEventsSeen() { if (!stateRun) return; unreadSeen = Math.max(unreadSeen || 0, stateSeq); preferences.write("eventsSeen", { run: stateRun, seq: unreadSeen }); renderUnread(); }
+  function renderUnread() {
+    const list = stateEvents.filter(e => e.seq > (unreadSeen ?? Infinity) && importantEvent(e)), b = $("unread");
+    if (drawerOpen && drawerTab === "events" && list.length) { markEventsSeen(); return; }
+    b.hidden = !list.length; if (!list.length) return;
+    const f = list.filter(e => e.kind === "failover").length, other = list.length - f;
+    b.replaceChildren(icon("alert"), f && other ? `${list.length} 条新换线 / 降级` : f ? `${f} 条新换线` : `${other} 条新告警`);
+    b.title = list.slice(-5).map(e => `${dateTime(e.time)} · ${e.group || "全局"} · ` + (e.kind === "failover" ? `${e.from || "?"} → ${e.to || "?"}` : (e.upstream ? e.upstream + " · " : "") + e.message)).join("\n") + "\n点击打开全局事件（重要）";
+  }
+  $("unread").onclick = () => { $("globalGroup").value = ""; $("globalFilter").value = "state"; globalScope = null; setDrawerTab("events"); setDrawer(true); markEventsSeen(); };
   async function poll() {
     if (inflight) return inflight;
     inflight = (async () => {
@@ -1071,6 +1109,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         if (restart) { requestErrorSeen.clear(); probeSeen.clear(); } observeStatus(st);
         try { lastStats = await api("/stats"); } catch (e) { lastStats = null; }
         observeFlows(lastStats, restart);
+        try { await pullStateEvents(st.last_seq || 0, restart); } catch (_) {}
         if (!groups().some(g => g.name === selected)) { selected = groups()[0]?.name || null; if (!selected) dashboard = true; }
         $("version").textContent = st.version || "—"; $("uptime").textContent = duration(st.uptime_seconds);
         updateConnection(true, "已连接"); if (connectionNotice) { notice(""); connectionNotice = false; } renderServices(); renderDetail();
@@ -1106,7 +1145,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     return { cls: "unhealthy", text: "已降级", title: "所有启用线路均已降级；仍会按优先级兜底尝试" };
   }
   function renderDashboard() {
-    const host = $("serviceDetail"), signature = JSON.stringify([groups(), lastStats, connected, mutationBusy])
+    const host = $("serviceDetail"), signature = JSON.stringify([groups(), lastStats, connected, mutationBusy, attentionItems().map(a => a.key), Math.floor(Date.now() / 60e3)]);
     if (detailName === "__dashboard" && dashMain.dataset.signature === signature) { renderDashFlows(host); return; }
     // Avoid replacing an open sort picker while polling.
     if (detailName === "__dashboard" && document.activeElement?.id === "serviceSort") { renderDashFlows(host); return; }
@@ -1121,6 +1160,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const summary = make("div", "dashboard-summary"), figure = (n, unit) => { const e = make("span"); e.append(make("b", null, n), " " + unit); return e; };
     summary.append(figure(lastStats?.service_count ?? groups().length, "个服务"), figure(lastStats?.line_count ?? 0, "条线路"), figure(lastStats?.event_count ?? 0, "条保留事件"), make("span", null, "计数为本次进程累计 · 不存储请求内容")); root.append(summary);
     if (!groups().length) { dashFlow?.section.remove(); const empty = make("div", "empty"); empty.append(make("h2", null, "添加你的第一个服务"), button("+ 添加服务", "primary", () => openEditor("service"))); root.append(empty); return; }
+    renderAttention(root);
     const grid = make("div", "dashboard-grid"); root.append(grid);
     groups().forEach((g, i) => {
       const st = lastStats?.groups?.find(s => s.name === g.name), card = make("article", "dashboard-card"), sum = serviceSummary(g, st);
@@ -1137,15 +1177,42 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     renderDashFlows(host);
   }
   const dashMain = make("div");
+  // "需要注意": only rendered when something needs a look. Everything comes from the
+  // current /status snapshot plus the retained state-event ring; nothing is invented.
+  const ATTENTION_FAILOVER_MS = 60 * 60e3;
+  function attentionItems() {
+    const out = [], now = Date.now();
+    groups().forEach(g => (g.upstreams || []).forEach(u => {
+      if (u.enabled === false) return;
+      if (u.status === "unhealthy") {
+        const since = hasTime(u.down_since) ? "已降级 " + ago(u.down_since).replace(/前$/, "") : "已降级";
+        const err = u.last_probe_error || (u.last_request_error_current ? u.last_request_error : "");
+        const why = err ? shortError(err, u.last_probe_error ? "probe" : "request", certReason(u, u.last_probe_error ? certReasonKeys.probe : certReasonKeys.request), "") : "";
+        out.push({ key: "down:" + key(g.name, u.name), rank: 0, dot: "unhealthy", title: g.name + " · " + u.name, why: since + (why ? " · " + why : "") + (g.active === u.name ? " · 仍作兜底" : ""), go: () => openRoute(g.name, u.name) });
+      }
+    }));
+    const recent = new Map();
+    stateEvents.forEach(e => { if (e.kind !== "failover" || !e.group || now - timeMs(e.time) > ATTENTION_FAILOVER_MS) return; const r = recent.get(e.group) || { n: 0, last: null }; r.n++; r.last = e; recent.set(e.group, r); });
+    groups().forEach(g => { const r = recent.get(g.name); if (!r) return; out.push({ key: "failover:" + g.name + ":" + r.n, rank: 1, dot: "info", title: g.name, why: `1 小时内换线 ${r.n} 次 · 最近 ${r.last.from || "?"} → ${r.last.to || "?"}，${ago(r.last.time)}`, go: () => openRoute(g.name, null) }); });
+    groups().forEach(g => (g.upstreams || []).forEach(u => { if (insecureRoute(u)) out.push({ key: "insecure:" + key(g.name, u.name), rank: 2, dot: "warn", title: g.name + " · " + u.name, why: "未验证服务器身份（tls_insecure_skip_verify）", go: () => openRoute(g.name, u.name) }); }));
+    return out.sort((a, b) => a.rank - b.rank);
+  }
+  function renderAttention(root) {
+    const items = attentionItems(); if (!items.length) return;
+    const section = make("section", "attention-section"), heading = make("div", "section-heading"), title = make("h2", null, "需要注意"), list = make("div", "attention"); title.id = "attentionTitle"; section.setAttribute("aria-labelledby", title.id);
+    heading.append(title, make("span", "caption", `${items.length} 项 · 换线次数取自保留的事件`)); section.append(heading, list);
+    items.forEach(a => { const b = button(null, null, a.go); b.append(make("span", "dot " + a.dot), make("b", null, a.title), make("span", "why", a.why), make("span", "go", "›")); b.title = a.title + " · " + a.why; list.append(b); });
+    root.append(section);
+  }
   let drawerOpen=preferences.read("drawerOpen",false),drawerHeight=preferences.read("drawerHeight",300),drawerRestore=preferences.read("drawerRestore",300),drawerTab=preferences.read("drawerTab","events"),globalEvents=[],globalSeq=0,globalScope=null;
   const DRAWER_MIN=160,DRAWER_SNAP=120;
   // Keep the breadcrumb toolbar visible: the drawer may cover everything below it.
   function drawerMax(){const toolbar=document.querySelector(".toolbar")?.getBoundingClientRect().height||52,status=$("statusbar").getBoundingClientRect().height||36;return Math.max(DRAWER_MIN,innerHeight-toolbar-status-8);}
   function drawerIsMax(){return drawerHeight>=drawerMax()-4;}
   function syncDrawerChrome(){const max=drawerIsMax(),b=$("drawerMax");b.replaceChildren(icon(max?"restore":"maximize"));b.setAttribute("aria-label",max?"还原全局面板高度":"最大化全局面板");b.title=max?"还原高度（双击把手同效）":"最大化（双击把手同效）";}
-  function setDrawer(open){drawerOpen=open;$("globalDrawer").hidden=!open;$("globalDrawer").style.height=Math.min(Math.max(drawerHeight,DRAWER_MIN),drawerMax())+"px";$("drawerToggleText").textContent=open?"收起全局面板":"展开全局面板";$("drawerToggle").setAttribute("aria-expanded",String(open));preferences.write("drawerOpen",open);syncDrawerChrome();if(open)pullGlobalEvents(lastStatus?.last_seq||0,false);}
+  function setDrawer(open){drawerOpen=open;$("globalDrawer").hidden=!open;$("globalDrawer").style.height=Math.min(Math.max(drawerHeight,DRAWER_MIN),drawerMax())+"px";$("drawerToggleText").textContent=open?"收起全局面板":"展开全局面板";$("drawerToggle").setAttribute("aria-expanded",String(open));preferences.write("drawerOpen",open);syncDrawerChrome();if(open)pullGlobalEvents(lastStatus?.last_seq||0,false);renderUnread();}
   function toggleDrawerMax(){if(drawerIsMax()){drawerHeight=Math.min(drawerRestore,drawerMax()-40);}else{drawerRestore=drawerHeight;preferences.write("drawerRestore",drawerRestore);drawerHeight=drawerMax();}preferences.write("drawerHeight",drawerHeight);setDrawer(true);}
-  function setDrawerTab(tab){drawerTab=tab;preferences.write("drawerTab",tab);$("globalEventBody").hidden=tab!=="events";$("runtimeBody").hidden=tab!=="runtime";$("drawerEventsTab").setAttribute("aria-pressed",String(tab==="events"));$("drawerRuntimeTab").setAttribute("aria-pressed",String(tab==="runtime"));["globalGroup","globalFilter","globalSearch","globalFollow"].forEach(id=>$(id).closest("label")?$(id).closest("label").hidden=tab!=="events":$(id).hidden=tab!=="events");renderRuntime();}
+  function setDrawerTab(tab){drawerTab=tab;preferences.write("drawerTab",tab);$("globalEventBody").hidden=tab!=="events";$("runtimeBody").hidden=tab!=="runtime";$("drawerEventsTab").setAttribute("aria-pressed",String(tab==="events"));$("drawerRuntimeTab").setAttribute("aria-pressed",String(tab==="runtime"));renderUnread();["globalGroup","globalFilter","globalSearch","globalFollow"].forEach(id=>$(id).closest("label")?$(id).closest("label").hidden=tab!=="events":$(id).hidden=tab!=="events");renderRuntime();}
   $("drawerToggle").onclick=()=>setDrawer(!drawerOpen);$("drawerClose").onclick=()=>{setDrawer(false);$("drawerToggle").focus()};$("drawerMax").onclick=toggleDrawerMax;$("drawerEventsTab").onclick=()=>setDrawerTab("events");$("drawerRuntimeTab").onclick=()=>setDrawerTab("runtime");
   $("statusbar").addEventListener("click",e=>{if(e.target===$("statusbar"))setDrawer(!drawerOpen)});
   window.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="j"){e.preventDefault();setDrawer(!drawerOpen)}else if(e.key==="Escape"&&$("globalDrawer").contains(document.activeElement)){setDrawer(false);$("drawerToggle").focus()}});
