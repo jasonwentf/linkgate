@@ -17,6 +17,7 @@
   --r-card: 14px; --r-ctl: 8px; --r-tag: 6px; --r-dialog: 16px;
   --pad-x: max(32px, calc((100% - 1040px) / 2 + 32px));
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --old: #8a919c; --cb-s: 55%; --cb-l: 42%; --cb-a: .72; --tip-shadow: 0 8px 28px rgba(0,0,0,.16);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -26,10 +27,11 @@
     --accent: #64adff; --accent-soft: rgba(100,173,255,.14); --on-accent: #102237; --flow: rgba(100,173,255,.45);
     --ok: #76cf94; --ok-soft: rgba(118,207,148,.1); --warn: #efb35e; --warn-soft: rgba(239,179,94,.1);
     --err: #ff8c8c; --err-soft: rgba(255,140,140,.1); --shadow: 0 24px 80px rgba(0,0,0,.5); --card-shadow: none;
+    --old: #6e737c; --cb-s: 60%; --cb-l: 66%; --cb-a: .8; --tip-shadow: 0 8px 28px rgba(0,0,0,.5);
   }
 }
-html[data-theme=dark] { --bg:#1c1c1e; --surface:#2c2c2e; --sidebar:rgba(36,36,39,.85); --field:#38383b; --node:#353538; --text:#f0f0f2; --muted:#b0b0b8; --faint:#8e8e96; --line:rgba(235,235,245,.12); --hover:rgba(235,235,245,.07); --press:rgba(235,235,245,.12); --accent:#64adff; --accent-soft:rgba(100,173,255,.14); --on-accent:#102237; --flow:rgba(100,173,255,.45); --ok:#76cf94; --ok-soft:rgba(118,207,148,.1); --warn:#efb35e; --warn-soft:rgba(239,179,94,.1); --err:#ff8c8c; --err-soft:rgba(255,140,140,.1); --shadow:0 24px 80px rgba(0,0,0,.5); --card-shadow:none; }
-html[data-theme=light] { --bg:#f5f5f7; --surface:#fff; --sidebar:rgba(235,236,240,.78); --field:#f2f2f5; --node:#f5f5f7; --text:#242427; --muted:#65656b; --faint:#8e8e93; --line:rgba(60,60,67,.12); --hover:rgba(60,60,67,.06); --press:rgba(60,60,67,.1); --accent:#0067d5; --accent-soft:rgba(0,103,213,.09); --on-accent:#fff; --flow:rgba(0,103,213,.42); --ok:#247746; --ok-soft:rgba(36,119,70,.09); --warn:#9a5a08; --warn-soft:rgba(154,90,8,.09); --err:#c03334; --err-soft:rgba(192,51,52,.08); --shadow:0 24px 80px rgba(0,0,0,.2); --card-shadow:0 1px 2px rgba(0,0,0,.04); }
+html[data-theme=dark] { --bg:#1c1c1e; --surface:#2c2c2e; --sidebar:rgba(36,36,39,.85); --field:#38383b; --node:#353538; --text:#f0f0f2; --muted:#b0b0b8; --faint:#8e8e96; --line:rgba(235,235,245,.12); --hover:rgba(235,235,245,.07); --press:rgba(235,235,245,.12); --accent:#64adff; --accent-soft:rgba(100,173,255,.14); --on-accent:#102237; --flow:rgba(100,173,255,.45); --ok:#76cf94; --ok-soft:rgba(118,207,148,.1); --warn:#efb35e; --warn-soft:rgba(239,179,94,.1); --err:#ff8c8c; --err-soft:rgba(255,140,140,.1); --shadow:0 24px 80px rgba(0,0,0,.5); --card-shadow:none; --old:#6e737c; --cb-s:60%; --cb-l:66%; --cb-a:.8; --tip-shadow:0 8px 28px rgba(0,0,0,.5); }
+html[data-theme=light] { --bg:#f5f5f7; --surface:#fff; --sidebar:rgba(235,236,240,.78); --field:#f2f2f5; --node:#f5f5f7; --text:#242427; --muted:#65656b; --faint:#8e8e93; --line:rgba(60,60,67,.12); --hover:rgba(60,60,67,.06); --press:rgba(60,60,67,.1); --accent:#0067d5; --accent-soft:rgba(0,103,213,.09); --on-accent:#fff; --flow:rgba(0,103,213,.42); --ok:#247746; --ok-soft:rgba(36,119,70,.09); --warn:#9a5a08; --warn-soft:rgba(154,90,8,.09); --err:#c03334; --err-soft:rgba(192,51,52,.08); --shadow:0 24px 80px rgba(0,0,0,.2); --card-shadow:0 1px 2px rgba(0,0,0,.04); --old:#8a919c; --cb-s:55%; --cb-l:42%; --cb-a:.72; --tip-shadow:0 8px 28px rgba(0,0,0,.16); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
@@ -190,6 +192,7 @@ p.service-info { margin-top: 10px; font-size: 12px; }
 .dashboard-card .stats { grid-template-columns: repeat(4,minmax(0,1fr)); margin: 16px 0 14px; }
 .dashboard-card .route-bottom { margin-top: auto; }
 .page-foot { color: var(--faint); font-size: 11px; margin-top: 16px; }
+.route.flash { box-shadow: 0 0 0 2px var(--accent); transition: box-shadow 300ms; }
 .dash-flow-section { margin-top: 36px; }
 .dash-flow-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(440px,1fr)); gap: 16px; }
 .dash-flow-card { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--card-shadow); min-width: 0; display: flex; flex-direction: column; }
@@ -199,59 +202,84 @@ p.service-info { margin-top: 10px; font-size: 12px; }
 .dash-flow-card > .card-head button { margin-right: -8px; }
 .dash-flow-card .flow-canvas { box-shadow: none; background: transparent; padding: 10px 16px 0; }
 .dash-flow-card .flow-empty-mini { color: var(--muted); font-size: 12px; padding: 22px 16px 26px; text-align: center; }
-.flow-canvas.compact .flow-columns { gap: 16px; padding-bottom: 14px; }
-.flow-canvas.compact .flow-col { width: min(190px, 38%); }
-.flow-canvas.compact .flow-col-head { margin-bottom: 6px; }
-.flow-canvas.compact .flow-nodes { gap: 6px; }
-.flow-canvas.compact .flow-node { height: 38px; border-radius: 8px; padding: 0 10px; grid-template-rows: auto; }
-.flow-canvas.compact .flow-node strong { font-size: 12px; }
-.flow-canvas.compact .flow-node small { display: none; }
-.flow-canvas.compact .flow-node .num { grid-row: 1; font-size: 12px; }
-.flow-canvas.compact .flow-node.line-node strong .dot { margin-right: 6px; vertical-align: 1px; }
-.flow-canvas.compact .flow-node.active::before { top: 9px; bottom: 9px; }
-.dash-flow-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 11px; color: var(--muted); margin-top: 12px; }
-.dash-flow-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.dash-flow-legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--flow); }
-.dash-flow-legend i.failed { border-top-color: var(--err); }
-.dash-flow-legend i.undelivered { border-top: 2px dashed var(--err); }
+.dash-flow-legend { background: transparent; border-top: 0; padding: 12px 0 0; }
 
-/* ---------- Flow: callers -> lines ---------- */
+/* ---------- Flow (sankey): callers -> [services ->] lines ---------- */
+/* Nodes are DOM cards above one SVG layer; the cards are opaque, so a path crossing the
+   middle column runs underneath its card and reads as one ribbon. */
 .flow-section { margin-top: 36px; }
+.flow-color { margin-right: 4px; }
 .flow-canvas { position: relative; background: var(--surface); border-radius: var(--r-card); padding: 16px 20px 0; box-shadow: var(--card-shadow); }
-.flow-columns { display: flex; justify-content: space-between; gap: 24px; position: relative; z-index: 1; padding-bottom: 16px; }
-.flow-col { width: min(240px, 34%); display: flex; flex-direction: column; min-width: 0; }
-.flow-col-head { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--muted); height: 20px; margin-bottom: 8px; padding-left: 2px; }
+.flow-columns { display: grid; justify-content: space-between; column-gap: 24px; position: relative; z-index: 1; padding-bottom: 16px; pointer-events: none; }
+.flow-col { display: flex; flex-direction: column; min-width: 0; }
+.flow-col-head { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--muted); height: 20px; margin-bottom: 8px; padding-left: 2px; white-space: nowrap; }
 .flow-col-head .count { background: var(--field); border-radius: 99px; padding: 0 7px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.flow-col-head .newc { background: var(--accent); color: var(--on-accent); border-radius: 99px; padding: 0 6px; font-weight: 600; font-size: 10px; cursor: help; pointer-events: auto; }
 .flow-nodes { display: flex; flex-direction: column; justify-content: center; gap: 8px; flex: 1; }
-.flow-node { position: relative; height: 52px; min-height: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: 10px; row-gap: 1px; text-align: left; white-space: nowrap; background: var(--node); border-radius: 10px; padding: 0 12px; box-shadow: inset 0 0 0 1px var(--line); }
+.flow-node { pointer-events: auto; position: relative; height: 52px; min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0,1fr) auto; align-content: center; align-items: center; column-gap: 10px; row-gap: 2px; text-align: left; white-space: nowrap; background: var(--node); border-radius: 10px; padding: 0 12px; box-shadow: inset 0 0 0 1px var(--line); transition: opacity 120ms, box-shadow 120ms; }
 .flow-node:hover { background: var(--node); box-shadow: inset 0 0 0 1px var(--press), 0 1px 3px rgba(0,0,0,.06); }
-.flow-node strong { font-weight: 500; font-size: 13px; overflow: hidden; text-overflow: ellipsis; min-width: 0; line-height: 1.3; }
-.flow-node small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; display: flex; align-items: center; gap: 5px; line-height: 1.3; }
+.flow-node strong { font-weight: 500; font-size: 13px; line-height: 1.3; min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 6px; }
+.flow-node strong .label { overflow: hidden; text-overflow: ellipsis; min-width: 2em; flex: 0 1 auto; }
+.flow-node small { font-size: 11px; line-height: 1.3; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
 .flow-node .num { grid-row: 1 / span 2; grid-column: 2; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text); }
 .flow-node .share { flex: 1; max-width: 96px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .flow-node .share span { display: block; height: 100%; background: var(--muted); opacity: .55; border-radius: 2px; }
-.flow-node.active::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
-.flow-node.selected { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.flow-node.dim { opacity: .45; }
-.flow-node.virtual { background: transparent; box-shadow: inset 0 0 0 1px var(--line); border: 0; }
-.flow-node.virtual strong { color: var(--muted); }
-.flow-node .kind { height: 16px; font-size: 9px; padding: 0 4px; margin-left: 2px; vertical-align: 1px; }
-.flow-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: visible; }
-.flow-svg path { fill: none; stroke: var(--flow); stroke-linecap: butt; transition: opacity 120ms; }
-.flow-svg path.reachable { stroke: var(--warn); opacity: .5; }
-.flow-svg path.failed { stroke: var(--err); }
-.flow-svg path.undelivered { stroke: var(--err); }
-.flow-svg path.undelivered-line { stroke: var(--err); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .9; }
-.flow-svg path.pulse { stroke: var(--surface); stroke-width: 1.5; stroke-dasharray: 2 12; stroke-linecap: round; opacity: .8; animation: flow 1.6s linear infinite; }
-@keyframes flow { to { stroke-dashoffset: -28; } }
-.flow-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; border-top: 1px solid var(--line); padding: 10px 0 12px; font-size: 11px; color: var(--muted); position: relative; z-index: 1; }
-.flow-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.flow-legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--flow); }
-.flow-legend i.thick { border-top-width: 6px; border-radius: 1px; }
-.flow-legend i.failed { border-top-color: var(--err); }
-.flow-legend i.reachable { border-top-color: var(--warn); opacity: .7; }
-.flow-legend i.undelivered { border-top: 2px dashed var(--err); }
-.flow-legend .legend-note { margin-left: auto; color: var(--faint); }
+.flow-node .chip { width: 8px; height: 8px; border-radius: 2px; flex: none; background: hsl(var(--h) var(--cb-s) var(--cb-l)); }
+.flow-node .new-tag { background: var(--accent); color: var(--on-accent); font-size: 9.5px; font-weight: 600; border-radius: 4px; padding: 0 4px; height: 15px; line-height: 15px; flex: none; }
+.flow-node .kind { height: 16px; font-size: 9px; padding: 0 4px; }
+.flow-node .pin-tag { height: 16px; font-size: 10px; padding: 0 5px; max-width: 110px; flex: 0 100 auto; min-width: 20px; display: inline-block; line-height: 16px; }
+.flow-node .pin-tag svg { vertical-align: -1px; margin-right: 2px; }
+.flow-node small .pin-tag { height: 15px; line-height: 15px; }
+.flow-node.active::before { content: ""; position: absolute; left: 0; top: 30%; bottom: 30%; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+.flow-node.locked { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.flow-node.disabled { opacity: .5; }
+.flow-node.virtual, .flow-node.merged { box-shadow: none; border: 1px dashed var(--faint); }
+.flow-node.virtual { background: transparent; }
+.flow-node.merged { background: var(--hover); }
+.flow-node.virtual strong, .flow-node.merged strong { color: var(--muted); }
+.flow-canvas.focusing .flow-node:not(.on) { opacity: .35; }
+.flow-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: visible; stroke-linecap: butt; }
+.flow-svg g.pg { transition: opacity 120ms; }
+.flow-canvas.focusing .flow-svg g.pg:not(.on) { opacity: .08; }
+.flow-svg path.vis { fill: none; stroke: var(--flow); }
+.flow-svg path.vis.recent { opacity: .6; }
+.flow-svg path.vis.reachable { stroke: var(--warn); }
+.flow-svg path.vis.cc { stroke: hsl(var(--h) var(--cb-s) var(--cb-l) / var(--cb-a)); }
+.flow-svg path.vis.old { stroke: var(--old); stroke-dasharray: 3 4; opacity: .7; }
+.flow-svg path.vis.failed { stroke: var(--err); }
+.flow-svg path.vis.undeliv { stroke: var(--err); stroke-dasharray: 5 4; opacity: .75; }
+.flow-svg path.core { fill: none; stroke: var(--err); stroke-width: 1.3px; opacity: .9; }
+.flow-svg path.halo { fill: none; stroke: var(--text); opacity: .14; }
+.flow-svg path.hit { fill: none; stroke: transparent; stroke-width: 14px; pointer-events: stroke; cursor: pointer; }
+.flow-svg circle.dot { fill: var(--accent); stroke: var(--surface); stroke-width: 1.2px; }
+.flow-svg circle.dot.bad { fill: var(--err); }
+.flow-svg.sample { position: static; width: 26px; height: 10px; z-index: auto; }
+.flow-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; border-top: 1px solid var(--line); padding: 10px 0 12px; font-size: 11px; color: var(--muted); position: relative; z-index: 1; }
+.flow-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.flow-legend .box { width: 16px; height: 10px; border: 1px dashed var(--faint); border-radius: 3px; }
+.flow-detail { border-top: 1px solid var(--line); padding: 9px 0 11px; font-size: 12px; color: var(--muted); display: flex; gap: 4px 10px; align-items: center; flex-wrap: wrap; position: relative; z-index: 1; min-height: 40px; }
+.flow-detail b { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.flow-detail .bad { color: var(--err); }
+.flow-detail .kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 5px; border-radius: 4px; background: var(--field); color: var(--muted); }
+.flow-canvas.compact { padding: 12px 16px 0; }
+.flow-canvas.compact .flow-columns { column-gap: 16px; padding-bottom: 12px; }
+.flow-canvas.compact .flow-col-head { margin-bottom: 6px; }
+.flow-canvas.compact .flow-nodes { gap: 6px; }
+.flow-canvas.compact .flow-node { border-radius: 8px; padding: 0 10px; row-gap: 1px; }
+.flow-canvas.compact .flow-node strong { font-size: 12px; }
+.flow-canvas.compact .flow-node .num { font-size: 12px; }
+.flow-canvas.compact .flow-node small { font-size: 10.5px; }
+.flow-tip { position: fixed; z-index: 30; pointer-events: none; background: var(--surface); box-shadow: var(--tip-shadow), inset 0 0 0 1px var(--line); border-radius: 10px; padding: 10px 12px; font-size: 12px; min-width: 210px; max-width: 320px; color: var(--text); }
+.flow-tip h4 { margin: 0 0 3px; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.flow-tip .sub { color: var(--muted); margin-bottom: 4px; }
+.flow-tip .row { display: grid; grid-template-columns: minmax(0,92px) minmax(0,1fr) auto; gap: 8px; align-items: center; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.flow-tip .row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-tip .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.flow-tip .bar i { display: block; height: 100%; background: var(--accent); opacity: .6; }
+.flow-tip .bar i.bad { background: var(--err); opacity: .85; }
+.flow-tip .n { text-align: right; }
+.flow-tip .n.bad { color: var(--err); }
+.flow-tip .foot { color: var(--faint); margin-top: 6px; font-size: 11px; white-space: pre-line; }
 .flow-empty { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--card-shadow); }
 .flow-table-wrap { background: var(--surface); border-radius: var(--r-card); overflow: hidden; box-shadow: var(--card-shadow); }
 .flow-table { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -262,13 +290,6 @@ p.service-info { margin-top: 10px; font-size: 12px; }
 .flow-table td.bad { color: var(--err); }
 .pin-tag { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border-radius: var(--r-tag); background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-weight: 500; white-space: nowrap; flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .pin-tag svg { width: 11px; height: 11px; stroke-width: 2; }
-.flow-node strong.has-pin { display: flex; align-items: center; gap: 6px; }
-.flow-node strong.has-pin > span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 3em; flex: 0 1 auto; }
-/* The caller name wins over the tag; the tag shrinks to just the pin and the tooltip has the rest. */
-.flow-node strong .pin-tag { height: 16px; font-size: 10px; padding: 0 5px; max-width: 110px; flex: 0 100 auto; min-width: 20px; display: inline-block; line-height: 16px; }
-.flow-node strong .pin-tag svg { vertical-align: -1px; margin-right: 2px; }
-.flow-canvas.compact .flow-col:first-child { width: min(230px, 44%); }
-.flow-node small .pin-tag { height: 15px; font-size: 10px; padding: 0 5px; }
 button.rule-chip { min-height: 32px; height: 32px; padding: 0 10px; font-size: 12px; background: var(--surface); box-shadow: var(--card-shadow); color: var(--muted); gap: 6px; }
 button.rule-chip.on { color: var(--accent); }
 button.rule-chip svg { width: 13px; height: 13px; }
@@ -496,6 +517,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   .bottom-drawer:not([hidden]) { position: fixed; inset: 20px 0 0; z-index: 8; height: auto !important; border-radius: var(--r-card) var(--r-card) 0 0; }
   .flow-canvas { display: none; }
   .dash-flow-section { display: none; }
+  .flow-tip { display: none; }
   .rule-row-head { display: none; }
   .rule-row { grid-template-columns: 1fr 1fr; }
   .rule-row input.pattern, .rule-row input.note { grid-column: 1 / -1; }
@@ -503,7 +525,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   .flow-table { font-size: 11px; }
   .flow-table th, .flow-table td { padding: 6px 10px; }
 }
-@media (prefers-reduced-motion: reduce) { button, .switch, .switch::before { transition: none; } .loading svg { animation: none; } .flow-svg path { animation: none; transition: none; } .flow-svg path.pulse { display: none; } }
+@media (prefers-reduced-motion: reduce) { button, .switch, .switch::before { transition: none; } .loading svg { animation: none; } .flow-svg g.pg, .flow-node { transition: none; } .flow-svg circle.dot { display: none; } .flow-svg path.vis.fresh:not(.failed):not(.reachable):not(.cc) { stroke: var(--accent); } .flow-svg path.vis.fresh.cc { stroke: hsl(var(--h) var(--cb-s) var(--cb-l)); } }
 </style>
 </head>
 <body>
@@ -1048,6 +1070,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         const st = await api("/status"), restart = startedAt && startedAt !== st.started_at; startedAt = st.started_at; lastStatus = st;
         if (restart) { requestErrorSeen.clear(); probeSeen.clear(); } observeStatus(st);
         try { lastStats = await api("/stats"); } catch (e) { lastStats = null; }
+        observeFlows(lastStats, restart);
         if (!groups().some(g => g.name === selected)) { selected = groups()[0]?.name || null; if (!selected) dashboard = true; }
         $("version").textContent = st.version || "—"; $("uptime").textContent = duration(st.uptime_seconds);
         updateConnection(true, "已连接"); if (connectionNotice) { notice(""); connectionNotice = false; } renderServices(); renderDetail();
@@ -1083,18 +1106,21 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     return { cls: "unhealthy", text: "已降级", title: "所有启用线路均已降级；仍会按优先级兜底尝试" };
   }
   function renderDashboard() {
-    const root = $("serviceDetail"), signature = JSON.stringify([groups(), lastStats, connected, mutationBusy]);
-    if (detailName === "__dashboard" && root.dataset.signature === signature) return;
+    const host = $("serviceDetail"), signature = JSON.stringify([groups(), lastStats, connected, mutationBusy])
+    if (detailName === "__dashboard" && dashMain.dataset.signature === signature) { renderDashFlows(host); return; }
     // Avoid replacing an open sort picker while polling.
-    if (detailName === "__dashboard" && document.activeElement?.id === "serviceSort") return;
-    parkSettings();detailName = "__dashboard"; root.dataset.signature = signature; root.replaceChildren(); cards = new Map(); $("breadcrumb").textContent = "全局仪表盘";
+    if (detailName === "__dashboard" && document.activeElement?.id === "serviceSort") { renderDashFlows(host); return; }
+    // Only the upper part is rebuilt; the flow section after it stays attached so its
+    // hover state and dot animations survive polls.
+    if (detailName !== "__dashboard") { parkSettings(); host.replaceChildren(dashMain); cards = new Map(); }
+    const root = dashMain; detailName = "__dashboard"; root.dataset.signature = signature; root.replaceChildren(); $("breadcrumb").textContent = "全局仪表盘";
     const heading = make("div", "dashboard-heading"), select = make("select"); select.id = "serviceSort"; select.setAttribute("aria-label", "服务排序");
     [["config","配置顺序"],["recent","最近调用"],["volume","请求量"]].forEach(([value,text]) => { const o = make("option", null, text); o.value = value; select.append(o); }); select.value = panelSort; select.disabled = !connected || mutationBusy;
     select.onchange = () => { panelSort=select.value;preferences.write("sort",panelSort); if(panelSort==="volume"){renderServices();renderDashboard();}else saveServiceOrder({sort_mode:panelSort==="recent"?"recent":"manual",...(panelSort==="config"?{service_order:groups().map(g=>g.name)}:{})}); };
     heading.append(make("h1", null, "全局仪表盘"), make("span", "spacer"), make("label", "muted", "服务排序"), select); root.append(heading);
     const summary = make("div", "dashboard-summary"), figure = (n, unit) => { const e = make("span"); e.append(make("b", null, n), " " + unit); return e; };
     summary.append(figure(lastStats?.service_count ?? groups().length, "个服务"), figure(lastStats?.line_count ?? 0, "条线路"), figure(lastStats?.event_count ?? 0, "条保留事件"), make("span", null, "计数为本次进程累计 · 不存储请求内容")); root.append(summary);
-    if (!groups().length) { const empty = make("div", "empty"); empty.append(make("h2", null, "添加你的第一个服务"), button("+ 添加服务", "primary", () => openEditor("service"))); root.append(empty); return; }
+    if (!groups().length) { dashFlow?.section.remove(); const empty = make("div", "empty"); empty.append(make("h2", null, "添加你的第一个服务"), button("+ 添加服务", "primary", () => openEditor("service"))); root.append(empty); return; }
     const grid = make("div", "dashboard-grid"); root.append(grid);
     groups().forEach((g, i) => {
       const st = lastStats?.groups?.find(s => s.name === g.name), card = make("article", "dashboard-card"), sum = serviceSummary(g, st);
@@ -1108,48 +1134,9 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       card.append(tools); grid.append(card);
     });
     root.append(make("p", "page-foot", "配置顺序可拖动左侧服务列表，或使用卡片上下移。最近调用按入站时间；计数为本次运行，不提供历史趋势。"));
-    renderDashFlows(root);
+    renderDashFlows(host);
   }
-  // Dashboard sankeys live in one persistent section that survives the dashboard's
-  // rebuilds; each card redraws only when its own service's counts, lines or rules change.
-  const DASH_MAX_CALLERS = 5, dashFlows = new Map(); let dashFlowSection = null, dashFlowWidth = 0;
-  function renderDashFlows(root) {
-    if (!dashFlowSection) {
-      dashFlowSection = make("section", "dash-flow-section"); dashFlowSection.setAttribute("aria-labelledby", "dashFlowTitle");
-      const heading = make("div", "section-heading"), title = make("h2", null, "调用方 → 线路 · 各服务"); title.id = "dashFlowTitle";
-      heading.append(title, make("span", "caption", "自启动以来各调用方的最终落点"), make("span", "spacer"));
-      const grid = make("div", "dash-flow-grid"), legend = make("div", "dash-flow-legend"), item = (cls, text) => { const sp = make("span"), i = make("i", cls); sp.append(i, text); return sp; };
-      const pin = make("span"); pin.append(pinTag("线路"), "= UA 规则指定");
-      legend.append(item("", "粗 = 请求多"), item("failed", "红 = 有失败"), item("undelivered", "虚线 = 未送达"), pin, make("span", null, "点击图进入服务查看详情"));
-      dashFlowSection.append(heading, grid, legend); dashFlowSection.grid = grid;
-      // Window resize and sidebar collapse both change the grid width; redraw every card once.
-      // Detached (service page) reports 0 and is ignored.
-      if (window.ResizeObserver) new ResizeObserver(() => { const w = Math.round(grid.getBoundingClientRect().width); if (!w || w === dashFlowWidth) return; dashFlowWidth = w; [...dashFlows.values()].map(e => e.canvas?.measure()).forEach(draw => draw && draw()); }).observe(grid);
-    }
-    root.append(dashFlowSection);
-    const grid = dashFlowSection.grid, list = groups(), seen = new Set(), pending = [];
-    list.forEach((g, i) => {
-      seen.add(g.name); const st = lastStats?.groups?.find(s => s.name === g.name);
-      // last_at only shifts opacity on an hour scale; leave it out so idle polls are free.
-      const signature = JSON.stringify([(st?.ua_lines || []).map(e => [e.ua, e.line, e.count, e.failed]), (g.upstreams || []).map(u => [u.name, u.status, u.class, u.reach, u.enabled]), g.active, g.ua_rules]);
-      let entry = dashFlows.get(g.name);
-      if (!entry) {
-        const card = make("article", "dash-flow-card"), head = make("div", "card-head"), title = make("h3", null, g.name), caption = make("span", "caption"), body = make("div");
-        title.title = g.name; head.append(title, caption, button("查看", "quiet small", () => selectView(g.name), "查看服务 " + g.name)); card.append(head, body);
-        entry = { card, caption, body, signature: null, canvas: null }; dashFlows.set(g.name, entry);
-      }
-      if (grid.children[i] !== entry.card) grid.insertBefore(entry.card, grid.children[i] || null);
-      const rules = rulesFor(g).length; entry.caption.textContent = `${st?.total ?? 0} 次` + (rules ? ` · ${rules} 条 UA 规则` : "");
-      if (entry.signature === signature) return;
-      entry.signature = signature;
-      const m = flowModel(g, st, DASH_MAX_CALLERS);
-      if (!m.edges.length) { entry.canvas = null; entry.body.replaceChildren(make("p", "flow-empty-mini", "尚无请求")); return; }
-      const open = () => selectView(g.name);
-      entry.canvas = drawFlowCanvas(g, m, { compact: true, onCaller: open, onLine: open }); entry.body.replaceChildren(entry.canvas); pending.push(entry.canvas);
-    });
-    dashFlows.forEach((entry, name) => { if (!seen.has(name)) { entry.card.remove(); dashFlows.delete(name); } });
-    if (pending.length) { dashFlowWidth = Math.round(grid.getBoundingClientRect().width); pending.map(c => c.measure()).forEach(draw => draw && draw()); }
-  }
+  const dashMain = make("div");
   let drawerOpen=preferences.read("drawerOpen",false),drawerHeight=preferences.read("drawerHeight",300),drawerRestore=preferences.read("drawerRestore",300),drawerTab=preferences.read("drawerTab","events"),globalEvents=[],globalSeq=0,globalScope=null;
   const DRAWER_MIN=160,DRAWER_SNAP=120;
   // Keep the breadcrumb toolbar visible: the drawer may cover everything below it.
@@ -1169,91 +1156,475 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   ["globalGroup","globalFilter"].forEach(id=>$(id).onchange=()=>pullGlobalEvents(lastStatus?.last_seq||0,false));$("globalSearch").oninput=renderGlobalEvents;$("viewGlobalEvents").onclick=()=>{$("globalGroup").value=selected;globalScope=null;setDrawerTab("events");setDrawer(true)};
   function renderRuntime(){if(!lastStatus)return;const root=$("runtimeInfo");root.replaceChildren();const rows=[["版本",lastStatus.version],["启动时间",dateTime(lastStatus.started_at)],["运行时长",duration(lastStatus.uptime_seconds)],["配置文件",lastStatus.config_path],["待重启项",(lastStatus.pending_restart||[]).join("、")||"无"],["事件环",JSON.stringify(lastStats?.event_rings||{})],["存储足迹","配置/.bak 与令牌会写盘；统计、UA、事件在内存。请求体与日志保持现有默认策略。"]];rows.forEach(([k,v])=>root.append(make("dt","muted",k),make("dd",null,v)));const picker=$("globalGroup"),value=picker.value,signature=groups().map(g=>g.name).join("\u0000");if(picker.dataset.signature!==signature){picker.dataset.signature=signature;picker.replaceChildren();const all=make("option",null,"全部服务");all.value="";picker.append(all);groups().forEach(g=>{const o=make("option",null,g.name);o.value=g.name;picker.append(o)});picker.value=value}}
   setDrawerTab(drawerTab);setDrawer(drawerOpen);
-  let flowSelected=null,flowMode=preferences.read("flowMode","graph"),flowSignature="";
-  const FLOW_MAX_CALLERS=7,MORE="\u0000more";
+  // ---------- Flow (sankey): callers -> [services ->] lines ----------
+  // Source: /stats ua_lines per service = (caller class, final line) counters for this
+  // process. Pure model builders turn them into columns + paths; the renderer draws DOM
+  // cards over one SVG layer. Hover only toggles classes, so it never fights the 2 s
+  // poll; clicks that change the picture redraw from state kept outside the DOM.
+  const FLOW_MAX_CALLERS = 7, DASH_MAX_CALLERS = 5, GLOBAL_MAX_SERVICES = 8, GLOBAL_MAX_LINES = 10;
+  const FLOW_FRESH_MS = 3000, FLOW_RECENT_MS = 15 * 60e3, FLOW_DOTS_MAX = 30, MORE = "\u0000more";
+  // Panel-only preferences (localStorage "linkgate.<key>"). Values are enums so later
+  // versions can add options without migrating: flowMode graph|table, flowColorBy
+  // status|caller, dashFlowView global|services. Unknown values fall back to the default.
+  const prefEnum = (k, allowed) => { const v = preferences.read(k, allowed[0]); return allowed.includes(v) ? v : allowed[0]; };
+  const flowPrefs = { mode: prefEnum("flowMode", ["graph", "table"]), color: prefEnum("flowColorBy", ["status", "caller"]), dash: prefEnum("dashFlowView", ["global", "services"]) };
+  const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const svgEl = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); return e; };
+  const hashStr = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; };
   // Backend caller classes are short ASCII buckets; only the catch-all buckets get Chinese labels.
-  const callerName=ua=>ua===MORE?"其他调用方":({other:"其他",unknown:"无 UA","":"无 UA"})[ua]??ua;
-  function flowModel(g,st,maxCallers=FLOW_MAX_CALLERS){
-    const raw=st?.ua_lines||[],totals=new Map();raw.forEach(e=>totals.set(e.ua,(totals.get(e.ua)||0)+e.count));
-    const tail=ua=>ua==="other"||ua==="unknown"?1:0;
-    let callers=[...totals.keys()].sort((a,b)=>tail(a)-tail(b)||totals.get(b)-totals.get(a)||a.localeCompare(b)),merged=[];
-    if(callers.length>maxCallers){merged=callers.slice(maxCallers-1);callers=callers.slice(0,maxCallers-1).concat(MORE);}
-    const bucket=ua=>merged.includes(ua)?MORE:ua,edgeMap=new Map();
-    raw.forEach(e=>{const k=JSON.stringify([bucket(e.ua),e.line||""]),cur=edgeMap.get(k)||{ua:bucket(e.ua),line:e.line||"",count:0,failed:0,last_at:e.last_at};cur.count+=e.count;cur.failed+=e.failed||0;if(new Date(e.last_at)>new Date(cur.last_at))cur.last_at=e.last_at;edgeMap.set(k,cur)});
-    const edges=[...edgeMap.values()],callerTotal=new Map();edges.forEach(e=>callerTotal.set(e.ua,(callerTotal.get(e.ua)||0)+e.count));
-    const lines=(g.upstreams||[]).map(u=>u.name);if(edges.some(e=>!e.line))lines.push("");
-    const lineTotal=new Map(lines.map(l=>[l,0]));edges.forEach(e=>lineTotal.set(e.line,(lineTotal.get(e.line)||0)+e.count));
-    return {raw,edges,callers,merged,callerTotal,lines,lineTotal,total:edges.reduce((n,e)=>n+e.count,0)};
+  const callerName = ua => ua === MORE ? "其他调用方" : ({ other: "其他", unknown: "无 UA", "": "无 UA" })[ua] ?? ua;
+  const lineLabel = l => l || "未送达";
+  // Caller hues stay inside 60–320° so they never read as the failure red or the endpoint orange.
+  const CALLER_HUE = { "claude-code": 168, codex: 270, opencode: 214, zcode: 318, kiro: 88, devin: 190, dsh: 240, kelivo: 295, sillytavern: 255, chrome: 130, edge: 200, firefox: 72, safari: 205, curl: 150, wget: 110, python: 62, "python-requests": 62, "go-http-client": 180, okhttp: 100 };
+  const callerHue = ua => ua === MORE || ua === "other" || ua === "unknown" || ua === "" ? null : CALLER_HUE[ua] ?? 60 + hashStr(ua) % 260;
+  const nid = (...parts) => JSON.stringify(parts);
+
+  // Two polls apart, a counter delta is the number of requests that completed in between.
+  // That drives the moving dots without any in-flight data from the kernel.
+  const flowPrev = new Map(), flowFresh = new Map(); let flowBaseline = null;
+  const cellKey = (svc, ua, line) => JSON.stringify([svc, ua, line]);
+  function observeFlows(stats, restart) {
+    if (!stats) return;
+    if (restart) { flowPrev.clear(); flowFresh.clear(); flowViews.forEach(v => { v.vs = null; v.sel = null; v.sig = ""; }); }
+    const now = Date.now(), seen = new Set(), first = !flowBaseline;
+    if (first) flowBaseline = { all: new Set(), by: new Map() };
+    (stats.groups || []).forEach(s => (s.ua_lines || []).forEach(e => {
+      const line = e.line || "", k = cellKey(s.name, e.ua, line), prev = flowPrev.get(k), count = e.count || 0, failed = e.failed || 0; seen.add(k);
+      // Callers present when the panel opened are the baseline for the "new" badge; it survives kernel restarts.
+      if (first) { flowBaseline.all.add(e.ua); if (!flowBaseline.by.has(s.name)) flowBaseline.by.set(s.name, new Set()); flowBaseline.by.get(s.name).add(e.ua); }
+      // A cell that shows up after the first poll is all new; a shrinking cell was reset (no dots).
+      const d = prev ? count - prev.count : first ? 0 : count, f = prev ? failed - prev.failed : first ? 0 : failed;
+      if (d > 0) flowFresh.set(k, { d, f: Math.max(0, f), at: now });
+      flowPrev.set(k, { count, failed });
+    }));
+    flowPrev.forEach((_, k) => { if (!seen.has(k)) flowPrev.delete(k); });
+    flowFresh.forEach((v, k) => { if (now - v.at >= FLOW_FRESH_MS || !seen.has(k)) flowFresh.delete(k); });
   }
-  const lineLabel=l=>l||"未送达";
-  // Shared sankey renderer. opts.compact = dashboard thumbnail (no selection, no pulse,
-  // shorter nodes); opts.selected/onCaller/onLine wire up the service-page interactions.
-  function drawFlowCanvas(g,m,opts={}){
-    const compact=!!opts.compact,sel=compact?null:opts.selected||null;
-    const canvas=make("div","flow-canvas"+(compact?" compact":"")),columns=make("div","flow-columns"),svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.classList.add("flow-svg");svg.setAttribute("aria-hidden","true");
-    const column=(title,count)=>{const col=make("div","flow-col"),head=make("div","flow-col-head"),nodes=make("div","flow-nodes");head.append(make("span",null,title),make("span","count",count));col.append(head,nodes);columns.append(col);return nodes};
-    const left=column("调用方",m.callers.length-(m.merged.length?1:0)+m.merged.length),right=column("线路",(g.upstreams||[]).length);
-    const anchorsL=new Map(),anchorsR=new Map(),pct=n=>m.total?Math.round(n/m.total*100):0;
-    m.callers.forEach(ua=>{const total=m.callerTotal.get(ua)||0,node=button(null,"flow-node"+(sel===ua?" selected":"")+(sel&&sel!==ua?" dim":""),opts.onCaller?()=>opts.onCaller(ua):null);
-      const rule=callerRule(g,ua),label=ua===MORE?`其他 ${m.merged.length} 类`:callerName(ua),name=make("strong");
-      if(rule){name.className="has-pin";name.append(make("span",null,label),pinTag(compact?rule.line:"→ "+rule.line))}else name.textContent=label;
-      node.append(name);
-      if(!compact){const share=make("span","share"),bar=make("span");bar.style.width=Math.max(2,pct(total))+"%";share.append(bar);const sub=make("small");sub.append(share,pct(total)+"%");node.append(sub)}
-      node.append(make("span","num",total));node.dataset.ua=ua;
-      const lines=m.edges.filter(e=>e.ua===ua).sort((a,b)=>b.count-a.count).map(e=>`${lineLabel(e.line)}：${e.count} 次`+(e.failed?`（失败 ${e.failed}）`:""));
-      node.title=(rule?`按 UA 规则 ${ruleText(rule)}（按调用方类别推断，内核以原始 UA 匹配）\n`:"")+(ua===MORE?"合并："+m.merged.map(callerName).join("、")+"\n":"")+lines.join("\n")+(compact?"\n点击查看服务":"\n点击锁定 / 取消");node.setAttribute("aria-label",`${label} ${total} 次`+(rule?`，UA 规则指定 ${rule.line}`:""));
-      left.append(node);anchorsL.set(ua,node)});
-    const pinnedBy=new Map();rulesFor(g).forEach(r=>pinnedBy.set(r.line,(pinnedBy.get(r.line)||0)+1));
-    m.lines.forEach(line=>{const u=g.upstreams?.find(u=>u.name===line),p=u?probePresentation(u):null,count=m.lineTotal.get(line)||0,node=button(null,"flow-node line-node"+(line?"":" virtual")+(g.active===line&&line?" active":"")+(u&&u.enabled===false?" dim":""),opts.onLine?()=>opts.onLine(line):null);
-      const strong=make("strong");if(compact&&u)strong.append(make("span","dot "+p.cls.replace("reachable","warn")));strong.append(lineLabel(line));node.append(strong);
-      if(!compact){const small=make("small");if(u){small.append(make("span","dot "+p.cls),p.text+(u.kind?" · "+u.kind.toUpperCase():""));if(pinnedBy.get(line))small.append(pinTag(String(pinnedBy.get(line)),`${pinnedBy.get(line)} 条 UA 规则指定到这条线路`))}else small.textContent="未拿到 HTTP 响应";node.append(small)}
-      node.append(make("span","num",count||"—"));
-      node.title=u?`${line}${g.active===line?" · 当前选中":""} · ${p.text}\n换出 ${u.failovers_out||0} · 备用选中 ${u.selected_as_backup||0}`+(pinnedBy.get(line)?`\nUA 规则指定 ${pinnedBy.get(line)} 条`:"")+(compact?"":"\n点击定位线路卡片"):"连接未建立就失败的请求；客户端取消不计入";right.append(node);anchorsR.set(line,node)});
-    canvas.append(svg,columns);
-    if(!compact){const legend=make("div","flow-legend"),item=(cls,text)=>{const sp=make("span"),i=make("i",cls);sp.append(i,text);return sp};
-      const note=make("span","legend-note","点击调用方锁定流向 · 点击线路定位卡片");
-      legend.append(item("thick","粗 = 请求多"),item("failed","红 = 有失败"),item("reachable","橙 = 已连通但端点异常"),item("undelivered","虚线 = 未送达"));
-      if(rulesFor(g).length){const sp=make("span");sp.append(pinTag("线路"),"= UA 规则指定");legend.append(sp)}
-      legend.append(note);canvas.append(legend)}
-    // Geometry needs layout, so callers attach the canvas first. measure() only reads layout
-    // and returns a draw() that only writes, so the dashboard can measure every card before
-    // drawing any of them (one reflow instead of one per card).
-    canvas.measure=()=>{if(!canvas.isConnected||!anchorsL.size)return null;
-      const bounds=canvas.getBoundingClientRect();if(!bounds.width)return null;
-      const rects=new Map();anchorsL.forEach((node,k)=>rects.set("L"+k,node.getBoundingClientRect()));anchorsR.forEach((node,k)=>rects.set("R"+k,node.getBoundingClientRect()));
-      const maxNode=Math.max(1,...m.callerTotal.values(),...m.lineTotal.values()),band=Math.min(compact?22:34,rects.get("L"+m.callers[0]).height-(compact?12:16)),scale=band/maxNode,width=e=>Math.max(compact?1.2:1.5,e.count*scale);
-      const order=list=>new Map(list.map((k,i)=>[k,i])),ri=order(m.lines),li=order(m.callers),offsets=new Map();
-      // Stack each node's edges by the far end's order so bands leave without crossing at the node.
-      const stack=(anchors,key,other,rank,side)=>anchors.forEach((node,k)=>{const list=m.edges.filter(e=>e[key]===k).sort((a,b)=>rank.get(a[other])-rank.get(b[other]));const r=rects.get(side+k),total=list.reduce((n,e)=>n+width(e),0);let y=r.top+r.height/2-bounds.top-total/2;list.forEach(e=>{const w=width(e);offsets.set(side+JSON.stringify([e.ua,e.line]),y+w/2);y+=w})});
-      stack(anchorsL,"ua","line",ri,"L");stack(anchorsR,"line","ua",li,"R");
-      return ()=>{svg.replaceChildren();svg.setAttribute("viewBox",`0 0 ${bounds.width} ${bounds.height}`);
-      const now=Date.now(),draw=[...m.edges].sort((a,b)=>b.count-a.count);
-      draw.forEach(e=>{const ar=rects.get("L"+e.ua),br=rects.get("R"+e.line);if(!ar||!br)return;const k=JSON.stringify([e.ua,e.line]),x1=ar.right-bounds.left,x2=br.left-bounds.left,y1=offsets.get("L"+k),y2=offsets.get("R"+k),c=(x2-x1)*.45,d=`M${x1} ${y1} C${x1+c} ${y1},${x2-c} ${y2},${x2} ${y2}`;
-        const u=g.upstreams?.find(u=>u.name===e.line),path=document.createElementNS(svg.namespaceURI,"path");path.setAttribute("d",d);path.setAttribute("stroke-width",width(e).toFixed(2));
-        if(!e.line)path.classList.add("undelivered");else if(e.failed)path.classList.add("failed");else if(u&&u.reach&&u.class&&u.class!=="healthy")path.classList.add("reachable");
-        const age=Math.min((now-new Date(e.last_at))/3600000,1);let base=e.failed&&e.line?.35+.55*Math.min(1,e.failed/e.count):.95-.55*age;
-        if(!e.line)base=.22;path.style.opacity=sel&&sel!==e.ua?".1":String(Math.max(.2,base));svg.append(path);
-        if(!e.line){const dash=document.createElementNS(svg.namespaceURI,"path");dash.setAttribute("d",d);dash.classList.add("undelivered-line");if(sel&&sel!==e.ua)dash.style.opacity=".15";svg.append(dash)}
-        if(!compact&&now-new Date(e.last_at)<10000&&(!sel||sel===e.ua)){const pulse=document.createElementNS(svg.namespaceURI,"path");pulse.setAttribute("d",d);pulse.classList.add("pulse");svg.append(pulse)}});
+  const isNewCaller = (v, svc, ua) => !!flowBaseline && ua !== MORE && !v.ack.has(ua) && !(svc ? flowBaseline.by.get(svc)?.has(ua) : flowBaseline.all.has(ua));
+  // Interaction and layout state per graph, outside the DOM so it survives every redraw.
+  const flowViews = new Map();
+  function flowView(k) { let v = flowViews.get(k); if (!v) { v = { key: k, vs: null, lock: null, sel: null, hover: null, ack: new Set(), sig: "", canvas: null, redraw: null, pressing: false, dirty: false }; flowViews.set(k, v); } return v; }
+  const cellOf = (svc, e) => ({ svc, ua: e.ua, line: e.line || "", count: e.count || 0, failed: e.failed || 0, lastAt: timeMs(e.last_at) || 0, fresh: flowFresh.get(cellKey(svc, e.ua, e.line || "")) });
+  // Sticky caller column (Request Live): the first layout fixes each caller's slot and the
+  // fold-in set; later callers append before "other N", so a poll never reshuffles the
+  // column. Beyond soft cap + 2 visible callers, newcomers fold into "other" instead.
+  function callerColumn(v, cells, cap) {
+    const totals = new Map(), fails = new Map(); cells.forEach(c => { totals.set(c.ua, (totals.get(c.ua) || 0) + c.count); fails.set(c.ua, (fails.get(c.ua) || 0) + c.failed); });
+    if (!v.vs) {
+      const tail = ua => ua === "other" || ua === "unknown" || ua === "" ? 1 : 0, locked = v.lock;
+      const list = [...totals.keys()].sort((a, b) => tail(a) - tail(b) || totals.get(b) - totals.get(a) || a.localeCompare(b)), merged = new Set();
+      if (list.length > cap) {
+        // Locked and failing callers stay visible; the column itself is still ordered by volume.
+        const score = ua => (nid("c", ua) === locked ? 4 : 0) + (fails.get(ua) ? 2 : 0);
+        const keep = new Set([...list].sort((a, b) => score(b) - score(a) || totals.get(b) - totals.get(a)).slice(0, cap - 1));
+        list.forEach(ua => { if (!keep.has(ua)) merged.add(ua); });
+      }
+      v.vs = { order: new Map(list.map((ua, i) => [ua, i])), merged };
+    }
+    const { order, merged } = v.vs; let shown = [...order.keys()].filter(ua => !merged.has(ua)).length;
+    for (const ua of totals.keys()) if (!order.has(ua)) { order.set(ua, order.size); if (shown >= cap + 2) merged.add(ua); else shown++; }
+    const visible = [...totals.keys()].filter(ua => !merged.has(ua)).sort((a, b) => order.get(a) - order.get(b)), folded = [...totals.keys()].filter(ua => merged.has(ua));
+    return { visible, folded };
+  }
+  function callerNodes(v, svc, col, g) {
+    const nodes = col.visible.map(ua => { const rule = g ? callerRule(g, ua) : null; return { id: nid("c", ua), type: "caller", ua, label: callerName(ua), rule, isNew: isNewCaller(v, svc, ua), hue: callerHue(ua) }; });
+    if (col.folded.length) nodes.push({ id: nid("more", "c"), type: "caller", ua: MORE, label: `其他 ${col.folded.length} 类`, merged: col.folded.map(callerName), cls: "merged" });
+    return nodes;
+  }
+  function lineNode(g, u, owner) {
+    const p = probePresentation(u);
+    return { id: nid("l", g.name, u.name), type: "line", svc: g.name, line: u.name, label: u.name, status: p.cls, statusText: p.text, tag: u.kind ? u.kind.toUpperCase() : "", active: g.active === u.name, disabled: u.enabled === false, reachable: !!(u.reach && u.class && u.class !== "healthy"), owner };
+  }
+  const virtualLine = (svc, owner) => ({ id: nid("l", svc, ""), type: "line", svc, line: "", label: "未送达", virtual: true, owner });
+  // Services and lines keep their configured order. Past the soft cap the quietest healthy
+  // ones fold into one dashed "other N" node; locked, failing and active nodes stay.
+  function foldColumn(nodes, cap, totals, label) {
+    if (nodes.length <= cap) return { nodes, fold: new Map() };
+    const score = n => (n.status === "unhealthy" || n.virtual ? 4 : 0) + (n.active ? 2 : 0);
+    const keep = new Set([...nodes].sort((a, b) => score(b) - score(a) || (totals.get(b.id) || 0) - (totals.get(a.id) || 0)).slice(0, cap - 1).map(n => n.id));
+    const folded = nodes.filter(n => !keep.has(n.id)), more = { id: nid("more", label), type: folded[0].type, label: `其他 ${folded.length} ${label}`, merged: folded.map(n => n.owner ? n.owner + " / " + n.label : n.label), cls: "merged" };
+    return { nodes: nodes.filter(n => keep.has(n.id)).concat(more), fold: new Map(folded.map(n => [n.id, more.id])) };
+  }
+  // Aggregate cells into paths and node totals; widths use the largest cell before any
+  // folding, so one merged node cannot flatten every other band (Live).
+  function finishModel(columns, cells, route, scope) {
+    const now = Date.now(), byId = new Map(), pm = new Map(); let maxCell = 1, grand = 0;
+    columns.forEach((c, ci) => c.nodes.forEach((n, i) => { Object.assign(n, { col: ci, rank: i, num: 0, failed: 0, lastAt: 0 }); byId.set(n.id, n); }));
+    cells.forEach(c => {
+      if (c.count <= 0) return;
+      const ids = route(c); if (ids.some(id => !byId.has(id))) return;
+      maxCell = Math.max(maxCell, c.count); grand += c.count;
+      const key = JSON.stringify(ids); let p = pm.get(key);
+      if (!p) { p = { key, nodes: ids, ua: c.ua, count: 0, failed: 0, lastAt: 0, d: 0, f: 0 }; pm.set(key, p); }
+      p.count += c.count; p.failed += c.failed; p.lastAt = Math.max(p.lastAt, c.lastAt);
+      if (c.fresh) { p.d += c.fresh.d; p.f += c.fresh.f; }
+      ids.forEach(id => { const n = byId.get(id); n.num += c.count; n.failed += c.failed; n.lastAt = Math.max(n.lastAt, c.lastAt); });
+    });
+    const paths = [...pm.values()];
+    paths.forEach(p => { const last = byId.get(p.nodes.at(-1)); p.tier = last?.virtual ? "undeliv" : p.d > 0 ? "fresh" : p.lastAt && now - p.lastAt < FLOW_RECENT_MS ? "recent" : "old"; p.dots = 0; });
+    // Dots: 1–3 per freshly used path, 30 per graph; with many paths only the 20 busiest move.
+    let budget = FLOW_DOTS_MAX; paths.filter(p => p.tier === "fresh").sort((a, b) => b.d - a.d).slice(0, paths.length > 60 ? 20 : Infinity).forEach(p => { p.dots = Math.min(3, p.d, budget); budget -= p.dots; });
+    columns[0].nodes.forEach(n => { n.share = grand ? n.num / grand : 0; });
+    const sig = JSON.stringify([scope, columns.map(c => c.nodes.map(n => [n.id, n.label, n.num, n.failed, n.status, n.active, n.disabled, n.reachable, n.isNew, n.rule?.index, n.sub])), paths.map(p => [p.key, p.count, p.failed, p.tier, p.dots, p.f > 0])]);
+    return { columns, paths, byId, maxCell, grand, sig, now };
+  }
+  function serviceFlowModel(g, st, v, cap) {
+    const cells = (st?.ua_lines || []).map(e => cellOf(g.name, e)).filter(c => c.count > 0), col = callerColumn(v, cells, cap);
+    const lines = (g.upstreams || []).map(u => lineNode(g, u, null)), known = new Set(lines.map(n => n.line));
+    if (cells.some(c => !c.line)) lines.push(virtualLine(g.name, null));
+    const pins = new Map(); rulesFor(g).forEach(r => pins.set(r.line, (pins.get(r.line) || 0) + 1)); lines.forEach(n => { n.pins = pins.get(n.line) || 0; });
+    const folded = new Set(col.folded);
+    const route = c => [folded.has(c.ua) ? nid("more", "c") : nid("c", c.ua), known.has(c.line) || !c.line ? nid("l", g.name, c.line) : null];
+    return finishModel([{ title: "调用方", nodes: callerNodes(v, g.name, col, g), count: col.visible.length + col.folded.length }, { title: "线路", nodes: lines, count: (g.upstreams || []).length }], cells, route, "svc");
+  }
+  function globalFlowModel(v) {
+    const stats = new Map((lastStats?.groups || []).map(s => [s.name, s])), list = groups(), cells = [];
+    list.forEach(g => (stats.get(g.name)?.ua_lines || []).forEach(e => { const c = cellOf(g.name, e); if (c.count > 0) cells.push(c); }));
+    const col = callerColumn(v, cells, FLOW_MAX_CALLERS), totals = new Map(), add = (id, n) => totals.set(id, (totals.get(id) || 0) + n);
+    cells.forEach(c => { add(nid("s", c.svc), c.count); add(nid("l", c.svc, c.line), c.count); });
+    const services = list.map(g => { const sum = serviceSummary(g, stats.get(g.name)); return { id: nid("s", g.name), type: "service", svc: g.name, label: g.name, status: sum.cls, sub: g.active ? "当前 · " + g.active : "暂无可用线路" }; });
+    const lines = []; list.forEach(g => { (g.upstreams || []).forEach(u => { const n = lineNode(g, u, g.name); n.sub = g.name + " · " + n.statusText; lines.push(n); }); if (cells.some(c => c.svc === g.name && !c.line)) { const n = virtualLine(g.name, g.name); n.sub = g.name; lines.push(n); } });
+    const sf = foldColumn(services, GLOBAL_MAX_SERVICES, totals, "个服务"), lf = foldColumn(lines, GLOBAL_MAX_LINES, totals, "条线路"), folded = new Set(col.folded);
+    const route = c => [folded.has(c.ua) ? nid("more", "c") : nid("c", c.ua), sf.fold.get(nid("s", c.svc)) || nid("s", c.svc), lf.fold.get(nid("l", c.svc, c.line)) || nid("l", c.svc, c.line)];
+    return finishModel([{ title: "调用方", nodes: callerNodes(v, null, col, null), count: col.visible.length + col.folded.length }, { title: "服务", nodes: sf.nodes, count: list.length }, { title: "线路", nodes: lf.nodes, count: lines.filter(n => !n.virtual).length }], cells, route, "global");
+  }
+
+  // ---------- Flow renderer ----------
+  const flowTip = make("div", "flow-tip"); flowTip.hidden = true; flowTip.setAttribute("role", "tooltip"); document.body.append(flowTip);
+  let flowMouse = null;
+  function placeFlowTip(x, y) { if (flowTip.hidden) return; const r = flowTip.getBoundingClientRect(); let left = x + 14, top = y + 14; if (left + r.width > innerWidth - 8) left = x - r.width - 14; if (top + r.height > innerHeight - 8) top = y - r.height - 14; flowTip.style.left = Math.max(8, left) + "px"; flowTip.style.top = Math.max(8, top) + "px"; }
+  function showFlowTip(content, x, y) { if (!content) { flowTip.hidden = true; return; } flowTip.replaceChildren(...content); flowTip.hidden = false; placeFlowTip(x, y); }
+  function tipContent(title, sub, rows, foot) {
+    const out = [make("h4", null, title)]; if (sub) out.push(make("div", "sub", sub));
+    const max = Math.max(1, ...rows.map(r => r.n));
+    rows.slice(0, 8).forEach(r => { const row = make("div", "row"), bar = make("span", "bar"), i = make("i", r.bad ? "bad" : null); i.style.width = Math.max(3, r.n / max * 100) + "%"; bar.append(i); row.append(make("span", null, r.label), bar, make("span", "n" + (r.bad ? " bad" : ""), r.bad ? `${r.n} · 失败 ${r.bad}` : String(r.n))); out.push(row); });
+    if (rows.length > 8) out.push(make("div", "sub", `另有 ${rows.length - 8} 项`));
+    if (foot) out.push(make("div", "foot", foot)); return out;
+  }
+  const failText = (failed, count) => failed ? `失败 ${failed}（${(failed / count * 100).toFixed(failed / count < .1 ? 1 : 0)}%）` : "失败 0";
+  function flowLegend(opts) {
+    const legend = make("div", "flow-legend" + (opts.extraClass ? " " + opts.extraClass : "")), status = flowPrefs.color === "status";
+    const sample = (cls, w, dot) => { const s = svgEl("svg", { class: "flow-svg sample", viewBox: "0 0 26 10", "aria-hidden": "true" }); s.append(svgEl("path", { d: "M0 5H26", class: "vis " + cls, "stroke-width": w })); if (cls === "core") { s.firstChild.setAttribute("class", "vis"); s.append(svgEl("path", { d: "M0 5H26", class: "core" })); } if (dot) s.append(svgEl("circle", { cx: 13, cy: 5, r: 2.6, class: "dot" })); return s; };
+    const item = (s, text) => { const sp = make("span"); sp.append(s, text); legend.append(sp); };
+    item(sample("fresh", 4, !reduceMotion()), reduceMotion() ? "深色实线 = 刚完成的请求" : "光点 = 刚完成的请求");
+    item(sample("", 7), "粗 = 请求多");
+    item(sample("recent", 3), "淡 = 近 15 分钟");
+    item(sample("old", 2), "灰虚线 = 更早");
+    item(sample("failed", 3), "红 = 失败 ≥5%");
+    item(sample("core", 5), "细红芯 = 少量失败");
+    if (status) item(sample("reachable", 3), "橙 = 已连通但端点异常");
+    item(sample("undeliv", 2), "红虚线 = 未送达");
+    const box = make("span"); box.append(make("span", "box"), "虚线框 = 合并 / 未送达"); legend.append(box);
+    if (opts.pins) { const sp = make("span"); sp.append(pinTag("线路"), "= UA 规则指定"); legend.append(sp); }
+    if (!status) legend.append(make("span", null, "颜色 = 调用方（红色只表示失败）"));
+    return legend;
+  }
+  // opts: compact, widths (CSS track sizes), legend, detail, pins, onNode(node) -> true when
+  // handled (navigation), onPath(path) -> true when handled, hint (detail-bar idle text).
+  function flowCanvas(m, v, opts) {
+    const compact = !!opts.compact, ncol = m.columns.length, colorBy = flowPrefs.color === "caller";
+    const canvas = make("div", "flow-canvas" + (compact ? " compact" : "")), cols = make("div", "flow-columns"), svg = svgEl("svg", { class: "flow-svg", "aria-hidden": "true" });
+    cols.style.gridTemplateColumns = opts.widths.join(" ");
+    // Widths: square-root scale so a 5-request band stays visible next to a 500-request one.
+    const minW = compact ? 1.2 : 1.5, span = compact ? 6 : 8.5, gap = 1, pad = compact ? 12 : 16, maxH = compact ? 120 : 140;
+    m.paths.forEach(p => { p.w = minW + span * Math.sqrt(Math.min(1, p.count / m.maxCell)); });
+    const sides = new Map(); m.paths.forEach(p => p.nodes.forEach((id, ci) => { const s = sides.get(id) || { L: [], R: [] }; if (ci > 0) s.L.push(p); if (ci < ncol - 1) s.R.push(p); sides.set(id, s); }));
+    const need = list => list.reduce((n, p) => n + p.w, 0) + gap * Math.max(0, list.length - 1);
+    // Bands must stay inside their node: shrink every width together when the tallest stack would exceed the node cap.
+    let k = 1; sides.forEach(s => { const n = Math.max(need(s.L), need(s.R)); if (n > maxH - pad) k = Math.min(k, (maxH - pad) / n); });
+    if (k < 1) m.paths.forEach(p => { p.w = Math.max(1, p.w * k); });
+    const els = new Map();
+    m.columns.forEach((col, ci) => {
+      const c = make("div", "flow-col"), head = make("div", "flow-col-head"), list = make("div", "flow-nodes");
+      head.append(make("span", null, col.title), make("span", "count", col.count));
+      const fresh = col.nodes.filter(n => n.isNew).length; if (fresh) { const b = make("span", "newc", `+${fresh} 新`); b.title = "本次打开面板后新出现的调用方；悬停或点过后消失"; head.append(b); }
+      c.append(head, list); cols.append(c);
+      col.nodes.forEach(n => {
+        const b = make("button", ["flow-node", n.type, n.cls, n.virtual && "virtual", n.active && "active", n.disabled && "disabled"].filter(Boolean).join(" ")); b.type = "button"; b.dataset.id = n.id;
+        const strong = make("strong");
+        if (colorBy && n.hue != null) { const chip = make("span", "chip"); chip.style.setProperty("--h", n.hue); strong.append(chip); }
+        if (n.status && (compact || n.type === "service")) strong.append(make("span", "dot " + n.status.replace("reachable", "warn")));
+        strong.append(make("span", "label", n.label));
+        if (n.rule) strong.append(pinTag(compact ? n.rule.line : "→ " + n.rule.line));
+        if (n.isNew) strong.append(make("span", "new-tag", "新"));
+        b.append(strong);
+        const small = make("small");
+        if (n.type === "caller" && !compact) { if (n.merged) small.append(n.merged.join("、")); else { const share = make("span", "share"), bar = make("span"); bar.style.width = Math.max(2, n.share * 100) + "%"; share.append(bar); small.append(share, Math.round(n.share * 100) + "%"); } }
+        else if (n.sub) small.append(n.sub);
+        else if (n.merged && !compact) small.append(n.merged.join("、"));
+        else if (n.virtual && !compact) small.append("未拿到 HTTP 响应");
+        else if (n.type === "line" && !compact && n.status) { small.append(make("span", "dot " + n.status), n.statusText + (n.tag ? " · " + n.tag : "")); if (n.pins) small.append(pinTag(String(n.pins), `${n.pins} 条 UA 规则指定到这条线路`)); }
+        if (small.childNodes.length) b.append(small);
+        b.append(make("span", "num", n.num || "—"));
+        const s = sides.get(n.id) || { L: [], R: [] }, base = compact ? (small.childNodes.length ? 42 : 38) : 52;
+        b.style.height = Math.round(Math.min(maxH, Math.max(base, Math.max(need(s.L), need(s.R)) + pad))) + "px";
+        b.setAttribute("aria-label", `${n.owner ? n.owner + " / " : ""}${n.label}：${n.num} 次` + (n.failed ? `，失败 ${n.failed}` : "") + (n.statusText ? "，" + n.statusText : "") + (n.rule ? `，UA 规则指定 ${n.rule.line}` : ""));
+        list.append(b); els.set(n.id, b);
+      });
+    });
+    canvas.append(svg, cols);
+    let detail = null;
+    if (opts.legend) canvas.append(flowLegend({ pins: opts.pins }));
+    if (opts.detail) { detail = make("div", "flow-detail"); detail.setAttribute("aria-live", "polite"); canvas.append(detail); }
+    const groupsByKey = new Map(), pathByKey = new Map(m.paths.map(p => [p.key, p]));
+    const label = id => { const n = m.byId.get(id); return n ? (n.owner && n.type === "line" ? n.owner + "/" : "") + n.label : id; };
+    const pathText = p => p.nodes.map(label).join(" → ");
+    // measure() only reads layout and returns a draw() that only writes, so a page with
+    // several graphs measures all of them before drawing any (one reflow).
+    canvas.measure = () => {
+      if (!canvas.isConnected) return null;
+      const cb = canvas.getBoundingClientRect(); if (!cb.width) return null;
+      const rects = new Map(); els.forEach((el, id) => { const r = el.getBoundingClientRect(); rects.set(id, { l: r.left - cb.left, r: r.right - cb.left, cy: r.top - cb.top + r.height / 2, h: r.height }); });
+      // Port stacking: each band takes its own width on the node edge, ordered by the far node, so bands leave without crossing at the node.
+      const off = new Map(), rank = id => m.byId.get(id)?.rank ?? 0;
+      sides.forEach((s, id) => {
+        const r = rects.get(id); if (!r) return; const ci = m.byId.get(id).col;
+        [["L", s.L, -1], ["R", s.R, 1]].forEach(([side, list, dir]) => {
+          if (!list.length) return;
+          list.sort((a, b) => rank(a.nodes[ci + dir]) - rank(b.nodes[ci + dir]) || rank(a.nodes[ci - dir] ?? "") - rank(b.nodes[ci - dir] ?? ""));
+          const total = need(list), avail = Math.max(4, r.h - pad), squeeze = total > avail ? avail / total : 1; let y = r.cy - Math.min(total, avail) / 2;
+          list.forEach(p => { off.set(id + side + p.key, y + p.w * squeeze / 2); y += (p.w + gap) * squeeze; });
+        });
+      });
+      return () => {
+        svg.replaceChildren(); groupsByKey.clear(); svg.setAttribute("viewBox", `0 0 ${cb.width} ${cb.height}`);
+        const now = Date.now(), t0 = svg.getCurrentTime ? svg.getCurrentTime() : 0, motion = !reduceMotion();
+        [...m.paths].sort((a, b) => b.count - a.count).forEach(p => {
+          let d = "";
+          for (let i = 0; i < p.nodes.length - 1; i++) {
+            const a = p.nodes[i], b = p.nodes[i + 1], ra = rects.get(a), rb = rects.get(b); if (!ra || !rb) return;
+            const x1 = ra.r, y1 = off.get(a + "R" + p.key), x2 = rb.l, y2 = off.get(b + "L" + p.key), mx = (x1 + x2) / 2;
+            // Later segments start with a straight run underneath the opaque middle card, so the band reads as one ribbon.
+            d += (i ? ` L${x1.toFixed(1)} ${y1.toFixed(1)}` : `M${x1.toFixed(1)} ${y1.toFixed(1)}`) + ` C${mx.toFixed(1)} ${y1.toFixed(1)},${mx.toFixed(1)} ${y2.toFixed(1)},${x2.toFixed(1)} ${y2.toFixed(1)}`;
+          }
+          const g = svgEl("g", { class: "pg" }); g.dataset.key = p.key; svg.append(g); groupsByKey.set(p.key, g);
+          const last = m.byId.get(p.nodes.at(-1)), ratio = p.failed / p.count, mostlyBad = p.failed > 0 && ratio >= .05 && p.tier !== "undeliv";
+          if (v.sel === p.key) g.append(svgEl("path", { d, class: "halo", "stroke-width": (p.w + 6).toFixed(1) }));
+          const cls = ["vis", p.tier]; let hue = null;
+          if (mostlyBad) cls.push("failed");
+          else if (p.tier !== "old" && p.tier !== "undeliv") { if (colorBy) { hue = callerHue(p.ua); if (hue != null) cls.push("cc"); } else if (last?.reachable) cls.push("reachable"); }
+          const vis = svgEl("path", { d, class: cls.join(" "), "stroke-width": (p.tier === "old" ? Math.max(1.2, p.w * .6) : p.w).toFixed(2) });
+          if (hue != null) vis.style.setProperty("--h", hue);
+          if (mostlyBad) vis.style.opacity = String(Math.min(1, .45 + .55 * ratio + (p.tier === "fresh" ? .2 : 0)));
+          g.append(vis);
+          // A rare failure must not paint a busy healthy band red: under 5% it keeps its colour and carries a thin red core.
+          if (p.failed > 0 && !mostlyBad && p.tier !== "undeliv") g.append(svgEl("path", { d, class: "core" }));
+          if (motion && p.dots > 0) {
+            const len = vis.getTotalLength(), dur = Math.min(3.4, Math.max(1.2, len / 230)), ph = hashStr(p.key) % 997 / 997;
+            for (let i = 0; i < p.dots; i++) {
+              const dot = svgEl("circle", { r: compact ? 2.3 : 2.8, class: "dot" + (p.f > 0 && i === 0 ? " bad" : "") });
+              // The phase comes from wall-clock time plus a per-path hash, so a redraw does not make dots jump back to the start.
+              const phase = (now / 1000 / dur + ph + i / p.dots) % 1;
+              dot.append(svgEl("animateMotion", { dur: dur.toFixed(2) + "s", repeatCount: "indefinite", path: d, begin: (t0 - phase * dur).toFixed(2) + "s" }));
+              g.append(dot);
+            }
+          }
+          g.append(svgEl("path", { d, class: "hit" }));
+        });
+        apply();
       };
     };
-    canvas.paint=()=>{const draw=canvas.measure();if(draw)draw()};
+    canvas.paint = () => { const draw = canvas.measure(); if (draw) draw(); };
+    // ---- interaction: hover = preview, click caller = lock, click band = select, Esc peels one layer.
+    const nodeTip = id => {
+      const n = m.byId.get(id); if (!n) return null;
+      const far = n.col === 0 ? 1 : 0, agg = new Map();
+      m.paths.filter(p => p.nodes[n.col] === id).forEach(p => { const k = p.nodes[far], x = agg.get(k) || { n: 0, f: 0 }; x.n += p.count; x.f += p.failed; agg.set(k, x); });
+      const rows = [...agg.entries()].sort((a, b) => b[1].n - a[1].n).map(([k, x]) => ({ label: label(k), n: x.n, bad: x.f }));
+      const sub = `${n.num} 次 · ${failText(n.failed, n.num)}` + (n.lastAt ? " · 最近 " + ago(n.lastAt) : "") + (n.statusText ? " · " + n.statusText : "") + (n.active ? " · 当前选中" : "");
+      const foot = n.merged ? "合并了：" + n.merged.join("、") : n.virtual ? "连接未建立就失败的请求；客户端取消不计入" : n.rule ? `UA 规则 ${ruleText(n.rule)}\n按调用方类别推断，内核以原始 UA 匹配；不禁止兜底` : opts.hintFor ? opts.hintFor(n) : "";
+      return tipContent((n.owner && n.type === "line" ? n.owner + " / " : "") + n.label, sub, rows, foot);
+    };
+    const pathTip = key => { const p = pathByKey.get(key); return p ? tipContent(pathText(p), `${p.count} 次 · ${failText(p.failed, p.count)}` + (p.lastAt ? " · 最近 " + ago(p.lastAt) : ""), [], opts.detail ? "点击选中这条路径 · Esc 取消" : "点击查看服务") : null; };
+    function focusSet() {
+      const f = v.hover || (v.sel && pathByKey.has(v.sel) ? { type: "path", key: v.sel } : null) || (v.lock && m.byId.has(v.lock) ? { type: "node", id: v.lock } : null);
+      if (!f) return null;
+      const on = new Set(m.paths.filter(p => f.type === "path" ? p.key === f.key : p.nodes.includes(f.id)).map(p => p.key)), nodes = new Set();
+      m.paths.forEach(p => { if (on.has(p.key)) p.nodes.forEach(id => nodes.add(id)); }); if (f.type === "node") nodes.add(f.id);
+      return { on, nodes };
+    }
+    function apply() {
+      const f = focusSet(); canvas.classList.toggle("focusing", !!f);
+      groupsByKey.forEach((g, k) => g.classList.toggle("on", !!f && f.on.has(k)));
+      els.forEach((el, id) => { el.classList.toggle("on", !!f && f.nodes.has(id)); el.classList.toggle("locked", v.lock === id); });
+      if (!detail) return;
+      detail.replaceChildren();
+      const sel = v.sel && pathByKey.get(v.sel), kbd = t => make("span", "kbd", t);
+      if (sel) {
+        const first = m.byId.get(sel.nodes[0]), share = first?.num ? Math.round(sel.count / first.num * 100) : 0;
+        const stats = make("span"); stats.append(`${sel.count} 次 · `, make("span", sel.failed ? "bad" : null, failText(sel.failed, sel.count)), (sel.lastAt ? ` · 最近 ${ago(sel.lastAt)}` : "") + ` · 占 ${first?.label || ""} 的 ${share}%`);
+        detail.append(make("b", null, pathText(sel)), stats, make("span", "spacer"), kbd("Esc"), "取消选中");
+      } else if (v.lock && m.byId.has(v.lock)) {
+        const text = make("span"); text.append("已锁定 ", make("b", null, label(v.lock)), "：只突出经过它的线。点一条线看详情。");
+        detail.append(text, make("span", "spacer"), kbd("Esc"), "取消锁定");
+      } else { const text = make("span"); text.append(opts.hint || "悬停 = 预览 · 点调用方 = 锁定 · 点连线 = 看详情 · ", kbd("Esc"), " 逐层取消"); detail.append(text); }
+    }
+    function ackNew(id) {
+      const n = m.byId.get(id); if (!n?.isNew) return;
+      n.isNew = false; v.ack.add(n.ua); els.get(id)?.querySelector(".new-tag")?.remove();
+      const head = cols.firstChild?.querySelector(".newc"), left = m.columns[0].nodes.filter(x => x.isNew).length;
+      if (head) { if (left) head.textContent = `+${left} 新`; else head.remove(); }
+    }
+    function setHover(next, x, y) {
+      const same = JSON.stringify(next) === JSON.stringify(v.hover); v.hover = next; if (!same) apply();
+      if (!next) { flowTip.hidden = true; return; }
+      if (next.type === "node") ackNew(next.id);
+      showFlowTip(next.type === "node" ? nodeTip(next.id) : pathTip(next.key), x, y);
+    }
+    const hitOf = t => t.classList?.contains("hit") ? t.parentNode : null;
+    canvas.addEventListener("mouseover", e => { const n = e.target.closest(".flow-node"), g = hitOf(e.target); flowMouse = { x: e.clientX, y: e.clientY }; setHover(n ? { type: "node", id: n.dataset.id } : g ? { type: "path", key: g.dataset.key } : null, e.clientX, e.clientY); });
+    canvas.addEventListener("mousemove", e => { flowMouse = { x: e.clientX, y: e.clientY }; placeFlowTip(e.clientX, e.clientY); });
+    canvas.addEventListener("mouseleave", () => { flowMouse = null; setHover(null); });
+    canvas.addEventListener("focusin", e => { const n = e.target.closest(".flow-node"); if (!n) return; const r = n.getBoundingClientRect(); setHover({ type: "node", id: n.dataset.id }, r.right, r.top); });
+    canvas.addEventListener("focusout", () => { if (!flowMouse) setHover(null); });
+    canvas.addEventListener("pointerdown", () => { v.pressing = true; });
+    canvas.addEventListener("click", e => {
+      v.pressing = false; const el = e.target.closest(".flow-node"), g = hitOf(e.target);
+      if (el) { const n = m.byId.get(el.dataset.id); ackNew(n.id); if (opts.onNode && opts.onNode(n) === true) return; if (n.type !== "caller") return; v.lock = v.lock === n.id ? null : n.id; v.sel = null; v.redraw?.(); return; }
+      if (g) { const p = pathByKey.get(g.dataset.key); if (opts.onPath && opts.onPath(p) === true) return; v.sel = v.sel === p.key ? null : p.key; v.redraw?.(); return; }
+      if ((e.target === canvas || e.target === svg || e.target === cols || e.target.classList?.contains("flow-nodes")) && (v.sel || v.lock)) { v.sel = null; v.lock = null; v.redraw?.(); }
+    });
+    v.canvas = canvas;
+    // After a redraw: keep keyboard focus on the same node and refresh an open tooltip.
+    canvas.restore = activeId => {
+      if (activeId && els.get(activeId)) els.get(activeId).focus({ preventScroll: true });
+      if (v.hover && flowMouse) { const ok = v.hover.type === "node" ? m.byId.has(v.hover.id) : pathByKey.has(v.hover.key); if (ok) showFlowTip(v.hover.type === "node" ? nodeTip(v.hover.id) : pathTip(v.hover.key), flowMouse.x, flowMouse.y); else { v.hover = null; flowTip.hidden = true; } }
+    };
     return canvas;
   }
-  function renderFlow(g,st){const root=$("flowSection");if(!root)return;const ups=g.upstreams||[];const signature=JSON.stringify([g.name,st?.ua_lines,ups.map(u=>[u.name,u.status,u.class,u.reach,u.enabled,u.kind]),g.ua_rules,g.active,flowSelected,flowMode,innerWidth]);if(signature===flowSignature&&root.children.length)return;flowSignature=signature;root.replaceChildren();
-    const heading=make("div","section-heading"),seg=make("div","segmented");seg.setAttribute("role","group");seg.setAttribute("aria-label","调用方视图");
-    [["graph","汇聚图"],["table","表格"]].forEach(([mode,text])=>{const b=button(text,null,()=>{if(flowMode===mode)return;flowMode=mode;preferences.write("flowMode",flowMode);flowSignature="";renderFlow(g,st)});b.setAttribute("aria-pressed",String(flowMode===mode));seg.append(b)});
-    heading.append(make("h2",null,"调用方 → 线路"),make("span","caption","谁在用这个服务；故障时谁受影响"),make("span","spacer"),seg);
-    root.append(heading,make("p","section-hint",rulesFor(g).length?"按优先级选路；带图钉标记的调用方命中 UA 规则，优先落到所示线路（标记按调用方类别推断，内核以原始 UA 匹配）。下图为自启动以来各调用方的最终落点；UA 为自报身份，不代表认证。":"按优先级选路；本服务未配置 UA 规则。下图为自启动以来各调用方的最终落点；UA 为自报身份，不代表认证。"));
-    const m=flowModel(g,st);if(!m.edges.length){const e=make("div","empty flow-empty");e.append(make("h2",null,"尚无请求"),make("p",null,"有调用后，这里显示各调用方落在哪条线路。"));root.append(e);return}
-    const narrow=innerWidth<680;
-    if(flowMode==="table"||narrow){const wrap=make("div","flow-table-wrap"),table=make("table","flow-table"),thead=make("thead"),tr=make("tr");[["调用方"],["UA 规则"],["最终线路"],["请求","n"],["失败","n"],["最近出现"]].forEach(([t,c])=>tr.append(make("th",c,t)));thead.append(tr);table.append(thead);const tbody=make("tbody");
-      [...m.raw].sort((a,b)=>b.count-a.count).forEach(e=>{const row=make("tr"),rule=callerRule(g,e.ua),ruleCell=make("td",rule?null:"muted");if(rule){ruleCell.append(pinTag(rule.line,ruleText(rule)))}else ruleCell.textContent="—";row.append(make("td",null,callerName(e.ua)),ruleCell,make("td",e.line?null:"bad",lineLabel(e.line)),make("td","n",e.count),make("td","n"+(e.failed?" bad":""),e.failed||0),make("td","muted",dateTime(e.last_at)));tbody.append(row)});
-      table.append(tbody);wrap.append(table);root.append(wrap);return}
-    const canvas=drawFlowCanvas(g,m,{selected:flowSelected,onCaller:ua=>{flowSelected=flowSelected===ua?null:ua;flowSignature="";renderFlow(g,st)},onLine:line=>{const card=line&&cards.get(line)?.card;if(card)card.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}});
-    root.append(canvas);canvas.paint();
+  // A redraw between pointerdown and click would swallow the click; postpone it until release.
+  window.addEventListener("pointerup", () => setTimeout(() => flowViews.forEach(v => { v.pressing = false; if (v.dirty) { v.dirty = false; v.redraw?.(); } })), true);
+  window.addEventListener("pointercancel", () => flowViews.forEach(v => { v.pressing = false; }), true);
+  // Swap in a freshly built canvas; returns false when the redraw had to wait for a click.
+  function mountFlow(host, v, build) {
+    if (v.pressing) { v.dirty = true; return false; }
+    const activeId = host.contains(document.activeElement) ? document.activeElement.closest?.(".flow-node")?.dataset.id : null;
+    const canvas = build(); host.replaceChildren(canvas); canvas.paint(); canvas.restore(activeId); return true;
   }
-  window.addEventListener("resize",()=>{flowSignature="";if(!dashboard&&!settingsView)renderDetail()});
+  function currentFlowView() {
+    if (settingsView) return null;
+    const v = dashboard ? (flowPrefs.dash === "global" ? flowViews.get("global") : null) : flowViews.get("svc:" + selected);
+    return v?.canvas?.isConnected ? v : null;
+  }
+  window.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]") || $("globalDrawer").contains(document.activeElement)) return;
+    const v = currentFlowView(); if (!v) return;
+    if (v.sel) v.sel = null; else if (v.lock) v.lock = null; else return;
+    e.preventDefault(); v.redraw?.();
+  });
+  function flashRoute(name) {
+    const card = cards.get(name)?.card; if (!card) return;
+    card.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" }); card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 900);
+  }
+  async function openRoute(svc, line) { await selectView(svc); if (line && !dashboard && !settingsView && selected === svc) flashRoute(line); }
+  function colorToggle() {
+    const label = make("label", "filter flow-color"), box = make("input"); box.type = "checkbox"; box.checked = flowPrefs.color === "caller";
+    box.onchange = () => { flowPrefs.color = box.checked ? "caller" : "status"; preferences.write("flowColorBy", flowPrefs.color); flowViews.forEach(v => { v.sig = ""; }); document.querySelectorAll(".flow-color input").forEach(b => { b.checked = box.checked; }); if (dashFlow) dashFlow.sig = ""; renderDetail(); };
+    label.title = "默认按状态着色（蓝 正常 / 橙 端点异常 / 红 失败）。打开后正常的线按调用方区分颜色，红色仍只表示失败。仅存此浏览器。";
+    label.append(box, "按调用方着色"); return label;
+  }
+  // Width changes (window, sidebar collapse) only repaint geometry; the cards keep their layout.
+  let flowROWidth = 0; const flowRO = window.ResizeObserver ? new ResizeObserver(entries => { const w = Math.round(entries[0]?.contentRect.width || 0); if (!w || w === flowROWidth) return; flowROWidth = w; flowViews.get("svc:" + selected)?.canvas?.paint(); }) : null;
+  // Service page: heading built once per service; only the body is redrawn.
+  function renderFlow(g, st) {
+    const root = $("flowSection"); if (!root) return;
+    const v = flowView("svc:" + g.name);
+    if (!root.firstChild) {
+      const heading = make("div", "section-heading"), seg = make("div", "segmented"), color = colorToggle(); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "调用方视图");
+      [["graph", "汇聚图"], ["table", "表格"]].forEach(([mode, text]) => { const b = button(text, null, () => { if (flowPrefs.mode === mode) return; flowPrefs.mode = mode; preferences.write("flowMode", mode); v.sig = ""; renderFlow(currentGroup(), lastStats?.groups?.find(s => s.name === selected)); }); b.dataset.mode = mode; seg.append(b); });
+      heading.append(make("h2", null, "调用方 → 线路"), make("span", "caption", "谁在用这个服务；故障时谁受影响"), make("span", "spacer"), color, seg);
+      const hint = make("p", "section-hint"), body = make("div"); root.append(heading, hint, body); Object.assign(root, { seg, color, hint, body });
+      v.sig = "";
+      if (flowRO) { flowRO.disconnect(); flowROWidth = 0; flowRO.observe(body); }
+    }
+    v.redraw = () => { v.sig = ""; const cur = currentGroup(); if (cur?.name === g.name) renderFlow(cur, lastStats?.groups?.find(s => s.name === g.name)); };
+    const ups=g.upstreams||[];
+    const narrow = innerWidth < 680, table = flowPrefs.mode === "table" || narrow, rules = rulesFor(g).length;
+    root.seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === flowPrefs.mode)));
+    root.color.hidden = table;
+    const m = serviceFlowModel(g, st, v, FLOW_MAX_CALLERS), sig = JSON.stringify([m.sig, table, flowPrefs.color, rules, reduceMotion()]);
+    if (sig === v.sig && root.body.firstChild) return;
+    root.hint.textContent = (rules ? "按优先级选路；带图钉标记的调用方命中 UA 规则，优先落到所示线路（标记按调用方类别推断，内核以原始 UA 匹配）。" : "按优先级选路；本服务未配置 UA 规则。") + "下图为自启动以来各调用方的最终落点；UA 为自报身份，不代表认证。";
+    if (!m.paths.length) { v.sig = sig; v.canvas = null; const e = make("div", "empty flow-empty"); e.append(make("h2", null, "尚无请求"), make("p", null, "有调用后，这里显示各调用方落在哪条线路。")); root.body.replaceChildren(e); return; }
+    if (table) {
+      v.sig = sig; v.canvas = null;
+      const wrap = make("div", "flow-table-wrap"), tbl = make("table", "flow-table"), thead = make("thead"), tr = make("tr");
+      [["调用方"], ["UA 规则"], ["最终线路"], ["请求", "n"], ["失败", "n"], ["最近出现"]].forEach(([t, c]) => tr.append(make("th", c, t))); thead.append(tr); tbl.append(thead);
+      const tbody = make("tbody");
+      [...(st?.ua_lines || [])].sort((a, b) => b.count - a.count).forEach(e => { const row = make("tr"), rule = callerRule(g, e.ua), cell = make("td", rule ? null : "muted"); if (rule) cell.append(pinTag(rule.line, ruleText(rule))); else cell.textContent = "—"; row.append(make("td", null, callerName(e.ua)), cell, make("td", e.line ? null : "bad", lineLabel(e.line)), make("td", "n", e.count), make("td", "n" + (e.failed ? " bad" : ""), e.failed || 0), make("td", "muted", dateTime(e.last_at))); tbody.append(row); });
+      tbl.append(tbody); wrap.append(tbl); root.body.replaceChildren(wrap); return;
+    }
+    if (mountFlow(root.body, v, () => flowCanvas(m, v, { widths: ["minmax(0,240px)", "minmax(0,240px)"], legend: true, detail: true, pins: !!rules,
+      hintFor: n => n.type === "caller" ? "点击锁定 · 再点取消" : n.virtual ? "" : `换出 ${ups.find(u => u.name === n.line)?.failovers_out || 0} · 备用选中 ${ups.find(u => u.name === n.line)?.selected_as_backup || 0}\n点击定位线路卡片`,
+      onNode: n => { if (n.type !== "line") return false; if (!n.virtual) flashRoute(n.line); return true; } }))) v.sig = sig;
+  }
+  window.addEventListener("resize", () => { if (!dashboard && !settingsView) { const v = flowViews.get("svc:" + selected); if (v) v.sig = ""; renderDetail(); } });
+  // Dashboard: one persistent section that survives dashboard rebuilds. "全局流向" (one
+  // callers → services → lines graph) and "各服务" (a small graph per service) are
+  // mutually exclusive so the page stays short; the choice is a browser preference.
+  let dashFlow = null;
+  function renderDashFlows(root) {
+    if (!dashFlow) {
+      const section = make("section", "dash-flow-section"), heading = make("div", "section-heading"), title = make("h2"), caption = make("span", "caption"), seg = make("div", "segmented"), body = make("div");
+      title.id = "dashFlowTitle"; section.setAttribute("aria-labelledby", title.id); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "流向视图");
+      [["global", "全局流向"], ["services", "各服务"]].forEach(([mode, text]) => { const b = button(text, null, () => { if (flowPrefs.dash === mode) return; flowPrefs.dash = mode; preferences.write("dashFlowView", mode); dashFlow.sig = ""; flowTip.hidden = true; renderDashFlows($("serviceDetail")); }); b.dataset.mode = mode; seg.append(b); });
+      heading.append(title, caption, make("span", "spacer"), colorToggle(), seg); section.append(heading, body);
+      dashFlow = { section, title, caption, seg, body, sig: "", mini: new Map(), grid: null, width: 0 };
+      // Window resize and sidebar collapse both change the width; repaint geometry only.
+      if (window.ResizeObserver) new ResizeObserver(() => { const w = Math.round(body.getBoundingClientRect().width); if (!w || w === dashFlow.width) return; dashFlow.width = w; if (flowPrefs.dash === "global") flowViews.get("global")?.canvas?.paint(); else [...dashFlow.mini.values()].map(e => e.canvas?.measure()).forEach(draw => draw && draw()); }).observe(body);
+    }
+    if (dashFlow.section.parentNode !== root) root.append(dashFlow.section);
+    const global = flowPrefs.dash === "global", total = (lastStats?.groups || []).reduce((n, s) => n + (s.total || 0), 0);
+    dashFlow.seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === flowPrefs.dash)));
+    dashFlow.title.textContent = global ? "调用方 → 服务 → 线路" : "调用方 → 线路 · 各服务";
+    dashFlow.caption.textContent = global ? `自启动以来 · ${total} 次请求` : "自启动以来各调用方的最终落点";
+    dashFlow.section.querySelector(".flow-color").hidden = false;
+    if (global) renderGlobalFlow(); else renderMiniFlows();
+  }
+  function renderGlobalFlow() {
+    const v = flowView("global"), body = dashFlow.body;
+    v.redraw = () => { v.sig = ""; if (dashboard && !settingsView && flowPrefs.dash === "global") renderGlobalFlow(); };
+    if (dashFlow.grid) { dashFlow.grid = null; dashFlow.mini.clear(); body.replaceChildren(); }
+    const m = globalFlowModel(v), sig = JSON.stringify([m.sig, flowPrefs.color, reduceMotion()]);
+    if (sig === v.sig && body.firstChild) return;
+    if (!m.paths.length) { v.sig = sig; v.canvas = null; const e = make("div", "empty flow-empty"); e.append(make("h2", null, "尚无请求"), make("p", null, "有调用后，这里显示本机各调用方经过哪个服务、落在哪条线路。")); body.replaceChildren(e); return; }
+    if (mountFlow(body, v, () => flowCanvas(m, v, { compact: true, widths: ["minmax(0,210px)", "minmax(0,180px)", "minmax(0,210px)"], legend: true, detail: true,
+      hint: "悬停 = 预览 · 点调用方 = 锁定 · 点服务或线路 = 进入服务页 · 点连线 = 看详情 · ",
+      hintFor: n => n.type === "caller" ? "点击锁定 · 再点取消" : n.merged ? "" : n.type === "service" ? "点击进入服务页" : "点击进入服务页并定位线路",
+      onNode: n => { if (n.type === "caller" || n.merged) return n.type !== "caller"; openRoute(n.svc, n.type === "line" && !n.virtual ? n.line : null); return true; } }))) v.sig = sig;
+  }
+  function renderMiniFlows() {
+    const body = dashFlow.body;
+    if (!dashFlow.grid) {
+      const grid = make("div", "dash-flow-grid"); dashFlow.grid = grid; dashFlow.mini.clear(); dashFlow.legendSig = null;
+      body.replaceChildren(grid); const v = flowViews.get("global"); if (v) v.canvas = null;
+    }
+    const legendSig = JSON.stringify([flowPrefs.color, reduceMotion()]);
+    if (dashFlow.legendSig !== legendSig) { dashFlow.legendSig = legendSig; body.querySelector(".flow-legend")?.remove(); const legend = flowLegend({ pins: true, extraClass: "dash-flow-legend" }); legend.append(make("span", null, "点击图进入服务查看详情")); body.append(legend); }
+    const grid = dashFlow.grid, list = groups(), seen = new Set(), pending = [];
+    list.forEach((g, i) => {
+      seen.add(g.name); const st = lastStats?.groups?.find(s => s.name === g.name), v = flowView("mini:" + g.name);
+      let entry = dashFlow.mini.get(g.name);
+      if (!entry) {
+        const card = make("article", "dash-flow-card"), head = make("div", "card-head"), title = make("h3", null, g.name), caption = make("span", "caption"), body = make("div");
+        title.title = g.name; head.append(title, caption, button("查看", "quiet small", () => selectView(g.name), "查看服务 " + g.name)); card.append(head, body);
+        entry = { card, caption, body, canvas: null }; dashFlow.mini.set(g.name, entry); v.sig = "";
+      }
+      if (grid.children[i] !== entry.card) grid.insertBefore(entry.card, grid.children[i] || null);
+      const rules = rulesFor(g).length; entry.caption.textContent = `${st?.total ?? 0} 次` + (rules ? ` · ${rules} 条 UA 规则` : "");
+      v.redraw = () => { v.sig = ""; if (dashboard && flowPrefs.dash === "services") renderMiniFlows(); };
+      const m = serviceFlowModel(g, st, v, DASH_MAX_CALLERS), sig = JSON.stringify([m.sig, flowPrefs.color, reduceMotion()]);
+      if (sig === v.sig && entry.body.firstChild) return;
+      if (!m.paths.length) { v.sig = sig; entry.canvas = v.canvas = null; entry.body.replaceChildren(make("p", "flow-empty-mini", "尚无请求")); return; }
+      if (v.pressing) { v.dirty = true; return; }
+      v.sig = sig;
+      const open = () => { selectView(g.name); return true; };
+      entry.canvas = flowCanvas(m, v, { compact: true, widths: ["minmax(0,min(220px,46%))", "minmax(0,min(190px,40%))"], hintFor: () => "点击查看服务", onNode: open, onPath: open });
+      entry.body.replaceChildren(entry.canvas); pending.push(entry.canvas);
+    });
+    dashFlow.mini.forEach((entry, name) => { if (!seen.has(name)) { entry.card.remove(); dashFlow.mini.delete(name); } });
+    if (pending.length) pending.map(c => c.measure()).forEach(draw => draw && draw());
+  }
   // ---------- Structured editors ----------
   function field(container, id, label, value = "", options = {}) {
     const wrap = make("div", "field" + (options.wide ? " wide" : "")), lab = make("label", null, label); lab.htmlFor = "field-" + id;
@@ -1643,7 +2014,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       legacyProbeTimeout(probeTimeoutUI);
       const privacy=make("fieldset","settings-section");privacy.append(make("legend",null,"存储与隐私"),make("p","section-desc",`事件、UA 聚合与计数只在内存，重启清零。配置/.bak 与令牌会写盘。请求体超过 ${lastStats?.storage?.spill_threshold ?? "配置阈值"} 字节可写临时文件；日志文件 ${lastStats?.storage?.log_file_configured?"已配置":"未配置（服务管理器仍可能收集 stdout）"}。本版保持这些默认值，不修改存储策略。`));$("settingsFields").append(privacy);
       $("settingsFields").append(updateSection()); loadUpdate();
-      const appearance=make("fieldset","settings-section"),theme=make("select");appearance.append(make("legend",null,"面板偏好 · 仅此浏览器"));const themeRow=make("div","theme-row");theme.setAttribute("aria-label","面板主题");[["system","跟随系统"],["light","浅色"],["dark","暗色"]].forEach(([v,t])=>{const o=make("option",null,t);o.value=v;theme.append(o)});theme.value=preferences.read("theme","system");theme.onchange=()=>applyTheme(theme.value);themeRow.append(theme,make("span","field-hint","主题、排序与抽屉偏好仅存在 localStorage，不写内核业务数据。"));appearance.append(themeRow);$("settingsFields").append(appearance);
+      const appearance=make("fieldset","settings-section"),theme=make("select");appearance.append(make("legend",null,"面板偏好 · 仅此浏览器"));const themeRow=make("div","theme-row");theme.setAttribute("aria-label","面板主题");[["system","跟随系统"],["light","浅色"],["dark","暗色"]].forEach(([v,t])=>{const o=make("option",null,t);o.value=v;theme.append(o)});theme.value=preferences.read("theme","system");theme.onchange=()=>applyTheme(theme.value);themeRow.append(theme,make("span","field-hint","主题、排序、抽屉与分流图偏好仅存在 localStorage，不写内核业务数据。"));appearance.append(themeRow);$("settingsFields").append(appearance);
       $("settingsSave").disabled = false;
     } catch (e) { $("settingsError").textContent = e.message; $("settingsError").hidden = false; }
   };
