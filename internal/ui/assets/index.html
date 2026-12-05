@@ -299,9 +299,9 @@ button.pstrip-collapsed:hover { background: var(--hover); }
 .flow-node .pin-tag svg { vertical-align: -1px; margin-right: 2px; }
 .flow-node small .pin-tag { height: 15px; line-height: 15px; }
 .flow-node.active::before { content: ""; position: absolute; left: 0; top: 30%; bottom: 30%; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
-.flow-node.locked { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .flow-node.disabled { opacity: .5; }
 .flow-node.virtual, .flow-node.merged { box-shadow: none; border: 1px dashed var(--faint); }
+.flow-node.locked { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .flow-node.virtual { background: transparent; }
 .flow-node.merged { background: var(--hover); }
 .flow-node.virtual strong, .flow-node.merged strong { color: var(--muted); }
@@ -1363,7 +1363,8 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   const isNewCaller = (v, svc, ua) => !!flowBaseline && ua !== MORE && !v.ack.has(ua) && !(svc ? flowBaseline.by.get(svc)?.has(ua) : flowBaseline.all.has(ua));
   // Interaction and layout state per graph, outside the DOM so it survives every redraw.
   const flowViews = new Map();
-  function flowView(k) { let v = flowViews.get(k); if (!v) { v = { key: k, vs: null, lock: null, sel: null, hover: null, ack: new Set(), sig: "", canvas: null, redraw: null, pressing: false, dirty: false }; flowViews.set(k, v); } return v; }
+  function flowView(k) { let v = flowViews.get(k); if (!v) { v = { key: k, vs: null, lock: null, sel: null, hover: null, ack: new Set(), sig: "", canvas: null, redraw: null, pressing: false, dirty: false, clickTimer: 0 }; flowViews.set(k, v); } return v; }
+  function cancelFlowClick(v) { clearTimeout(v.clickTimer); v.clickTimer = 0; }
   const cellOf = (svc, e) => ({ svc, ua: e.ua, line: e.line || "", count: e.count || 0, failed: e.failed || 0, lastAt: timeMs(e.last_at) || 0, fresh: flowFresh.get(cellKey(svc, e.ua, e.line || "")) });
   // Sticky caller column (Request Live): the first layout fixes each caller's slot and the
   // fold-in set; later callers append before "other N", so a poll never reshuffles the
@@ -1398,9 +1399,9 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   const virtualLine = (svc, owner) => ({ id: nid("l", svc, ""), type: "line", svc, line: "", label: "未送达", virtual: true, owner });
   // Services and lines keep their configured order. Past the soft cap the quietest healthy
   // ones fold into one dashed "other N" node; locked, failing and active nodes stay.
-  function foldColumn(nodes, cap, totals, label) {
+  function foldColumn(nodes, cap, totals, label, locked) {
     if (nodes.length <= cap) return { nodes, fold: new Map() };
-    const score = n => (n.status === "unhealthy" || n.virtual ? 4 : 0) + (n.active ? 2 : 0);
+    const score = n => (n.id === locked ? 8 : 0) + (n.status === "unhealthy" || n.virtual ? 4 : 0) + (n.active ? 2 : 0);
     const keep = new Set([...nodes].sort((a, b) => score(b) - score(a) || (totals.get(b.id) || 0) - (totals.get(a.id) || 0)).slice(0, cap - 1).map(n => n.id));
     const folded = nodes.filter(n => !keep.has(n.id)), more = { id: nid("more", label), type: folded[0].type, label: `其他 ${folded.length} ${label}`, merged: folded.map(n => n.owner ? n.owner + " / " + n.label : n.label), cls: "merged" };
     return { nodes: nodes.filter(n => keep.has(n.id)).concat(more), fold: new Map(folded.map(n => [n.id, more.id])) };
@@ -1444,7 +1445,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     cells.forEach(c => { add(nid("s", c.svc), c.count); add(nid("l", c.svc, c.line), c.count); });
     const services = list.map(g => { const sum = serviceSummary(g, stats.get(g.name)); return { id: nid("s", g.name), type: "service", svc: g.name, label: g.name, status: sum.cls, sub: g.active ? "当前 · " + g.active : "暂无可用线路" }; });
     const lines = []; list.forEach(g => { (g.upstreams || []).forEach(u => { const n = lineNode(g, u, g.name); n.sub = g.name + " · " + n.statusText; lines.push(n); }); if (cells.some(c => c.svc === g.name && !c.line)) { const n = virtualLine(g.name, g.name); n.sub = g.name; lines.push(n); } });
-    const sf = foldColumn(services, GLOBAL_MAX_SERVICES, totals, "个服务"), lf = foldColumn(lines, GLOBAL_MAX_LINES, totals, "条线路"), folded = new Set(col.folded);
+    const sf = foldColumn(services, GLOBAL_MAX_SERVICES, totals, "个服务", v.lock), lf = foldColumn(lines, GLOBAL_MAX_LINES, totals, "条线路", v.lock), folded = new Set(col.folded);
     const route = c => [folded.has(c.ua) ? nid("more", "c") : nid("c", c.ua), sf.fold.get(nid("s", c.svc)) || nid("s", c.svc), lf.fold.get(nid("l", c.svc, c.line)) || nid("l", c.svc, c.line)];
     return finishModel([{ title: "调用方", nodes: callerNodes(v, null, col, null), count: col.visible.length + col.folded.length }, { title: "服务", nodes: sf.nodes, count: list.length }, { title: "线路", nodes: lf.nodes, count: lines.filter(n => !n.virtual).length }], cells, route, "global");
   }
@@ -1479,8 +1480,8 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (!status) legend.append(make("span", null, "颜色 = 调用方（红色只表示失败）"));
     return legend;
   }
-  // opts: compact, widths (CSS track sizes), legend, detail, pins, onNode(node) -> true when
-  // handled (navigation), onPath(path) -> true when handled, hint (detail-bar idle text).
+  // opts: compact, widths (CSS track sizes), legend, detail, pins, jumpFor(node) -> optional
+  // navigation action, onNode/onPath -> immediate actions for the dashboard mini graphs.
   function flowCanvas(m, v, opts) {
     const compact = !!opts.compact, ncol = m.columns.length, colorBy = flowPrefs.color === "caller";
     const canvas = make("div", "flow-canvas" + (compact ? " compact" : "")), cols = make("div", "flow-columns"), svg = svgEl("svg", { class: "flow-svg", "aria-hidden": "true" });
@@ -1493,7 +1494,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     // Bands must stay inside their node: shrink every width together when the tallest stack would exceed the node cap.
     let k = 1; sides.forEach(s => { const n = Math.max(need(s.L), need(s.R)); if (n > maxH - pad) k = Math.min(k, (maxH - pad) / n); });
     if (k < 1) m.paths.forEach(p => { p.w = Math.max(1, p.w * k); });
-    const els = new Map();
+    const els = new Map(), nodeJumps = new Map();
     m.columns.forEach((col, ci) => {
       const c = make("div", "flow-col"), head = make("div", "flow-col-head"), list = make("div", "flow-nodes");
       head.append(make("span", null, col.title), make("span", "count", col.count));
@@ -1519,6 +1520,8 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         const s = sides.get(n.id) || { L: [], R: [] }, base = compact ? (small.childNodes.length ? 42 : 38) : 52;
         b.style.height = Math.round(Math.min(maxH, Math.max(base, Math.max(need(s.L), need(s.R)) + pad))) + "px";
         b.setAttribute("aria-label", `${n.owner ? n.owner + " / " : ""}${n.label}：${n.num} 次` + (n.failed ? `，失败 ${n.failed}` : "") + (n.statusText ? "，" + n.statusText : "") + (n.rule ? `，UA 规则指定 ${n.rule.line}` : ""));
+        const jump = opts.jumpFor?.(n);
+        if (jump) { nodeJumps.set(n.id, jump); b.setAttribute("aria-keyshortcuts", "Enter"); }
         list.append(b); els.set(n.id, b);
       });
     });
@@ -1585,15 +1588,15 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       };
     };
     canvas.paint = () => { const draw = canvas.measure(); if (draw) draw(); };
-    // ---- interaction: hover = preview, click caller = lock, click band = select, Esc peels one layer.
+    // ---- interaction: hover = preview, click node = lock, double-click = jump, click band = select.
     const nodeTip = id => {
       const n = m.byId.get(id); if (!n) return null;
       const far = n.col === 0 ? 1 : 0, agg = new Map();
       m.paths.filter(p => p.nodes[n.col] === id).forEach(p => { const k = p.nodes[far], x = agg.get(k) || { n: 0, f: 0 }; x.n += p.count; x.f += p.failed; agg.set(k, x); });
       const rows = [...agg.entries()].sort((a, b) => b[1].n - a[1].n).map(([k, x]) => ({ label: label(k), n: x.n, bad: x.f }));
       const sub = `${n.num} 次 · ${failText(n.failed, n.num)}` + (n.lastAt ? " · 最近 " + ago(n.lastAt) : "") + (n.statusText ? " · " + n.statusText : "") + (n.active ? " · 当前选中" : "");
-      const foot = n.merged ? "合并了：" + n.merged.join("、") : n.virtual ? "连接未建立就失败的请求；客户端取消不计入" : n.rule ? `UA 规则 ${ruleText(n.rule)}\n按调用方类别推断，内核以原始 UA 匹配；不禁止兜底` : opts.hintFor ? opts.hintFor(n) : "";
-      return tipContent((n.owner && n.type === "line" ? n.owner + " / " : "") + n.label, sub, rows, foot);
+      const foot = n.merged ? "合并了：" + n.merged.join("、") : n.virtual ? "连接未建立就失败的请求；客户端取消不计入" : n.rule ? `UA 规则 ${ruleText(n.rule)}\n按调用方类别推断，内核以原始 UA 匹配；不禁止兜底` : "";
+      return tipContent((n.owner && n.type === "line" ? n.owner + " / " : "") + n.label, sub, rows, [foot, opts.hintFor?.(n)].filter(Boolean).join("\n"));
     };
     const pathTip = key => { const p = pathByKey.get(key); return p ? tipContent(pathText(p), `${p.count} 次 · ${failText(p.failed, p.count)}` + (p.lastAt ? " · 最近 " + ago(p.lastAt) : ""), [], opts.detail ? "点击选中这条路径 · Esc 取消" : "点击查看服务") : null; };
     function focusSet() {
@@ -1606,7 +1609,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     function apply() {
       const f = focusSet(); canvas.classList.toggle("focusing", !!f);
       groupsByKey.forEach((g, k) => g.classList.toggle("on", !!f && f.on.has(k)));
-      els.forEach((el, id) => { el.classList.toggle("on", !!f && f.nodes.has(id)); el.classList.toggle("locked", v.lock === id); });
+      els.forEach((el, id) => { el.classList.toggle("on", !!f && f.nodes.has(id)); el.classList.toggle("locked", v.lock === id); if (detail) el.setAttribute("aria-pressed", String(v.lock === id)); });
       if (!detail) return;
       detail.replaceChildren();
       const sel = v.sel && pathByKey.get(v.sel), kbd = t => make("span", "kbd", t);
@@ -1617,7 +1620,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       } else if (v.lock && m.byId.has(v.lock)) {
         const text = make("span"); text.append("已锁定 ", make("b", null, label(v.lock)), "：只突出经过它的线。点一条线看详情。");
         detail.append(text, make("span", "spacer"), kbd("Esc"), "取消锁定");
-      } else { const text = make("span"); text.append(opts.hint || "悬停 = 预览 · 点调用方 = 锁定 · 点连线 = 看详情 · ", kbd("Esc"), " 逐层取消"); detail.append(text); }
+      } else { const text = make("span"); text.append(opts.hint, kbd("Esc"), " 逐层取消"); detail.append(text); }
     }
     function ackNew(id) {
       const n = m.byId.get(id); if (!n?.isNew) return;
@@ -1632,32 +1635,54 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       showFlowTip(next.type === "node" ? nodeTip(next.id) : pathTip(next.key), x, y);
     }
     const hitOf = t => t.classList?.contains("hit") ? t.parentNode : null;
+    function lockNode(n) { v.lock = v.lock === n.id ? null : n.id; v.sel = null; v.redraw?.(); }
+    function jumpNode(jump) { cancelFlowClick(v); flowMouse = null; setHover(null); jump(); }
+    const jumpAt = e => nodeJumps.get(e.target.closest(".flow-node")?.dataset.id);
+    let restoringFocus = false;
     canvas.addEventListener("mouseover", e => { const n = e.target.closest(".flow-node"), g = hitOf(e.target); flowMouse = { x: e.clientX, y: e.clientY }; setHover(n ? { type: "node", id: n.dataset.id } : g ? { type: "path", key: g.dataset.key } : null, e.clientX, e.clientY); });
     canvas.addEventListener("mousemove", e => { flowMouse = { x: e.clientX, y: e.clientY }; placeFlowTip(e.clientX, e.clientY); });
     canvas.addEventListener("mouseleave", () => { flowMouse = null; setHover(null); });
-    canvas.addEventListener("focusin", e => { const n = e.target.closest(".flow-node"); if (!n) return; const r = n.getBoundingClientRect(); setHover({ type: "node", id: n.dataset.id }, r.right, r.top); });
+    canvas.addEventListener("focusin", e => { const n = e.target.closest(".flow-node"); if (!n || restoringFocus) return; const r = n.getBoundingClientRect(); setHover({ type: "node", id: n.dataset.id }, r.right, r.top); });
     canvas.addEventListener("focusout", () => { if (!flowMouse) setHover(null); });
     canvas.addEventListener("pointerdown", () => { v.pressing = true; });
     canvas.addEventListener("click", e => {
-      v.pressing = false; const el = e.target.closest(".flow-node"), g = hitOf(e.target);
-      if (el) { const n = m.byId.get(el.dataset.id); ackNew(n.id); if (opts.onNode && opts.onNode(n) === true) return; if (n.type !== "caller") return; v.lock = v.lock === n.id ? null : n.id; v.sel = null; v.redraw?.(); return; }
+      v.pressing = false; cancelFlowClick(v);
+      const el = e.target.closest(".flow-node"), g = hitOf(e.target);
+      if (el) {
+        const n = m.byId.get(el.dataset.id); ackNew(n.id);
+        if (opts.onNode?.(n) === true) return;
+        if (!nodeJumps.has(n.id) || e.detail === 0) lockNode(n);
+        else v.clickTimer = setTimeout(() => {
+          v.clickTimer = 0;
+          if (canvas.isConnected && v.canvas === canvas) lockNode(n);
+        }, 280);
+        return;
+      }
       if (g) { const p = pathByKey.get(g.dataset.key); if (opts.onPath && opts.onPath(p) === true) return; v.sel = v.sel === p.key ? null : p.key; v.redraw?.(); return; }
       if ((e.target === canvas || e.target === svg || e.target === cols || e.target.classList?.contains("flow-nodes")) && (v.sel || v.lock)) { v.sel = null; v.lock = null; v.redraw?.(); }
     });
+    canvas.addEventListener("dblclick", e => { const jump = jumpAt(e); if (jump) jumpNode(jump); });
+    canvas.addEventListener("keydown", e => {
+      if (e.key !== "Enter" || e.defaultPrevented) return;
+      const jump = jumpAt(e); if (!jump) return;
+      e.preventDefault();
+      if (!e.repeat) jumpNode(jump);
+    });
     v.canvas = canvas;
-    // After a redraw: keep keyboard focus on the same node and refresh an open tooltip.
+    // Restore keyboard focus without overriding the pointer's hover preview.
     canvas.restore = activeId => {
-      if (activeId && els.get(activeId)) els.get(activeId).focus({ preventScroll: true });
+      const active = els.get(activeId);
+      if (active) { restoringFocus = true; active.focus({ preventScroll: true }); restoringFocus = false; }
       if (v.hover && flowMouse) { const ok = v.hover.type === "node" ? m.byId.has(v.hover.id) : pathByKey.has(v.hover.key); if (ok) showFlowTip(v.hover.type === "node" ? nodeTip(v.hover.id) : pathTip(v.hover.key), flowMouse.x, flowMouse.y); else { v.hover = null; flowTip.hidden = true; } }
     };
     return canvas;
   }
-  // A redraw between pointerdown and click would swallow the click; postpone it until release.
-  window.addEventListener("pointerup", () => setTimeout(() => flowViews.forEach(v => { v.pressing = false; if (v.dirty) { v.dirty = false; v.redraw?.(); } })), true);
+  // Keep the same DOM targets across a press and while a second click can still arrive.
+  window.addEventListener("pointerup", () => setTimeout(() => flowViews.forEach(v => { v.pressing = false; if (v.dirty && !v.clickTimer) { v.dirty = false; v.redraw?.(); } })), true);
   window.addEventListener("pointercancel", () => flowViews.forEach(v => { v.pressing = false; }), true);
-  // Swap in a freshly built canvas; returns false when the redraw had to wait for a click.
   function mountFlow(host, v, build) {
-    if (v.pressing) { v.dirty = true; return false; }
+    if (v.pressing || v.clickTimer) { v.dirty = true; return false; }
+    v.dirty = false;
     const activeId = host.contains(document.activeElement) ? document.activeElement.closest?.(".flow-node")?.dataset.id : null;
     const canvas = build(); host.replaceChildren(canvas); canvas.paint(); canvas.restore(activeId); return true;
   }
@@ -1669,8 +1694,8 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   window.addEventListener("keydown", e => {
     if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]") || $("globalDrawer").contains(document.activeElement)) return;
     const v = currentFlowView(); if (!v) return;
-    if (v.sel) v.sel = null; else if (v.lock) v.lock = null; else return;
-    e.preventDefault(); v.redraw?.();
+    if (v.sel) v.sel = null; else if (v.lock) v.lock = null; else if (!v.clickTimer) return;
+    cancelFlowClick(v); e.preventDefault(); v.redraw?.();
   });
   function flashRoute(name) {
     const card = cards.get(name)?.card; if (!card) return;
@@ -1715,8 +1740,9 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       tbl.append(tbody); wrap.append(tbl); root.body.replaceChildren(wrap); return;
     }
     if (mountFlow(root.body, v, () => flowCanvas(m, v, { widths: ["minmax(0,240px)", "minmax(0,240px)"], legend: true, detail: true, pins: !!rules,
-      hintFor: n => n.type === "caller" ? "点击锁定 · 再点取消" : n.virtual ? "" : `换出 ${ups.find(u => u.name === n.line)?.failovers_out || 0} · 备用选中 ${ups.find(u => u.name === n.line)?.selected_as_backup || 0}\n点击定位线路卡片`,
-      onNode: n => { if (n.type !== "line") return false; if (!n.virtual) flashRoute(n.line); return true; } }))) v.sig = sig;
+      hint: "悬停 = 预览 · 单击节点 = 锁定 · 双击线路 = 定位卡片 · 点连线 = 看详情 · ",
+      hintFor: n => !n.line ? "点击锁定 · 再点取消" : `换出 ${ups.find(u => u.name === n.line)?.failovers_out || 0} · 备用选中 ${ups.find(u => u.name === n.line)?.selected_as_backup || 0}\n单击锁定 · 双击或按 Enter 定位线路卡片`,
+      jumpFor: n => n.line ? () => flashRoute(n.line) : null }))) v.sig = sig;
   }
   window.addEventListener("resize", () => { if (!dashboard && !settingsView) { const v = flowViews.get("svc:" + selected); if (v) v.sig = ""; renderDetail(); } });
   // Dashboard: one persistent section that survives dashboard rebuilds. "全局流向" (one
@@ -1749,9 +1775,9 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (sig === v.sig && body.firstChild) return;
     if (!m.paths.length) { v.sig = sig; v.canvas = null; const e = make("div", "empty flow-empty"); e.append(make("h2", null, "尚无请求"), make("p", null, "有调用后，这里显示本机各调用方经过哪个服务、落在哪条线路。")); body.replaceChildren(e); return; }
     if (mountFlow(body, v, () => flowCanvas(m, v, { compact: true, widths: ["minmax(0,210px)", "minmax(0,180px)", "minmax(0,210px)"], legend: true, detail: true,
-      hint: "悬停 = 预览 · 点调用方 = 锁定 · 点服务或线路 = 进入服务页 · 点连线 = 看详情 · ",
-      hintFor: n => n.type === "caller" ? "点击锁定 · 再点取消" : n.merged ? "" : n.type === "service" ? "点击进入服务页" : "点击进入服务页并定位线路",
-      onNode: n => { if (n.type === "caller" || n.merged) return n.type !== "caller"; openRoute(n.svc, n.type === "line" && !n.virtual ? n.line : null); return true; } }))) v.sig = sig;
+      hint: "悬停 = 预览 · 单击节点 = 锁定 · 双击服务或线路 = 跳转 · 点连线 = 看详情 · ",
+      hintFor: n => n.type === "caller" || n.merged ? "点击锁定 · 再点取消" : "单击锁定 · 双击或按 Enter " + (n.line ? "进入服务页并定位线路" : "进入服务页"),
+      jumpFor: n => n.type !== "caller" && !n.merged ? () => openRoute(n.svc, n.line) : null }))) v.sig = sig;
   }
   function renderMiniFlows() {
     const body = dashFlow.body;
