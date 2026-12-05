@@ -31,7 +31,9 @@ Compression=lzma2
 SolidCompression=yes
 CloseApplications=no
 RestartApplications=no
-SetupLogging=yes
+; Automatic update logs must not contain the Windows profile path. Explicit /LOG
+; remains available for a disposable runner or a user's own troubleshooting.
+SetupLogging=no
 SetupMutex=Linkgate.Setup
 
 [Languages]
@@ -69,13 +71,14 @@ Source: "{#BinaryDir}\linkgate-tray.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "common.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "transaction.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "setup-helper.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "update-functions.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Linkgate 托盘"; Filename: "{app}\linkgate-tray.exe"; Parameters: "{code:TrayArguments}"; WorkingDir: "{app}"
 Name: "{group}\卸载 Linkgate"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "{code:SilentLaunchParameters}"; Flags: runhidden waituntilterminated; Check: WizardSilent; AfterInstall: CheckSilentLaunchResult
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "{code:SilentLaunchParameters}"; Flags: runhidden waituntilterminated; Check: ShouldLaunchSilently; AfterInstall: CheckSilentLaunchResult
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "{code:LaunchParameters}"; Description: "立即启动 Linkgate 并打开面板"; Flags: postinstall runhidden waituntilterminated skipifsilent; AfterInstall: CheckLaunchResult
 
 ; 卸载只由 usUninstall 事件执行：需要检查返回码，并支持 EXE 缺失时的 helper 回退。
@@ -88,6 +91,12 @@ var
   InstallationCompleted: Boolean;
   SilentLaunchFailed: Boolean;
   AutostartChoice: String;
+  UpdateTransaction: Boolean;
+
+function ShouldLaunchSilently: Boolean;
+begin
+  Result := WizardSilent and not UpdateTransaction;
+end;
 
 function TaskListSelection(Tasks, Task, Selected: String): String;
 var
@@ -151,6 +160,7 @@ begin
     ' -OptionsFile "' + PreparedOptionsPath + '"' +
     ' -ErrorFile "' + ErrorFile + '" -SnapshotDir "' + SnapshotDir +
     '" -SourceDir "' + ExpandConstant('{tmp}') + '"';
+  if UpdateTransaction then Result := Result + ' -UpdateTransaction';
 end;
 
 function PersistentErrorPath(TemporaryPath: String): String;
@@ -187,14 +197,24 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ExternalSnapshot: String;
 begin
   Result := '';
+  ExternalSnapshot := ExpandConstant('{param:LINKGATEUPDATE|}');
+  UpdateTransaction := ExternalSnapshot <> '';
+  if UpdateTransaction and not WizardSilent then begin
+    Result := '本机更新事务只能以静默模式运行。';
+    Exit;
+  end;
   SelectStartup;
   ErrorFile := ExpandConstant('{tmp}\linkgate-prepare-error.log');
   SnapshotDir := ExpandConstant('{localappdata}\Linkgate\backups\setup-') +
     GetDateTimeString('yyyymmdd-hhnnss-zzz', '-', ':');
   while DirExists(SnapshotDir) do SnapshotDir := SnapshotDir + '-next';
+  if UpdateTransaction then SnapshotDir := ExternalSnapshot;
   ExtractTemporaryFile('setup-helper.ps1');
+  ExtractTemporaryFile('update-functions.ps1');
   ExtractTemporaryFile('common.ps1');
   ExtractTemporaryFile('transaction.ps1');
   ExtractTemporaryFile('linkgate.exe');
@@ -217,7 +237,7 @@ end;
 
 procedure DeinitializeSetup;
 begin
-  if CommitAttempted and not InstallationCompleted and FileExists(SnapshotDir + '\snapshot.json') then begin
+  if not UpdateTransaction and CommitAttempted and not InstallationCompleted and FileExists(SnapshotDir + '\snapshot.json') then begin
     ErrorFile := ExpandConstant('{tmp}\linkgate-rollback-error.log');
     if not RunHelper('Rollback', ExpandConstant('{tmp}\setup-helper.ps1')) then
       MsgBox('安装未完成，自动恢复失败。请保留快照：' + SnapshotDir + '。持久错误日志：' + PersistentErrorPath(ErrorFile), mbError, MB_OK);

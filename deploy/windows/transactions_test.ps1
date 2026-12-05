@@ -82,7 +82,7 @@ foreach ($taskState in @('Running', 'Disabled', 'Ready')) {
     if ($null -eq $script:task -or $script:task.State -ne 'Disabled' -or (Test-Path -LiteralPath $script:shortcut)) {
         throw 'Configure did not suspend the legacy triggers while preserving the task for -install.'
     }
-    if ($taskState -eq 'Running' -and ($script:events -join ',') -ne 'disable,stop-task,stop:linkgate-tray') {
+    if ($taskState -eq 'Running' -and ($script:events -join ',') -ne 'disable,stop:linkgate-tray,stop-task') {
         throw 'Scheduled task/worker shutdown order is incorrect.'
     }
     Move-LinkgateRetiredScripts $script:install $snapshot

@@ -18,7 +18,7 @@ function Get-LinkgateRetiredScripts {
 }
 
 function Get-LinkgateSnapshotFiles {
-    return @('linkgate.exe', 'linkgate-tray.exe', 'install-state.json', 'common.ps1', 'transaction.ps1', 'setup-helper.ps1') + @(Get-LinkgateRetiredScripts)
+    return @('linkgate.exe', 'linkgate-tray.exe', 'install-state.json', 'common.ps1', 'transaction.ps1', 'setup-helper.ps1', 'update-functions.ps1', 'unins000.exe', 'unins000.dat', 'unins000.msg') + @(Get-LinkgateRetiredScripts)
 }
 
 function Move-LinkgateRetiredScripts([string]$InstallDir, [string]$SnapshotDir) {
@@ -58,7 +58,11 @@ function New-LinkgateSnapshot([string]$InstallDir, [string]$SnapshotDir, [string
     if ($traySupervised -and ($null -ne $task -or ($trays.Count -gt 0 -and $kernels.Count -eq 0))) {
         throw '旧版托盘与内核状态无法无损恢复。请先退出托盘，并从原安装清理残留任务后再尝试升级。'
     }
-    New-Item -ItemType Directory -Path $SnapshotDir -ErrorAction Stop | Out-Null
+    if (Test-Path -LiteralPath $SnapshotDir) {
+        if (@(Get-ChildItem -LiteralPath $SnapshotDir -Force).Count -ne 0) { throw '快照目录必须为空，拒绝覆盖。' }
+    } else {
+        New-Item -ItemType Directory -Path $SnapshotDir -ErrorAction Stop | Out-Null
+    }
     foreach ($name in $files) {
         $source = Join-Path $InstallDir $name
         if (Test-Path -LiteralPath $source) {
@@ -95,7 +99,7 @@ function Read-LinkgateSnapshot([string]$InstallDir, [string]$SnapshotDir) {
         $xml = [xml](Get-Content -LiteralPath (Join-Path $SnapshotDir 'task.xml') -Raw)
         $owner = [string]$xml.Task.Principals.Principal.UserId
         if ($owner -ne $sid) { $owner = (New-Object Security.Principal.NTAccount($owner)).Translate([Security.Principal.SecurityIdentifier]).Value }
-        if ($owner -ne $sid -or @($xml.Task.Actions.Exec).Count -ne 1 -or $xml.Task.Actions.Exec.Command -ne (Join-Path $InstallDir 'linkgate.exe')) {
+        if ($owner -ne $sid -or @($xml.Task.Actions.Exec).Count -ne 1 -or ($xml.Task.Actions.Exec.Command -ne (Join-Path $InstallDir 'linkgate.exe'))) {
             throw '快照任务的 SID 或执行路径不匹配，拒绝恢复。'
         }
     }
@@ -122,8 +126,10 @@ function Start-LinkgateSnapshotKernel([string]$InstallDir, [string]$Config) {
 
 function Stop-LinkgateInstallation([string]$InstallDir, [switch]$RemoveTask) {
     $task = Get-LinkgateTask $InstallDir
+    if ($null -ne $task -and $task.State -ne 'Disabled') { Disable-ScheduledTask -InputObject $task | Out-Null }
+    # Stop the tray before either the task instance or a standalone kernel.
+    foreach ($p in @(Get-LinkgateProcesses $InstallDir 'linkgate-tray')) { Stop-LinkgateProcess $p }
     if ($null -ne $task) {
-        if ($task.State -ne 'Disabled') { Disable-ScheduledTask -InputObject $task | Out-Null }
         # Disabled can mask running instances; wait for Task Scheduler before replacing the binaries.
         $registered = Get-LinkgateRegisteredTask
         if ($registered.GetInstances(0).Count -gt 0) {
@@ -136,9 +142,7 @@ function Stop-LinkgateInstallation([string]$InstallDir, [switch]$RemoveTask) {
         }
     }
     # 托盘先停，再停内核，避免把内核重新拉起。
-    foreach ($name in @('linkgate-tray', 'linkgate')) {
-        foreach ($p in @(Get-LinkgateProcesses $InstallDir $name)) { Stop-LinkgateProcess $p }
-    }
+    foreach ($p in @(Get-LinkgateProcesses $InstallDir 'linkgate')) { Stop-LinkgateProcess $p }
     if ($RemoveTask -and $null -ne $task) {
         Unregister-ScheduledTask -InputObject $task -Confirm:$false
     }

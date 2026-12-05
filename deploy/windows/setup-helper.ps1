@@ -5,6 +5,7 @@ param(
     [string]$SnapshotDir,
     [string]$SourceDir = $PSScriptRoot,
     [string]$OptionsFile,
+    [switch]$UpdateTransaction,
     [ValidateSet('true', 'false', 'keep')][string]$Autostart = 'keep',
     [ValidateSet('true', 'false')][string]$OpenPanel = 'false',
     [Parameter(Mandatory = $true)][string]$ErrorFile
@@ -44,6 +45,9 @@ function Invoke-LinkgateInstallerCommand {
 
 function Save-InstallerError {
     param([string]$Message, [string]$TemporaryFile, [string]$InstallDir, [switch]$OutsideInstallDir)
+    foreach ($entry in @(@{ Path = $env:LOCALAPPDATA; Label = '%LOCALAPPDATA%' }, @{ Path = $env:USERPROFILE; Label = '%USERPROFILE%' })) {
+        if ($entry.Path) { $Message = [regex]::Replace($Message, [regex]::Escape($entry.Path), [string]$entry.Label, [Text.RegularExpressions.RegexOptions]::IgnoreCase) }
+    }
     $name = [IO.Path]::GetFileName($TemporaryFile)
     $session = [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($TemporaryFile))
     if ($session) { $name = $session + '-' + $name }
@@ -158,6 +162,7 @@ try {
     [Console]::OutputEncoding = [Text.Encoding]::UTF8
     . (Join-Path $PSScriptRoot 'common.ps1')
     . (Join-Path $PSScriptRoot 'transaction.ps1')
+    if ($UpdateTransaction) { . (Join-Path $PSScriptRoot 'update-functions.ps1') }
     $InstallDir = [IO.Path]::GetFullPath($InstallDir)
     $kernel = Join-Path $InstallDir 'linkgate.exe'
     if ($Phase -eq 'Uninstall') {
@@ -192,12 +197,17 @@ try {
         # 在快照和回滚作用域之外复核。拒绝时不得触发任何停机或回滚动作。
         Test-InstallerPreflight $SourceDir $InstallDir $options.Config $options.Autostart
         # 停机前采样原运行状态；安装器不由旧托盘发起或要求它提前退出。
-        $null = New-LinkgateSnapshot $InstallDir $SnapshotDir $options.Config
+        if ($UpdateTransaction) {
+            Assert-LinkgateUpdateSnapshot $InstallDir $SnapshotDir $options.Config
+        } else {
+            $null = New-LinkgateSnapshot $InstallDir $SnapshotDir $options.Config
+        }
         $allowInstallDiagnostic = $true
         # ssInstall 在 Inno 自动复制前触发；此处显式复制 EXE，再交给 Inno 记录文件。
         try {
             Suspend-LinkgateStartupShortcut $InstallDir $SnapshotDir
             Stop-LinkgateInstallation $InstallDir
+            if ($UpdateTransaction) { Wait-LinkgateUpdateHandles $InstallDir }
             New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
             foreach ($name in @('linkgate.exe', 'linkgate-tray.exe')) {
                 Copy-Item -LiteralPath (Join-Path $SourceDir $name) -Destination (Join-Path $InstallDir $name) -Force
@@ -206,8 +216,21 @@ try {
             $output = Invoke-LinkgateInstallerCommand $kernel @('-install', '-config', $options.Config, '-install-start=false', "-install-autostart=$($options.Autostart)", '-install-tray=true')
             Assert-LinkgateRegistration $InstallDir $options
             Move-LinkgateRetiredScripts $InstallDir $SnapshotDir
+            if ($UpdateTransaction) {
+                $targets = foreach ($name in @('linkgate.exe', 'linkgate-tray.exe')) {
+                    $source = Join-Path $SourceDir $name
+                    $installed = Join-Path $InstallDir $name
+                    $hash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+                    if ((Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) {
+                        throw '安装文件与候选包不一致。'
+                    }
+                    @{ name = $name; size = (Get-Item -LiteralPath $source).Length; sha256 = $hash }
+                }
+                $targets | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $SnapshotDir 'target.json') -Encoding UTF8
+            }
         } catch {
             $failure = $_.Exception.Message
+            if ($UpdateTransaction) { throw '更新安装失败；独立执行器将从离线快照核验并恢复。' }
             try {
                 Restore-LinkgateSnapshot $InstallDir $SnapshotDir
                 'restored' | Set-Content -LiteralPath (Join-Path $SnapshotDir 'restored.txt')
