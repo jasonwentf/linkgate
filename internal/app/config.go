@@ -153,17 +153,19 @@ type RetryConfig struct {
 }
 
 type ProbeConfig struct {
-	Type         string   `yaml:"type,omitempty" json:"type,omitempty"` // http | tcp_connect
-	Path         string   `yaml:"path,omitempty" json:"path,omitempty"`
-	Method       string   `yaml:"method,omitempty" json:"method,omitempty"`
-	Timeout      Duration `yaml:"timeout,omitempty" json:"timeout,omitempty"`
-	ExpectStatus int      `yaml:"expect_status,omitempty" json:"expect_status,omitempty"`
+	Type                    string   `yaml:"type,omitempty" json:"type,omitempty"` // http | tcp_connect
+	Path                    string   `yaml:"path,omitempty" json:"path,omitempty"`
+	Method                  string   `yaml:"method,omitempty" json:"method,omitempty"`
+	Timeout                 Duration `yaml:"timeout,omitempty" json:"timeout,omitempty"`
+	ExpectStatus            int      `yaml:"expect_status,omitempty" json:"expect_status,omitempty"`
+	SuppressOnRecentSuccess *bool    `yaml:"suppress_on_recent_success,omitempty" json:"suppress_on_recent_success,omitempty"`
 }
 
 type HealthConfig struct {
-	Probe    ProbeConfig `yaml:"probe,omitempty" json:"probe,omitempty"`
-	Enabled  bool        `yaml:"enabled" json:"enabled"`
-	Interval Duration    `yaml:"interval" json:"interval"`
+	Probe                   ProbeConfig `yaml:"probe,omitempty" json:"probe,omitempty"`
+	Enabled                 bool        `yaml:"enabled" json:"enabled"`
+	SuppressOnRecentSuccess bool        `yaml:"suppress_on_recent_success" json:"suppress_on_recent_success"`
+	Interval                Duration    `yaml:"interval" json:"interval"`
 	// Timeout is the legacy global probe timeout. Values other than 3s remain
 	// global overrides; missing, zero, and the historical 3s default use the
 	// selected channel default. Use Probe.Timeout to explicitly force 3s.

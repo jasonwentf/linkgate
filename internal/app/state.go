@@ -54,11 +54,15 @@ type UpstreamState struct {
 	LastSuccessAt time.Time `json:"last_success_at,omitempty"`
 	// LastObservedSuccessAt is the latest successful request or OK probe, including partial recovery.
 	LastObservedSuccessAt time.Time `json:"last_observed_success_at,omitzero"`
+	// LastQualifiedSuccessAt only tracks fully completed 2xx/3xx real responses
+	// that were not classified as a route failure; it does not affect LastSuccessAt.
+	LastQualifiedSuccessAt time.Time `json:"last_qualified_success_at,omitzero"`
 
 	Reach            bool                `json:"reach"`
 	Class            string              `json:"class"`
 	HTTPStatus       int                 `json:"http_status"`
 	LastProbeAt      time.Time           `json:"last_probe_at,omitempty"`
+	LastProbeOK      bool                `json:"last_probe_ok"`
 	LastProbeLatency int64               `json:"last_probe_latency_ms"` // 毫秒
 	LastProbeError   string              `json:"last_probe_error,omitempty"`
 	LastProbeReason  string              `json:"last_probe_reason,omitempty"`
@@ -196,7 +200,9 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 					st.Reach, st.Class, st.HTTPStatus = old.Reach, old.Class, old.HTTPStatus
 					st.LastProbeLatency = old.LastProbeLatency
 					st.LastProbeAt = old.LastProbeAt
+					st.LastProbeOK = old.LastProbeOK
 					st.LastRequestLatency = old.LastRequestLatency
+
 					st.LastRequestAt = old.LastRequestAt
 					st.LastRequestError = old.LastRequestError
 					st.LastRequestErrorAt = old.LastRequestErrorAt
@@ -204,8 +210,10 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 					st.LastRequestErrorCurrent = old.LastRequestErrorCurrent
 					st.LastSuccessAt = old.LastSuccessAt
 					st.LastObservedSuccessAt = old.LastObservedSuccessAt
+					st.LastQualifiedSuccessAt = old.LastQualifiedSuccessAt
 
 					st.ProbeFailures = old.ProbeFailures
+
 					st.ProbeSuccesses = old.ProbeSuccesses
 					if st.Enabled && old.Status != StatusDisabled {
 						st.Status = old.Status
@@ -363,6 +371,32 @@ func (s *Store) Enabled(group, name string) bool {
 	return rt != nil && rt.Enabled
 }
 
+// ShouldSuppressProbe reports whether a periodic probe may be skipped for this
+// line. State and generation checks happen atomically with store reloads.
+func (s *Store) ShouldSuppressProbe(cfg *Config, group string, up UpstreamConfig, now time.Time) bool {
+	interval := cfg.Health.Interval.Or(15 * time.Second)
+	maxProbeAge := max(5*time.Minute, interval)
+	if up.Probe.SuppressOnRecentSuccess != nil {
+		if !*up.Probe.SuppressOnRecentSuccess {
+			return false
+		}
+	} else if !cfg.Health.SuppressOnRecentSuccess {
+		return false
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.cfg != cfg {
+		return false
+	}
+	rt := s.get(group, up.Name)
+	if !up.IsEnabled() || rt == nil || !rt.Enabled || rt.Status != StatusHealthy || !rt.LastProbeOK ||
+		rt.LastQualifiedSuccessAt.IsZero() || rt.LastProbeAt.IsZero() {
+		return false
+	}
+	return now.Sub(rt.LastQualifiedSuccessAt) < interval && now.Sub(rt.LastProbeAt) < maxProbeAge
+}
+
 func (s *Store) get(group, name string) *upstreamRuntime {
 	return s.table.line(group, name)
 }
@@ -404,6 +438,17 @@ func (s *Store) RecordSuccess(gen *Config, group, name string, latency time.Dura
 	rt.ProbeFailures = 0
 	s.maybeUpLocked(rt, rt.ConsecutiveSuccesses)
 	rt.noteSuccess(rt.LastRequestAt, rt.Status == StatusHealthy)
+}
+
+func (s *Store) RecordQualifiedSuccess(gen *Config, group, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cfg != gen {
+		return
+	}
+	if rt := s.get(group, name); rt != nil && rt.Enabled {
+		rt.LastQualifiedSuccessAt = time.Now()
+	}
 }
 
 func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, latency time.Duration, reasons ...string) {
@@ -492,6 +537,7 @@ func (s *Store) RecordProbeResult(group, name string, result ProbeResult, manual
 	if !rt.Enabled {
 		return // A probe must not change the live health state of a disabled line.
 	}
+	rt.LastProbeOK = result.OK
 	rt.Reach, rt.Class, rt.HTTPStatus = result.Reach, result.Class, result.HTTPStatus
 	rt.LastProbeAt = at
 	rt.LastProbeLatency = result.LatencyMS

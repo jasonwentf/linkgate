@@ -1038,7 +1038,11 @@ func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Re
 			Message: fmt.Sprintf("上游返回 %d", resp.StatusCode)})
 	default:
 		e.store.RecordSuccess(g.cfg, g.name, upstream, time.Since(start))
+		if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusBadRequest {
+			e.store.RecordQualifiedSuccess(g.cfg, g.name, upstream)
+		}
 		e.events.Add(Event{Level: "info", Kind: "request", Group: g.name, Upstream: upstream,
+
 			Status: resp.StatusCode, DurationMS: time.Since(start).Milliseconds(),
 			Message: fmt.Sprintf("%s %s → %d", orig.Method, orig.URL.Path, resp.StatusCode)})
 	}

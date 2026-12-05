@@ -106,13 +106,19 @@ func (m *HealthMonitor) probeAll(ctx context.Context) {
 			if !u.IsEnabled() || !m.store.Enabled(g.Name, u.Name) {
 				continue
 			}
-			// 已判定不可用的线路，按 cooldown 放慢探测，避免无谓流量。
+			// Already-failed lines keep their existing cooldown path; suppression
+			// only applies to a currently healthy line with fresh qualified traffic.
 			if m.store.Status(g.Name, u.Name) == StatusUnhealthy {
 				if m.recentProbe(g.Name, u.Name, cfg.Health.Cooldown.Or(20*time.Second)) {
 					continue
 				}
+			} else if cfg.Health.SuppressOnRecentSuccess || u.Probe.SuppressOnRecentSuccess != nil && *u.Probe.SuppressOnRecentSuccess {
+				if m.store.ShouldSuppressProbe(cfg, g.Name, u, time.Now()) {
+					continue
+				}
 			}
 			wg.Add(1)
+
 			go func(group string, up UpstreamConfig) {
 				defer wg.Done()
 				m.probeOne(ctx, cfg, group, up, false)

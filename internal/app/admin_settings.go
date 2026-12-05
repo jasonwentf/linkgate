@@ -123,7 +123,7 @@ func settingFields(node *schemaNode, prefix string) []SettingField {
 			out = append(out, settingFields(child, path)...)
 		} else {
 			effect := "hot"
-			if path == "health.interval" {
+			if path == "health.interval" || path == "health.suppress_on_recent_success" {
 				effect = "next_cycle"
 			}
 			switch path {
