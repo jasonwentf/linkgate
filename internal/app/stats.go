@@ -12,6 +12,7 @@ type serviceRuntime struct {
 	Total, Success, Failed, Failover, Canceled uint64
 	LastRequestAt                              time.Time
 	UALines                                    map[string]map[string]UALine
+	requestBuckets                             requestMinuteRing
 }
 
 type UALine struct {
@@ -45,6 +46,7 @@ func cloneServiceRuntime(old *stateTable, g *GroupConfig) *serviceRuntime {
 	prev := old.services[g.Name]
 	r.Total, r.Success, r.Failed, r.Failover, r.LastRequestAt = prev.Total, prev.Success, prev.Failed, prev.Failover, prev.LastRequestAt
 	r.Canceled = prev.Canceled
+	r.requestBuckets = prev.requestBuckets
 	for ua, lines := range prev.UALines {
 		copied := make(map[string]UALine)
 		for name, cell := range lines {
@@ -188,6 +190,7 @@ func (s *Store) RecordRequestEnd(gen *Config, group, ua, line string, success, f
 		cell.Failed++
 	}
 	cell.LastAt = time.Now()
+	r.requestBuckets.record(cell.LastAt, success)
 	r.UALines[class][line] = cell
 }
 

@@ -368,6 +368,25 @@ func (e *Engine) Groups() map[string]string {
 	return out
 }
 
+type inflightStatus struct {
+	Global        int            `json:"global"`
+	PerGroup      map[string]int `json:"per_group"`
+	GlobalLimit   int            `json:"global_limit"`
+	PerGroupLimit int            `json:"per_group_limit"`
+}
+
+func (e *Engine) inflightSnapshot() inflightStatus {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	used, limit, perGroup := e.global.activity()
+	for name := range e.groups {
+		if _, exists := perGroup[name]; !exists {
+			perGroup[name] = 0
+		}
+	}
+	return inflightStatus{Global: used, PerGroup: perGroup, GlobalLimit: limit, PerGroupLimit: e.cfg.Buffer.MaxConcurrent}
+}
+
 // Handler 按组名解析当前这一代的 groupRuntime 并返回处理器。
 // 只在启动装配或测试入口使用；监听器必须使用 handlerFor 绑定具体代际，
 // 否则“先取 dispatch、后按组名回查”会在换组名/互换地址时串组。
@@ -451,14 +470,14 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 	}()
 
 	// Limits cover buffering and forwarding; reload does not reset active slots.
-	if !g.sem.acquire(r.Context()) {
+	if !g.sem.acquire(r.Context(), "") {
 		return
 	}
-	defer g.sem.release()
-	if !e.global.acquire(r.Context()) {
+	defer g.sem.release("")
+	if !e.global.acquire(r.Context(), groupName) {
 		return
 	}
-	defer e.global.release()
+	defer e.global.release(groupName)
 
 	// 客户端发完请求头就停住不传时，Read 会一直阻塞；给整段读取一个期限。
 	rcIn := http.NewResponseController(w)

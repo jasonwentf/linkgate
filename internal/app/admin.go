@@ -247,17 +247,22 @@ func (a *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	a.mu.RUnlock()
 
 	type status struct {
-		Version        string       `json:"version"`
-		StartedAt      time.Time    `json:"started_at"`
-		UptimeSec      int64        `json:"uptime_seconds"`
-		Config         string       `json:"config_path"`
-		Groups         []GroupState `json:"groups"`
-		LastSeq        uint64       `json:"last_seq"`
-		UI             UIConfig     `json:"ui"`
-		PendingRestart []string     `json:"pending_restart"`
+		Version        string         `json:"version"`
+		StartedAt      time.Time      `json:"started_at"`
+		UptimeSec      int64          `json:"uptime_seconds"`
+		Config         string         `json:"config_path"`
+		Groups         []GroupState   `json:"groups"`
+		LastSeq        uint64         `json:"last_seq"`
+		UI             UIConfig       `json:"ui"`
+		PendingRestart []string       `json:"pending_restart"`
+		Inflight       inflightStatus `json:"inflight"`
 	}
 	groups := a.store.snapshot(cfg, true)
 	sortServiceStates(groups, cfg.UI)
+	inflight := inflightStatus{PerGroup: map[string]int{}, GlobalLimit: cfg.Buffer.GlobalMaxConcurrent, PerGroupLimit: cfg.Buffer.MaxConcurrent}
+	if a.engine != nil {
+		inflight = a.engine.inflightSnapshot()
+	}
 	writeJSON(w, http.StatusOK, status{
 		Version:        ver,
 		StartedAt:      a.startedAt,
@@ -267,6 +272,7 @@ func (a *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		UI:             cfg.UI,
 		PendingRestart: pending,
 		LastSeq:        a.events.LastSeq(),
+		Inflight:       inflight,
 	})
 }
 

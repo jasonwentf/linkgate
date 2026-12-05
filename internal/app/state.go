@@ -75,11 +75,12 @@ type UpstreamState struct {
 	// line or a recovery clears the failure period, without erasing the error.
 	LastRequestErrorCurrent bool `json:"last_request_error_current"`
 
-	RequestsOK       uint64 `json:"requests_ok"`
-	RequestsFailed   uint64 `json:"requests_failed"`
-	FailoversOut     uint64 `json:"failovers_out"`      // 从这条线路切走的次数
-	SelectedTotal    uint64 `json:"selected_total"`     // 被选为本次请求主线路的次数
-	SelectedAsBackup uint64 `json:"selected_as_backup"` // 高优先级不可用而启用本条线路的次数
+	RequestsOK       uint64          `json:"requests_ok"`
+	RequestsFailed   uint64          `json:"requests_failed"`
+	RequestBuckets   []RequestBucket `json:"request_buckets"`
+	FailoversOut     uint64          `json:"failovers_out"`      // 从这条线路切走的次数
+	SelectedTotal    uint64          `json:"selected_total"`     // 被选为本次请求主线路的次数
+	SelectedAsBackup uint64          `json:"selected_as_backup"` // 高优先级不可用而启用本条线路的次数
 }
 
 func (s UpstreamState) RequestTotal() uint64 { return s.RequestsOK + s.RequestsFailed }
@@ -93,15 +94,17 @@ type GroupState struct {
 	UARules   []UARuleConfig  `json:"ua_rules"`
 	Upstreams []UpstreamState `json:"upstreams"`
 	// Active 是当前会优先选择的线路名。
-	Active        string    `json:"active"`
-	LastRequestAt time.Time `json:"last_request_at"`
+	Active         string          `json:"active"`
+	LastRequestAt  time.Time       `json:"last_request_at"`
+	RequestBuckets []RequestBucket `json:"request_buckets"`
 }
 
 type upstreamRuntime struct {
 	UpstreamState
 	// identity 是“这条线路还是不是原来那条”的指纹，见 upstreamIdentity。
-	identity string
-	probes   probeRing
+	identity       string
+	probes         probeRing
+	requestBuckets requestMinuteRing
 }
 
 // stateTable 是某一代配置的整张运行时状态表。
@@ -184,6 +187,7 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 			if old != nil {
 				if old := old.line(g.Name, u.Name); old != nil && old.identity == identity {
 					runtime.probes = old.probes
+					runtime.requestBuckets = old.requestBuckets
 					st.RequestsOK = old.RequestsOK
 					st.RequestsFailed = old.RequestsFailed
 					st.FailoversOut = old.FailoversOut
@@ -392,6 +396,7 @@ func (s *Store) RecordSuccess(gen *Config, group, name string, latency time.Dura
 	}
 	rt.RequestsOK++
 	rt.LastRequestAt = rt.observationTime()
+	rt.requestBuckets.record(rt.LastRequestAt, true)
 	rt.LastRequestLatency = latency.Milliseconds()
 	rt.ConsecutiveFailures = 0
 
@@ -420,6 +425,7 @@ func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, la
 	}
 	rt.RequestsFailed++
 	rt.LastRequestAt = rt.observationTime()
+	rt.requestBuckets.record(rt.LastRequestAt, false)
 	rt.LastRequestLatency = latency.Milliseconds()
 	rt.LastRequestError = errMsg
 	rt.LastRequestErrorAt = rt.LastRequestAt
@@ -448,6 +454,7 @@ func (s *Store) RecordHTTPError(gen *Config, group, name string, latency time.Du
 	}
 	rt.RequestsFailed++
 	rt.LastRequestAt = rt.observationTime()
+	rt.requestBuckets.record(rt.LastRequestAt, false)
 	rt.LastRequestLatency = latency.Milliseconds()
 }
 
@@ -476,14 +483,14 @@ func (s *Store) RecordProbeResult(group, name string, result ProbeResult, manual
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rt := s.get(group, name)
-	if rt == nil || (!rt.Enabled && !manual) {
+	if rt == nil {
 		return
 	}
 	at := rt.observationTime()
 	s.probeSeq++
 	rt.probes.add(s.probeSeq, at, result, manual)
 	if !rt.Enabled {
-		return // Testing a disabled line must not change its live health state.
+		return // A probe must not change the live health state of a disabled line.
 	}
 	rt.Reach, rt.Class, rt.HTTPStatus = result.Reach, result.Class, result.HTTPStatus
 	rt.LastProbeAt = at
@@ -607,6 +614,9 @@ func (s *Store) snapshot(cfg *Config, includeTrends bool) []GroupState {
 
 		if service := s.table.services[g.Name]; service != nil {
 			gs.LastRequestAt = service.LastRequestAt
+			if includeTrends {
+				gs.RequestBuckets = service.requestBuckets.snapshot(now)
+			}
 		}
 		for _, name := range s.table.order[g.Name] {
 			rt := s.table.runtimes[g.Name][name]
@@ -617,6 +627,7 @@ func (s *Store) snapshot(cfg *Config, includeTrends bool) []GroupState {
 			if includeTrends {
 				window := rt.probes.window(now.Add(-probeWindowDuration))
 				state.ProbeWindow = &window
+				state.RequestBuckets = rt.requestBuckets.snapshot(now)
 			}
 			state.EffectivePolicy.FailureStatuses = slices.Clone(state.EffectivePolicy.FailureStatuses)
 			gs.Upstreams = append(gs.Upstreams, state)
