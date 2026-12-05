@@ -61,6 +61,8 @@ jobs:
           LINKGATE_RELEASE_VERSION: ${{ steps.release.outputs.version }}
           CGO_ENABLED: '0'
           GOARCH: amd64
+          LINKGATE_UPDATE_PUBLIC_KEY: ${{ vars.LINKGATE_UPDATE_PUBLIC_KEY }}
+          LINKGATE_WINDOWS_UPDATE_QUALIFIED: ${{ vars.LINKGATE_WINDOWS_UPDATE_QUALIFIED }}
         run: |
           go run ./tools/genicons
           if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed.' }
@@ -76,9 +78,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'PowerShell 5.1 stderr/persistent diagnostic tests failed.' }
           New-Item -ItemType Directory -Force bin/windows-setup | Out-Null
           $flags = "-s -w -X linkgate/internal/app.Version=$env:LINKGATE_RELEASE_VERSION -X main.version=$env:LINKGATE_RELEASE_VERSION"
+          if ($env:LINKGATE_UPDATE_PUBLIC_KEY) {
+            if ([Convert]::FromBase64String($env:LINKGATE_UPDATE_PUBLIC_KEY).Length -ne 32 -or $env:LINKGATE_UPDATE_PUBLIC_KEY -cnotmatch '^[A-Za-z0-9+/]{43}=$') { throw 'Invalid update public key configuration.' }
+            $flags += " -X linkgate/internal/app.WindowsUpdateReleasePublicKey=$env:LINKGATE_UPDATE_PUBLIC_KEY"
+          }
+          $trayFlags = "$flags -H=windowsgui"
+          if ($env:LINKGATE_WINDOWS_UPDATE_QUALIFIED -ceq 'true' -and $env:LINKGATE_UPDATE_PUBLIC_KEY) {
+            $trayFlags += ' -X main.windowsUpdateQualified=true'
+          }
           go build -trimpath -ldflags $flags -o bin/windows-setup/linkgate.exe ./cmd/linkgate
           if ($LASTEXITCODE -ne 0) { throw 'Kernel build failed.' }
-          go build -trimpath -ldflags "$flags -H=windowsgui" -o bin/windows-setup/linkgate-tray.exe ./cmd/linkgate-tray
+          go build -trimpath -ldflags $trayFlags -o bin/windows-setup/linkgate-tray.exe ./cmd/linkgate-tray
           if ($LASTEXITCODE -ne 0) { throw 'Tray build failed.' }
           foreach ($name in @('linkgate', 'linkgate-tray')) {
             $info = (Get-Item "bin/windows-setup/$name.exe").VersionInfo
@@ -119,6 +129,24 @@ jobs:
           pwsh -NoProfile -File deploy/windows/installer_smoke_test.ps1 -Installer $setup
           if ($LASTEXITCODE -ne 0) { throw 'Real silent installer smoke test failed.' }
 
+      - name: Sign the smoke-tested stable Windows installer manifest
+        if: steps.release.outputs.tagged == 'true'
+        shell: pwsh
+        env:
+          LINKGATE_RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          LINKGATE_UPDATE_PUBLIC_KEY: ${{ vars.LINKGATE_UPDATE_PUBLIC_KEY }}
+          LINKGATE_UPDATE_SIGNING_SEED: ${{ secrets.LINKGATE_UPDATE_SIGNING_SEED }}
+          LINKGATE_UPDATE_MINIMUM_VERSION: ${{ vars.LINKGATE_UPDATE_MINIMUM_VERSION }}
+        run: |
+          if ($env:LINKGATE_RELEASE_VERSION -cnotmatch '^\d+\.\d+\.\d+$') { return }
+          if (-not $env:LINKGATE_UPDATE_PUBLIC_KEY -and -not $env:LINKGATE_UPDATE_SIGNING_SEED) {
+            Write-Host 'No release update signer configured; publish a manual-download installer only.'
+            return
+          }
+          $setup = "dist/windows-setup/Linkgate-Setup-$env:LINKGATE_RELEASE_VERSION-win64.exe"
+          go run ./tools/signupdate -installer $setup -version $env:LINKGATE_RELEASE_VERSION -minimum $env:LINKGATE_UPDATE_MINIMUM_VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Update manifest signing failed.' }
+
       - uses: actions/upload-artifact@v4
         if: failure() && steps.smoke.outputs.logs != ''
         with:
@@ -144,5 +172,8 @@ jobs:
           gh release view $env:LINKGATE_RELEASE_TAG
           if ($LASTEXITCODE -ne 0) { throw 'The primary release workflow did not publish this tag.' }
           $setup = "dist/windows-setup/Linkgate-Setup-$env:LINKGATE_RELEASE_VERSION-win64.exe"
-          gh release upload $env:LINKGATE_RELEASE_TAG $setup "$setup.sha256" --clobber
+          $assets = @($setup, "$setup.sha256")
+          $manifest = 'dist/windows-setup/update-manifest-windows-inno.json'
+          if (Test-Path -LiteralPath $manifest) { $assets += $manifest }
+          gh release upload $env:LINKGATE_RELEASE_TAG @assets --clobber
           if ($LASTEXITCODE -ne 0) { throw 'Release asset upload failed.' }
