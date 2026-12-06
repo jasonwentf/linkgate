@@ -6,18 +6,15 @@ import (
 	"os"
 	"syscall"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 var (
-	updateKernel32         = syscall.NewLazyDLL("kernel32.dll")
-	updateAdvapi32         = syscall.NewLazyDLL("advapi32.dll")
-	updateLockFileEx       = updateKernel32.NewProc("LockFileEx")
-	updateUnlockFileEx     = updateKernel32.NewProc("UnlockFileEx")
-	updateLocalFree        = updateKernel32.NewProc("LocalFree")
-	updateConvertSD        = updateAdvapi32.NewProc("ConvertStringSecurityDescriptorToSecurityDescriptorW")
-	updateSetFileSecurity  = updateAdvapi32.NewProc("SetFileSecurityW")
-	updateGetNamedSecurity = updateAdvapi32.NewProc("GetNamedSecurityInfoW")
-	updateEqualSID         = updateAdvapi32.NewProc("EqualSid")
+	updateKernel32        = syscall.NewLazyDLL("kernel32.dll")
+	updateLockFileEx      = updateKernel32.NewProc("LockFileEx")
+	updateUnlockFileEx    = updateKernel32.NewProc("UnlockFileEx")
+	updateSetFileSecurity = windows.NewLazySystemDLL("advapi32.dll").NewProc("SetFileSecurityW")
 )
 
 func secureUpdatePath(filename string, directory bool) error {
@@ -26,35 +23,17 @@ func secureUpdatePath(filename string, directory bool) error {
 		(directory && !info.IsDir()) || (!directory && !info.Mode().IsRegular()) {
 		return updateFailure("storage")
 	}
-	token, err := syscall.OpenCurrentProcessToken()
-	if err != nil {
-		return updateFailure("storage")
-	}
-	defer token.Close()
+	token := windows.GetCurrentProcessToken()
 	user, err := token.GetTokenUser()
 	if err != nil {
 		return updateFailure("storage")
 	}
-	name, err := syscall.UTF16PtrFromString(filename)
+	existing, err := windows.GetNamedSecurityInfo(filename, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
 	if err != nil {
 		return updateFailure("storage")
 	}
-	var owner *syscall.SID
-	var existing uintptr
-	code, _, _ := updateGetNamedSecurity.Call(uintptr(unsafe.Pointer(name)), 1, 1,
-		uintptr(unsafe.Pointer(&owner)), 0, 0, 0, uintptr(unsafe.Pointer(&existing)))
-	if existing != 0 {
-		defer updateLocalFree.Call(existing)
-	}
-	if code != 0 {
-		return updateFailure("storage")
-	}
-	equal, _, _ := updateEqualSID.Call(uintptr(unsafe.Pointer(owner)), uintptr(unsafe.Pointer(user.User.Sid)))
-	if equal == 0 {
-		return updateFailure("storage")
-	}
-	sid, err := user.User.Sid.String()
-	if err != nil {
+	owner, _, err := existing.Owner()
+	if err != nil || !windowsUpdateOwnerMatches(owner, user.User.Sid, token) {
 		return updateFailure("storage")
 	}
 	flags := ""
@@ -63,21 +42,48 @@ func secureUpdatePath(filename string, directory bool) error {
 	}
 	// Protected DACL: only this user and SYSTEM; do not inherit a permissive
 	// parent ACL. os.Chmod(0600/0700) alone does not provide privacy on Windows.
-	sddl, err := syscall.UTF16PtrFromString("D:P(A;" + flags + ";FA;;;SY)(A;" + flags + ";FA;;;" + sid + ")")
+	sid := user.User.Sid.String()
+	if sid == "" {
+		return updateFailure("storage")
+	}
+	descriptor, err := windows.SecurityDescriptorFromString("D:P(A;" + flags + ";FA;;;SY)(A;" + flags + ";FA;;;" + sid + ")")
 	if err != nil {
 		return updateFailure("storage")
 	}
-	var descriptor uintptr
-	ok, _, _ := updateConvertSD.Call(uintptr(unsafe.Pointer(sddl)), 1, uintptr(unsafe.Pointer(&descriptor)), 0)
-	if ok == 0 {
+	name, err := windows.UTF16PtrFromString(filename)
+	if err != nil {
 		return updateFailure("storage")
 	}
-	defer updateLocalFree.Call(descriptor)
-	ok, _, _ = updateSetFileSecurity.Call(uintptr(unsafe.Pointer(name)), 0x80000004, descriptor)
+	// Set only this object's DACL; SetNamedSecurityInfo can propagate it to
+	// existing children, which have their own ownership checks.
+	ok, _, _ := updateSetFileSecurity.Call(uintptr(unsafe.Pointer(name)),
+		uintptr(windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION), uintptr(unsafe.Pointer(descriptor)))
 	if ok == 0 {
 		return updateFailure("storage")
 	}
 	return nil
+}
+
+func windowsUpdateOwnerMatches(owner, user *windows.SID, token windows.Token) bool {
+	if owner == nil {
+		return false
+	}
+	if owner.Equals(user) {
+		return true
+	}
+	// Windows can assign Administrators (rather than TokenUser) as the owner
+	// of objects created by an elevated process. Never accept another group,
+	// or grant access to Administrators through the update DACL.
+	if !owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) || !token.IsElevated() {
+		return false
+	}
+	var info struct {
+		owner *windows.SID
+		data  [68]byte // SECURITY_MAX_SID_SIZE; the SID is stored in this buffer.
+	}
+	var size uint32
+	err := windows.GetTokenInformation(token, windows.TokenOwner, (*byte)(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), &size)
+	return err == nil && info.owner != nil && owner.Equals(info.owner)
 }
 
 func lockUpdateFile(file *os.File) error {
