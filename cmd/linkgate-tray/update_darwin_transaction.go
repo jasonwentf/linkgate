@@ -20,7 +20,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const darwinUpdateMetadata = "macos.json"
+const (
+	darwinUpdateMetadata = "macos.json"
+	darwinSignedPrefix   = "signed-"
+)
+
+var darwinUpdateBinaries = []string{"linkgate", "linkgate-tray"}
 
 type darwinUpdateSnapshotMetadata struct {
 	TokenSHA256 string
@@ -104,7 +109,7 @@ func (u *darwinManualUpdate) baseline(ctx context.Context, state darwinUpdateRun
 		ConfigPath: u.config, ConfigSHA256: obs.ConfigSHA256, LaunchMethod: darwinUpdateMethod, Components: state.components(), Healthy: true}, nil
 }
 
-func (u *darwinManualUpdate) snapshot(tx *app.UpdateTransaction, b app.UpdateBaseline) error {
+func (u *darwinManualUpdate) snapshot(ctx context.Context, tx *app.UpdateTransaction, b app.UpdateBaseline, verified app.VerifiedUpdate) error {
 	dir, err := tx.NewSnapshotDirectory()
 	if err != nil {
 		return err
@@ -146,6 +151,26 @@ func (u *darwinManualUpdate) snapshot(tx *app.UpdateTransaction, b app.UpdateBas
 		return err
 	}
 	snapshot.Files = append(snapshot.Files, app.UpdateFile{Name: darwinUpdateMetadata, SHA256: sum, Size: size})
+	// Signing changes the bytes. Pin signed copies in the same durable snapshot
+	// as the originals before any installed file can be replaced.
+	for _, file := range verified.Files {
+		if !slices.Contains(darwinUpdateBinaries, file.Name) {
+			continue
+		}
+		name := darwinSignedPrefix + file.Name
+		path := filepath.Join(dir, name)
+		if err := darwinUpdateCopy(filepath.Join(verified.Directory, file.Name), path, 0o600, file); err != nil {
+			return err
+		}
+		if _, err := u.command(ctx, "/usr/bin/codesign", "-s", "-", "--force", "--identifier", file.Name, path); err != nil {
+			return fmt.Errorf("%s 临时签名失败: %w", file.Name, err)
+		}
+		sum, size, err := darwinUpdateDigest(path)
+		if err != nil {
+			return err
+		}
+		snapshot.Files = append(snapshot.Files, app.UpdateFile{Name: name, SHA256: sum, Size: size})
+	}
 	return tx.SnapshotReady(b, snapshot)
 }
 
@@ -194,9 +219,14 @@ func (u *darwinManualUpdate) observeFiles(j app.UpdateJournal) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	verified := make(map[string]string)
+	verified := make(map[string]app.UpdateFile)
 	for _, f := range j.Verified.Files {
-		verified[f.Name] = f.SHA256
+		if signed, ok := old[darwinSignedPrefix+f.Name]; ok {
+			verified[f.Name] = signed
+		} else {
+			// Older in-flight updates installed the release bytes as-is.
+			verified[f.Name] = f
+		}
 	}
 	original := true
 	for _, entry := range u.files() {
@@ -215,7 +245,7 @@ func (u *darwinManualUpdate) observeFiles(j app.UpdateJournal) (bool, error) {
 		if sum == want.SHA256 && size == want.Size {
 			continue
 		}
-		if (entry.name == "linkgate" || entry.name == "linkgate-tray") && sum == verified[entry.name] {
+		if target, ok := verified[entry.name]; ok && slices.Contains(darwinUpdateBinaries, entry.name) && sum == target.SHA256 && size == target.Size {
 			original = false
 			continue
 		}
@@ -410,7 +440,7 @@ func (u *darwinManualUpdate) execute(ctx context.Context, id string, recoverOnly
 	if err != nil {
 		return err
 	}
-	if err := u.snapshot(tx, baseline); err != nil {
+	if err := u.snapshot(ctx, tx, baseline, verified); err != nil {
 		return err
 	}
 	j = tx.Journal()
@@ -424,7 +454,7 @@ func (u *darwinManualUpdate) execute(ctx context.Context, id string, recoverOnly
 	if err := tx.StartSwitch(); err != nil {
 		return err
 	}
-	if err := u.switchInstall(ctx, tx, *j, state, verified); err != nil {
+	if err := u.switchInstall(ctx, tx, *j, state); err != nil {
 		// Verification and recovery have distinct budgets. A timeout in the
 		// first one must not prevent the one offline recovery attempt.
 		recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 90*time.Second)
@@ -437,20 +467,28 @@ func (u *darwinManualUpdate) execute(ctx context.Context, id string, recoverOnly
 	return nil
 }
 
-func (u *darwinManualUpdate) switchInstall(ctx context.Context, tx *app.UpdateTransaction, j app.UpdateJournal, current darwinUpdateRuntime, verified app.VerifiedUpdate) error {
-	m, _, err := u.snapshotFor(j)
+func (u *darwinManualUpdate) switchInstall(ctx context.Context, tx *app.UpdateTransaction, j app.UpdateJournal, current darwinUpdateRuntime) error {
+	m, files, err := u.snapshotFor(j)
 	if err != nil {
 		return err
+	}
+	for _, name := range darwinUpdateBinaries {
+		if _, ok := files[darwinSignedPrefix+name]; !ok {
+			return fmt.Errorf("更新快照缺少已签名的 %s", name)
+		}
 	}
 	if err := u.stop(ctx, current); err != nil {
 		return err
 	}
-	for _, file := range verified.Files {
-		if file.Name != "linkgate" && file.Name != "linkgate-tray" {
-			continue
-		}
-		if err := darwinUpdateCopy(filepath.Join(verified.Directory, file.Name), u.binary(file.Name), m.Modes[file.Name], file); err != nil {
+	for _, name := range darwinUpdateBinaries {
+		file := files[darwinSignedPrefix+name]
+		if err := darwinUpdateCopy(filepath.Join(j.Snapshot.Directory, file.Name), u.binary(name), m.Modes[name], file); err != nil {
 			return err
+		}
+	}
+	for _, name := range darwinUpdateBinaries {
+		if _, err := u.command(ctx, "/usr/bin/codesign", "-v", "--strict", u.binary(name)); err != nil {
+			return fmt.Errorf("%s 安装签名核验失败: %w", name, err)
 		}
 	}
 	if err := tx.StartVerification(); err != nil {
@@ -470,7 +508,7 @@ func (u *darwinManualUpdate) switchInstall(ctx context.Context, tx *app.UpdateTr
 		return err
 	}
 	newState := darwinUpdateRuntime{kernel: kernel, kernelLoaded: true}
-	expect := app.UpdateHealthExpectation{Version: verified.Candidate.Version, ConfigPath: u.config,
+	expect := app.UpdateHealthExpectation{Version: j.Verified.Candidate.Version, ConfigPath: u.config,
 		ConfigSHA256: j.Baseline.ConfigSHA256, Process: kernel, Components: newState.components()}
 	probe, err := u.probe(newState)
 	if err != nil {
@@ -486,12 +524,11 @@ func (u *darwinManualUpdate) switchInstall(ctx context.Context, tx *app.UpdateTr
 	if err != nil || newState.kernel != kernel || !slices.Equal(newState.components(), j.Baseline.Components) {
 		return fmt.Errorf("提交前的内核或托盘已变化")
 	}
-	for _, file := range verified.Files {
-		if file.Name == "linkgate" || file.Name == "linkgate-tray" {
-			sum, size, err := darwinUpdateDigest(u.binary(file.Name))
-			if err != nil || sum != file.SHA256 || size != file.Size {
-				return fmt.Errorf("提交前的安装文件与已验证资产不匹配")
-			}
+	for _, name := range darwinUpdateBinaries {
+		file := files[darwinSignedPrefix+name]
+		sum, size, err := darwinUpdateDigest(u.binary(name))
+		if err != nil || sum != file.SHA256 || size != file.Size {
+			return fmt.Errorf("提交前的安装文件与已核验签名的副本不匹配")
 		}
 	}
 	expect.Components = newState.components()

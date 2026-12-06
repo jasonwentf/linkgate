@@ -177,6 +177,16 @@ groups:
 	build(newKernel, "./cmd/linkgate", "0.5.0")
 	build(oldTray, "./cmd/linkgate-tray", "0.4.7-dev")
 	build(newTray, "./cmd/linkgate-tray", "0.5.0")
+	for _, path := range []string{newKernel, newTray} {
+		if _, err := u.command(ctx, "/usr/bin/codesign", "-v", path); err == nil {
+			if _, err := u.command(ctx, "/usr/bin/codesign", "--remove-signature", path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := u.command(ctx, "/usr/bin/codesign", "-v", path); err == nil {
+			t.Fatalf("expected unsigned fixture: %s", filepath.Base(path))
+		}
+	}
 	for src, dst := range map[string]string{oldKernel: u.binary("linkgate"), oldTray: u.binary("linkgate-tray")} {
 		if err := darwinUpdateCopy(src, dst, 0o755); err != nil {
 			t.Fatal(err)
@@ -246,6 +256,28 @@ groups:
 	assertLive("0.4.7-dev")
 
 	id := darwinStageFixture(t, u, "0.5.0", newKernel, newTray)
+	before, err := u.inspect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := u.command
+	u.command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if name == "/usr/bin/codesign" && args[0] == "-s" && filepath.Base(args[len(args)-1]) == darwinSignedPrefix+"linkgate-tray" {
+			return nil, errors.New("simulated signing error")
+		}
+		return command(ctx, name, args...)
+	}
+	err = u.execute(ctx, id, false)
+	u.command = command
+	if err == nil || !strings.Contains(err.Error(), "linkgate-tray 临时签名失败") {
+		t.Fatalf("expected tray signing to block the update, got %v", err)
+	}
+	phase(app.UpdateVerified, app.UpdateVerified)
+	if after, err := u.inspect(ctx); err != nil || before != after {
+		t.Fatalf("signing failure changed the running installation: %v", err)
+	}
+	assertLive("0.4.7-dev")
+
 	worker, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -287,6 +319,12 @@ groups:
 		t.Logf("isolated worker: %s", log)
 	}
 	phase(app.UpdateCommitted, app.UpdateVerified, app.UpdateSnapshotReady, app.UpdateSwitching, app.UpdateVerifying, app.UpdateCommitted)
+	for _, name := range []string{"linkgate", "linkgate-tray"} {
+		if _, err := u.command(ctx, "/usr/bin/codesign", "-v", "--strict", u.binary(name)); err != nil {
+			t.Fatalf("installed %s signature: %v", name, err)
+		}
+	}
+	t.Log("Aqua: verified both installed binary signatures with codesign -v --strict")
 	assertLive("0.5.0")
 
 	// This native executable exits immediately and cannot listen. No remote
@@ -339,10 +377,20 @@ groups:
 		t.Fatal("expected helper killed by SIGKILL")
 	}
 	phase(app.UpdateSwitching)
-	different, _, _ := darwinUpdateDigest(u.binary("linkgate"))
-	oldHash, _, _ := darwinUpdateDigest(oldKernel)
-	if different != oldHash {
-		t.Fatal("kernel did not enter mixed state")
+	if _, err := u.command(ctx, "/usr/bin/codesign", "-v", "--strict", u.binary("linkgate")); err != nil {
+		t.Fatalf("mixed install kernel signature: %v", err)
+	}
+	j, err := app.ReadUpdateJournal(dataDir)
+	if err != nil || j == nil || j.Snapshot == nil {
+		t.Fatalf("missing mixed-install snapshot: %v", err)
+	}
+	installedHash, _, err := darwinUpdateDigest(u.binary("linkgate"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	signedHash, _, err := darwinUpdateDigest(filepath.Join(j.Snapshot.Directory, darwinSignedPrefix+"linkgate"))
+	if err != nil || installedHash != signedHash {
+		t.Fatalf("mixed install did not contain the signed target kernel: %v", err)
 	}
 	if err := u.execute(ctx, "", true); err != nil {
 		t.Fatal(err)
@@ -405,7 +453,12 @@ func TestDarwinUpdateInterruptedFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := u.snapshot(tx, baseline); err != nil {
+	if err := u.snapshot(ctx, tx, baseline, verified); err != nil {
+		t.Fatal(err)
+	}
+	j := tx.Journal()
+	m, files, err := u.snapshotFor(*j)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.StartSwitch(); err != nil {
@@ -414,7 +467,8 @@ func TestDarwinUpdateInterruptedFixture(t *testing.T) {
 	if err := u.stop(ctx, state); err != nil {
 		t.Fatal(err)
 	}
-	if err := darwinUpdateCopy(filepath.Join(verified.Directory, "linkgate"), u.binary("linkgate"), 0o755); err != nil {
+	kernel := files[darwinSignedPrefix+"linkgate"]
+	if err := darwinUpdateCopy(filepath.Join(j.Snapshot.Directory, kernel.Name), u.binary("linkgate"), m.Modes["linkgate"], kernel); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(args[5], nil, 0o600); err != nil {
