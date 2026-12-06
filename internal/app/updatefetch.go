@@ -192,7 +192,7 @@ func (f *UpdateFetcher) Fetch(ctx context.Context, dataDir string, selection Upd
 	current := updateLocalVersion.FindStringSubmatch(selection.CurrentVersion)
 	name, expected := updateTarget(selection.Channel, selection.GOOS, selection.GOARCH, version)
 	if name == "" || selection.Draft || selection.Prerelease || remote == nil || current == nil ||
-		compareUpdateVersion(current, remote) > 0 || compareUpdateVersion(current, remote) == 0 && current[4] == "" {
+		compareUpdateVersion(current, remote) >= 0 {
 		return result, updateFailure("selection")
 	}
 	assets := make(map[string]int64)

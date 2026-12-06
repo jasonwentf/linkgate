@@ -206,7 +206,7 @@ func (u *updateService) check(ctx context.Context, status updateStatus, previous
 	status.State = "uptodate"
 	comparison := compareUpdateVersion(current, bestVersion)
 	switch {
-	case comparison < 0 || comparison == 0 && current[4] != "":
+	case comparison < 0:
 		status.State = "available"
 		ready := false
 		expected := updateAssetName(u.goos, u.goarch, status.Latest)
@@ -239,7 +239,17 @@ func compareUpdateVersion(a, b []string) int {
 			return n
 		}
 	}
-	return 0
+	// Release checks only rank stable candidates. When the numeric base is
+	// equal, a local prerelease precedes its stable release.
+	leftPre, rightPre := len(a) > 4 && a[4] != "", len(b) > 4 && b[4] != ""
+	switch {
+	case leftPre && !rightPre:
+		return -1
+	case !leftPre && rightPre:
+		return 1
+	default:
+		return 0
+	}
 }
 
 func (u *updateService) fetchPage(ctx context.Context, version string, number int, cached updatePage) (updatePage, *updateError, time.Time) {

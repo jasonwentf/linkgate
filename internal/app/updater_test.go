@@ -60,12 +60,35 @@ func updateTestMock(t *testing.T, a *AdminServer, handler http.HandlerFunc) *upd
 	return u
 }
 
+func TestCompareUpdateVersion(t *testing.T) {
+	for _, tc := range []struct {
+		local, remote string
+		want          int
+	}{
+		{"0.4.8-dev", "0.4.8", -1},
+		{"0.4.8-dev", "0.4.7", 1},
+		{"0.4.8", "0.4.8-dev", 1},
+		{"0.4.8-rc1", "0.4.8", -1},
+		{"0.4.8+local.1", "0.4.8", 0},
+	} {
+		t.Run(tc.local+"_vs_"+tc.remote, func(t *testing.T) {
+			local := updateLocalVersion.FindStringSubmatch(tc.local)
+			remote := updateLocalVersion.FindStringSubmatch(tc.remote)
+			if got := compareUpdateVersion(local, remote); got != tc.want {
+				t.Fatalf("comparison = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestUpdateReleaseSelection(t *testing.T) {
 	ready, notReady := true, false
 	for _, tc := range []struct {
 		name, current, goos, arch, asset, wantState, message string
 		wantAsset                                            *bool
 	}{
+		{name: "dev-to-same-stable", current: "0.10.0-dev", goos: "darwin", arch: "arm64", asset: "Linkgate-0.10.0.dmg", wantState: "available", wantAsset: &ready},
+		{name: "dev-ahead", current: "0.10.1-dev", wantState: "uptodate", message: "当前版本高于最新正式版"},
 		{name: "rc-to-same-stable", current: "0.10.0-rc1", goos: "windows", arch: "amd64", asset: "Linkgate-Setup-0.10.0-win64.exe", wantState: "available", wantAsset: &ready},
 		{name: "staged-mac-asset", current: "0.9.0-rc2", goos: "darwin", arch: "arm64", asset: "Linkgate-0.10.0.dmg.sha256", wantState: "available", wantAsset: &notReady},
 		{name: "linux-architecture-mismatch", current: "0.9.0", goos: "linux", arch: "arm64", asset: "linkgate_0.10.0_amd64.deb", wantState: "available", wantAsset: &notReady},
@@ -84,9 +107,10 @@ func TestUpdateReleaseSelection(t *testing.T) {
 				if r.Header.Get("X-Linkgate-Token") != "" || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
 					t.Error("admin credentials sent to release service")
 				}
-				// The newest publication is an RC whose prerelease flag was missed.
+				// Exclude prerelease tags even if GitHub does not flag them.
 				fmt.Fprintf(w, `[
 					{"tag_name":"v0.10.0-rc6","published_at":"2026-12-02T12:00:00Z"},
+					{"tag_name":"v0.99.0-dev"},
 					{"tag_name":"v99.0.0","draft":true},
 					{"tag_name":"v98.0.0","prerelease":true},
 					{"tag_name":"v97.0"}, {"tag_name":"v96.0.0.1"}, {"tag_name":"v95.0.0+build"},

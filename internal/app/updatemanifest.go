@@ -100,8 +100,7 @@ func (v UpdateManifestVerifier) Verify(data []byte, candidate UpdateCandidate, c
 		manifest.Version != candidate.Version || minimum == nil || local == nil || len(manifest.Assets) == 0 {
 		return "", updateFailure("manifest")
 	}
-	if compareUpdateVersion(local, minimum) < 0 ||
-		compareUpdateVersion(local, minimum) == 0 && local[4] != "" {
+	if compareUpdateVersion(local, minimum) < 0 {
 		return "", updateFailure("minimum_version")
 	}
 	if compareUpdateVersion(minimum, updateStableVersion.FindStringSubmatch(candidate.Version)) > 0 {

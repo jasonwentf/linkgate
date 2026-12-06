@@ -399,7 +399,7 @@ func (t *UpdateTransaction) NewSnapshotDirectory() (string, error) {
 func validateUpdateBaseline(b UpdateBaseline, candidate UpdateCandidate) error {
 	local, remote := updateLocalVersion.FindStringSubmatch(b.Version), updateStableVersion.FindStringSubmatch(candidate.Version)
 	if !b.Healthy || b.Channel != candidate.Channel || local == nil || remote == nil ||
-		compareUpdateVersion(local, remote) > 0 || compareUpdateVersion(local, remote) == 0 && local[4] == "" ||
+		compareUpdateVersion(local, remote) >= 0 ||
 		!validUpdateDigest(b.ProgramSHA256) || !validUpdateDigest(b.ConfigSHA256) ||
 		!filepath.IsAbs(b.ConfigPath) || !validUpdateProcess(b.Process) || b.LaunchMethod == "" || len(b.Components) == 0 {
 		return updateFailure("baseline")
