@@ -148,8 +148,9 @@ jobs:
             throw 'The QA compilation changed the plain installer.'
           }
 
-          $plainDescription = [Diagnostics.FileVersionInfo]::GetVersionInfo($plainPath).FileDescription
-          $qaDescription = [Diagnostics.FileVersionInfo]::GetVersionInfo($qaPath).FileDescription
+          # ISCC pads the PE description with ASCII spaces on some releases.
+          $plainDescription = ([string][Diagnostics.FileVersionInfo]::GetVersionInfo($plainPath).FileDescription).TrimEnd([char]' ')
+          $qaDescription = ([string][Diagnostics.FileVersionInfo]::GetVersionInfo($qaPath).FileDescription).TrimEnd([char]' ')
           # Only the QA marker is a contract; the plain build inherits Inno's description.
           $qaMarker = 'Linkgate Windows Root QA Contract v3'
           if ($plainDescription -ieq $qaMarker) {
