@@ -870,6 +870,11 @@ test("One-step create sends single versioned POST /groups with upstreams and pat
   copyBtn.click();
   await h.settle(20);
   assert.equal(copied, "http://127.0.0.1:19321");
+  // Single feedback point: top global notice must NOT duplicate or stick around after receiving requests.
+  assert.equal(h.$("notice").hidden, true, "no duplicate top notice banner after quick create");
+  assert.ok(!h.$("notice").textContent.includes("尚未向目标地址发送业务请求"), "no lingering header notice text");
+  assert.ok(!onb.textContent.includes("尚未向目标地址发送业务请求") && !onb.textContent.includes("不能据此判断"), "no developer-meta disclaimers inside onboarding box");
+  assert.ok(onb.textContent.includes("还没收到请求。把这个地址填回工具，再发一次测试请求。"), "before receiving requests, shows exact single guidance sentence: " + onb.textContent);
 });
 
 test("Create failure (409 port conflict, 400 unknown path_mode, network error) keeps draft and never creates or deletes an empty shell", async () => {
@@ -1298,9 +1303,112 @@ test("Duplicate /v1 preview: sample is never auto-rewritten; user can toggle /v1
   assert.ok(h.$("qsDupWarn").textContent.includes("主线") && !h.$("qsDupWarn").textContent.includes("主线和备用线路"), h.$("qsDupWarn").textContent);
   typeInto(h.$("qsBackupUrl"), "https://bak.example.com/v1");
   assert.ok(h.$("qsDupWarn").textContent.includes("主线和备用线路"), h.$("qsDupWarn").textContent);
+  assert.ok(h.$("qsDupWarn").textContent.length <= 60, "duplicate /v1 warning is one short sentence, got: " + h.$("qsDupWarn").textContent);
+  assert.ok(h.$("qsDupWarn").textContent.includes("不会替你删改"), "warning still states panel never rewrites for you");
   assert.ok(h.$("qsPrevTarget").textContent.endsWith("/v1/v1/messages"));
+  // Two sample buttons stay grouped and never wrap apart
+  const sampleGroup = h.$("qsSampleBtns");
+  assert.ok(sampleGroup && sampleGroup.getAttribute("role") === "group", "sample buttons live in a labeled group");
+  assert.ok(sampleGroup.querySelector("#qsSampleV1") === h.$("qsSampleV1") && sampleGroup.querySelector("#qsSamplePlain") === h.$("qsSamplePlain"), "both buttons inside one group");
+  assert.ok((sampleGroup.getAttribute("style") || "").includes("nowrap") || (sampleGroup.className || "").includes("segmented"), "sample button group prevents line-breaking between the pair");
   // Preview caused zero POSTs
   assert.equal(postCalls(srv).filter(([u]) => String(u).endsWith("/groups")).length, 0);
+});
+
+
+test("IP / non-domain URLs suggest 本地服务 (deduplicated) instead of first octet, never overwrite user-edited name", async () => {
+  const st = makeState();
+  st.status.groups.push({ name: "本地服务", listen: "127.0.0.1:19150", upstreams: [] });
+  const h = createHarness(makeServer(st).fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.t.openQuickService();
+
+  // Pure helper: IPv4, IPv6, nip.io/sslip.io wrapping an IP, bare port-like host
+  const taken = ["本地服务", "本地服务-2"];
+  for (const u of ["http://192.168.1.50:8080/v1", "http://10.0.0.2/v1", "https://[fd00::1234]:8443/v1", "http://192.168.1.50.nip.io/v1", "http://100.64.0.1/sslip.io"]) {
+    const s1 = h.t.suggestServiceName(u, []);
+    assert.ok(s1 === "本地服务" || s1 === "服务", `${u} -> ${s1} (must not take first numeric label)`);
+    const dedup = h.t.suggestServiceName(u, taken);
+    assert.ok(!taken.includes(dedup), `deduplicated suggestion ${dedup} not in ${taken}`);
+    assert.ok(/^本地服务(-\d+)?$|^服务(-\d+)?$/.test(dedup), `deduplicated suggestion keeps readable Chinese stem: ${dedup}`);
+  }
+
+  // Live form: typing an IP URL suggests 本地服务-2 because 本地服务 already exists (never "192")
+  typeInto(h.$("qsMainUrl"), "http://192.168.1.50:8080/v1");
+  assert.equal(h.$("qsName").value, "本地服务-2", "existing 本地服务 deduplicated to 本地服务-2: " + h.$("qsName").value);
+  assert.ok(!/^\d+$/.test(h.$("qsName").value), "name is never a bare first-octet number");
+
+  // User edits name manually -> subsequent URL changes (domain or another IP) must not overwrite
+  typeInto(h.$("qsName"), "我的内网模型");
+  typeInto(h.$("qsMainUrl"), "http://10.1.2.3:11434/v1");
+  assert.equal(h.$("qsName").value, "我的内网模型", "user-edited Chinese name is never overwritten by URL edits");
+  typeInto(h.$("qsMainUrl"), "https://api.openai.com/v1");
+  assert.equal(h.$("qsName").value, "我的内网模型", "user-edited name still kept when switching to domain URL");
+
+  // Fresh dialog: unedited auto suggestion still updates from domain -> IP
+  h.t.closeQuickService();
+  if (h.$("discard").open) h.$("discardAccept").onclick();
+  await h.settle(20);
+  h.t.openQuickService();
+  assert.equal(h.$("quickServiceDialog").open, true, "fresh quick dialog re-opened");
+  typeInto(h.$("qsMainUrl"), "https://api.moonshot.cn/v1");
+  assert.equal(h.$("qsName").value, "moonshot", "domain URL still derives readable label");
+  typeInto(h.$("qsMainUrl"), "http://172.16.0.9:8000/v1");
+  assert.ok(/^本地服务/.test(h.$("qsName").value) && !h.$("qsName").value.startsWith("172"), "switching from domain to IP switches suggestion back to 本地服务 stem");
+});
+
+
+test("Quick-create feedback: single visible copy surface, clean before/after request states without duplicate notice or meta notes", async () => {
+  const st = makeState();
+  // stats group added after creation using actual body.name
+  let created = false, createdName = "";
+  const baseFetch = makeServer(st).fn;
+  const srvFn = async (url, opts = {}) => {
+    if (opts.method === "POST" && String(url).endsWith("/groups")) {
+      created = true;
+      const body = JSON.parse(opts.body);
+      createdName = body.name;
+      st.stats.groups.push({ name: body.name, listen: body.listen, total: 0, success: 0, failed: 0, failover: 0, canceled: 0, ua_lines: [] });
+      st.status.groups.push({ name: body.name, listen: body.listen, active: "主线", revision: '"inst-11"', upstreams: body.upstreams.map((u, i) => ({ name: u.name, url: u.url, kind: u.kind, priority: u.priority, enabled: true, configured_enabled: true, status: "healthy", class: "healthy", reach: true })) });
+      return jsonRes({ ok: true, name: body.name });
+    }
+    if (created && String(url).includes("/status")) return jsonRes({ ...st.status, revision: '"inst-11"' });
+    return baseFetch(url, opts);
+  };
+  const h = createHarness(srvFn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.t.openQuickService();
+  typeInto(h.$("qsMainUrl"), "https://api.example.com/v1");
+  h.$("qsPort").value = "19330";
+  await h.t.submitQuickService();
+  await h.settle(40);
+
+  const onb = h.$("qsOnboarding");
+  assert.ok(onb && !onb.hidden, "onboarding card shown");
+  assert.equal(h.$("notice").hidden, true, "global notice hidden — only ONE primary feedback");
+  assert.equal(onb.querySelectorAll("button").filter ? Array.from(onb.querySelectorAll("button")).filter(b => b.textContent.includes("复制")).length : 0, 1, "exactly one copy button in onboarding card");
+  const beforeStatus = h.$("qsOnboardingStatus");
+  assert.ok(beforeStatus, "dedicated status line element present");
+  assert.equal(beforeStatus.textContent, "还没收到请求。把这个地址填回工具，再发一次测试请求。");
+
+  // Simulate 2 real requests arriving at this entry and next poll
+  st.stats.groups.find(g => g.name === createdName).total = 2;
+  st.stats.groups.find(g => g.name === createdName).success = 2;
+  st.stats.groups.find(g => g.name === createdName).ua_lines.push({ ua: "codex", line: "主线", count: 2, failed: 0, last_at: new Date().toISOString() });
+  await h.t.poll();
+  await h.settle(30);
+
+  const afterStatus = h.$("qsOnboardingStatus");
+  assert.equal(afterStatus.textContent, "此入口已收到 2 次请求", "after requests arrive, shows exact concise line without parenthetical notes: " + afterStatus.textContent);
+  assert.ok(!afterStatus.textContent.includes("（"), "no developer parenthetical note");
+  assert.equal(h.$("notice").hidden, true, "top notice still not populated");
+
+  // Copy still works and never pops a duplicate global banner
+  const copyBtn = Array.from(onb.querySelectorAll("button")).find(b => b.textContent.includes("复制客户端地址"));
+  copyBtn.click();
+  await h.settle(20);
+  assert.equal(h.$("notice").hidden, true, "clicking copy does not re-surface top banner");
+  assert.equal(h.$("qsOnboardingStatus").textContent, "此入口已收到 2 次请求", "status text unchanged by copy");
 });
 
 (async () => {

@@ -730,7 +730,7 @@ export async function switchFlowMode(env, scope, mode) {
 }
 export async function goDashboard(env) {
   env.click(env.doc.getElementById("dashboardButton"));
-  await env.waitFor(() => env.doc.getElementById("breadcrumb").textContent === "全局仪表盘" && env.doc.querySelector(".dash-flow-section"), 2000);
+  await env.waitFor(() => env.doc.getElementById("breadcrumb").textContent === "概览" && env.doc.querySelector(".dash-flow-section"), 2000);
   await env.settle(14);
 }
 export function click(env, el, opts) { return env.click(el, opts); }

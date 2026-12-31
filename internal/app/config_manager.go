@@ -138,6 +138,24 @@ func (m *ConfigManager) mutateSettings(revision string, change func(*Config) err
 	return m.mutate(revision, change, m.commitStaged)
 }
 
+type settingsCommitResult struct {
+	revision       string
+	pendingRestart []string
+}
+
+func (m *ConfigManager) mutateSettingsWithResult(revision string, change func(*Config) error) (settingsCommitResult, error) {
+	var result settingsCommitResult
+	err := m.mutate(revision, change, func(raw []byte, next *Config, save bool) error {
+		if err := m.commitStaged(raw, next, save); err != nil {
+			return err
+		}
+		// mutate still holds the writer lock, so this is this commit's result.
+		result = settingsCommitResult{m.revision(), restartFields(m.cfg, m.saved)}
+		return nil
+	})
+	return result, err
+}
+
 func (m *ConfigManager) checkWrite(revision string) error {
 	if m.closed {
 		return errManagerClosed()

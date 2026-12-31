@@ -145,13 +145,19 @@ func (a *AdminServer) handleSettings(w http.ResponseWriter, r *http.Request) {
 		a.mu.RLock()
 		cfg := a.cfg
 		saved := a.saved
+		revision := a.configRevision
 		pending := append([]string{}, a.pendingRestart...)
 		a.mu.RUnlock()
+		w.Header().Set("Cache-Control", "no-store")
+		if revision != "" {
+			w.Header().Set("ETag", revision)
+		}
 		restart := map[string]any{"log.file": cfg.Log.File, "log.format": cfg.Log.Format, "log.max_size_bytes": cfg.Log.MaxSizeBytes, "log.max_backups": cfg.Log.MaxBackups, "data_dir": cfg.DataDir, "admin.listen": cfg.Admin.Listen, "admin.token_file": cfg.Admin.TokenFile}
 		fields := settingFields(settingsSchema, "")
-		writeJSON(w, 200, map[string]any{"settings": settingsOf(saved), "active_settings": settingsOf(cfg), "fields": fields, "restart_required": restart, "pending_restart": pending})
+		writeJSON(w, 200, map[string]any{"settings": settingsOf(saved), "active_settings": settingsOf(cfg), "fields": fields, "restart_required": restart, "pending_restart": pending, "revision": revision})
 	case http.MethodPut:
 		var input Settings
+		var result settingsCommitResult
 		fields, err := decodeFields(r, settingsSchema, &input)
 		if err == nil {
 			err = rejectNull(fields)
@@ -163,7 +169,7 @@ func (a *AdminServer) handleSettings(w http.ResponseWriter, r *http.Request) {
 				a.mutationResult(w, r.Method, err)
 				return
 			}
-			err = a.manager.mutateSettings(revision, func(cfg *Config) error {
+			result, err = a.manager.mutateSettingsWithResult(revision, func(cfg *Config) error {
 				var next Settings
 				if err := mergePatch(settingsOf(cfg), fields, &next); err != nil {
 					return err
@@ -187,14 +193,12 @@ func (a *AdminServer) handleSettings(w http.ResponseWriter, r *http.Request) {
 			a.mutationResult(w, r.Method, err)
 			return
 		}
-		a.mu.RLock()
-		pending := append([]string{}, a.pendingRestart...)
-		a.mu.RUnlock()
 		message := "已保存并热生效"
-		if len(pending) > 0 {
+		if len(result.pendingRestart) > 0 {
 			message = "已保存；启动资源将在重启后生效"
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "pending_restart": pending, "message": message})
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 200, map[string]any{"ok": true, "pending_restart": result.pendingRestart, "message": message, "revision": result.revision})
 	default:
 		writeJSON(w, 405, map[string]any{"error": "只支持 GET/PUT"})
 	}

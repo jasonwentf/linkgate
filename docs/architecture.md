@@ -216,6 +216,7 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 - **上游 URL 校验：**
   - legacy：沿用原有解析规则（拼接只用线路 `url` 的路径部分，客户端查询串透传、线路 URL 查询参数不合并，也不校验下面的严格编码限制）。
   - segments（`g.upstreamBase`）：线路 `url` 不允许携带 userinfo、查询串（含空 `?`）或 fragment（含空 `#`），报错统一为固定文案 `segments 模式的上游 url 不允许 userinfo、query 或 fragment`，不回显其中的敏感值；若解析出的 `RawPath` 非空且不等于规范 `EscapedPath()`（如路径中混有未编码空格与 `%2F`），拒绝并报 `segments 模式的上游 url 路径须正确使用百分号编码`。
+- **防自指校验（所有 `path_mode` 生效）：** 在 `upstreamBase` 解析通过后，后端用 `validateUpstreamSelfReference(g.Listen, base)` 做**纯静态**比对（不发 DNS、不外呼）：把默认端口（http 80 / https 443）归一，比对服务 `listen` 与上游 URL 的主机/端口，识别 `localhost`/`127.0.0.1`/`::1` 回环别名及通配监听对本机回环的覆盖；命中时校验报错 `上游 URL 指向本服务自身监听地址/端口（自指），请改用不同的主机或端口`，防止误把 Linkgate 本机入口填回上游形成转发环。
 - **legacy 转发拼接（不变）：** `path = incoming.Path`（Go 已把 `%2F` 解码成 `/`）；若 `TrimSuffix(strip_prefix, "/")` 非空且 `strings.HasPrefix(path, prefix)` 成立就做纯文本 `TrimPrefix`（所以 `/v1` 会把 `/v10/models` 剥成 `/0/models`），结果为空时补 `"/"`；再与 `TrimSuffix(base.Path, "/")` 直接拼接，`RawQuery = incoming.RawQuery`。`url.URL` 只设 `Path` 不设 `RawPath`，重发时编码统一重算，原 `%2F` 会变成真正的路径分隔符 `/`。不清理 `..`、不去重 `/v1` 重叠，也不因 `kind` 是 `cf`/`frp` 而特殊去重。
 - **segments 转发拼接：**
   - `strip_prefix` 先去掉末尾一个 `/`；非空时必须以 `/` 开头且满足规范百分号编码（`url.PathUnescape` 成功，且重建的 `EscapedPath()` 与原串逐字节相等，避免保留字符未编码或非法转义），否则报 `strip_prefix 在 segments 模式下须为以 / 开头的有效 URL 路径` 或 `须为有效 URL 路径，保留字符需使用百分号编码`。
@@ -284,3 +285,12 @@ groups:
 ```
 
 JSON 沿用 `buildSchema` / `decodeObjectStrict` 的严格嵌套键校验，未知、大小写/Unicode 折叠变体和重复键均报 400。更新经 `ConfigManager.Mutate` 全量校验、预检、原子发布并保留 `.bak`；被规则引用的线路不能直接删除，需先清除对应规则。`GET /__linkgate/v1/status` 与 `/stats` 每个服务都有 `ua_rules`（无规则时为 `[]`），`/config` 的结构化 groups 也包含规则；`active` 仍是无 UA 的默认优先线路，不代表每个客户端。UA 命中不记原始 UA 或匹配值到事件/日志，非法 match 错误不回显表达式；`ua_lines` 继续按既有 UA 分类与线路聚合，不新增 `pinned` 统计标记。此阶段不新增 UI 表单字段。
+
+## 12. 离线测试入口
+
+本地离线即可跑的验证入口（不需要外网、真实机器配置或浏览器）：
+
+- Go 全量测试：`make test`（即 `go test ./... -race -count=1`），覆盖配置、`path_mode` 路径模式与防自指、版本守卫、临时暂停、outcome 等后端用例。
+- 桑基行为回归（Node 内置模块 + DOM shim 执行真实内嵌 `<script>`）：`node scripts/flow-regression.mjs`——覆盖概览「全局流向」大图、「各服务」小图与详情页「调用方 → 线路」桑基及表格视图、图例、锁定/双击/光点、UA 图钉与 `outcomes` 结果分类。
+- 布局与二级设置回归：`node internal/ui/layout_settings_test.mjs`——复用 `flow-regression.mjs` 导出的 `bootPanel` 等测具（默认读 `internal/ui/assets/index.html`，可用环境变量 `LINKGATE_INDEX_FILE` 指定待测 HTML），验证默认列表/可选卡片概览、同一分栏详情及跨视图桑基跳转联动、二级设置分区导航/分区草稿/还原与保存、主题与强调色、轮询下焦点保持。脚本只读不写文件、不发网络请求。
+- 首用与安全交互回归：`node internal/ui/panel_frontend_test.cjs`——覆盖主备一次创建、「只创建本地入口」、示例路径手动切换对照（不自动改写）、端口与防自指限制及既有安全契约。配套 `scripts/panel-safety-smoke.py` 需显式传 `--binary <新编译内核路径>` 才会在本机临时目录与回环端口运行，不属于纯 Node 无后端组。

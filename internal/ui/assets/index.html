@@ -9,12 +9,13 @@
 <style>
 :root {
   color-scheme: light dark;
-  --bg: #f5f5f7; --surface: #fff; --sidebar: rgba(235,236,240,.78); --field: #f2f2f5; --node: #f5f5f7;
-  --text: #242427; --muted: #65656b; --faint: #8e8e93; --line: rgba(60,60,67,.12); --hover: rgba(60,60,67,.06); --press: rgba(60,60,67,.1);
-  --accent: #0067d5; --accent-soft: rgba(0,103,213,.09); --on-accent: #fff; --flow: rgba(0,103,213,.42);
+  --bg: #f6f7f9; --surface: #fff; --sidebar: rgba(241,243,246,.88); --field: #f2f4f7; --node: #f5f6f8;
+  --text: #20242b; --muted: #596372; --faint: #737c8a; --line: rgba(32,36,43,.09); --hover: rgba(32,36,43,.05); --press: rgba(32,36,43,.09);
+  --accent: #155dbb; --accent-soft: rgba(21,93,187,.09); --on-accent: #fff; --flow: rgba(21,93,187,.38);
+  --accent-ink: #155dbb;
   --ok: #247746; --ok-soft: rgba(36,119,70,.09); --warn: #9a5a08; --warn-soft: rgba(154,90,8,.09);
-  --err: #c03334; --err-soft: rgba(192,51,52,.08); --shadow: 0 24px 80px rgba(0,0,0,.2); --card-shadow: 0 1px 2px rgba(0,0,0,.04);
-  --r-card: 14px; --r-ctl: 8px; --r-tag: 6px; --r-dialog: 16px;
+  --err: #c03334; --err-soft: rgba(192,51,52,.08); --shadow: 0 24px 80px rgba(0,0,0,.2); --card-shadow: 0 1px 2px rgba(0,0,0,.035);
+  --r-card: 12px; --r-ctl: 8px; --r-tag: 6px; --r-dialog: 14px;
   --pad-x: max(32px, calc((100% - 1040px) / 2 + 32px));
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --old: #8a919c; --cb-s: 55%; --cb-l: 42%; --cb-a: .72; --tip-shadow: 0 8px 28px rgba(0,0,0,.16); --okbar: rgba(36,119,70,.42); --strip: #f7f7f9;
@@ -22,20 +23,20 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --bg: #1c1c1e; --surface: #2c2c2e; --sidebar: rgba(36,36,39,.85); --field: #38383b; --node: #353538;
-    --text: #f0f0f2; --muted: #b0b0b8; --faint: #8e8e96; --line: rgba(235,235,245,.12); --hover: rgba(235,235,245,.07); --press: rgba(235,235,245,.12);
-    --accent: #64adff; --accent-soft: rgba(100,173,255,.14); --on-accent: #102237; --flow: rgba(100,173,255,.45);
+    --bg: #1c1c1e; --surface: #2c2c2e; --sidebar: rgba(32,32,35,.9); --field: #38383b; --node: #353538;
+    --text: #f0f0f2; --muted: #b8b8c0; --faint: #9c9ca6; --line: rgba(235,235,245,.09); --hover: rgba(235,235,245,.06); --press: rgba(235,235,245,.11);
+    --accent: #64adff; --accent-soft: rgba(100,173,255,.14); --on-accent: #102237; --flow: rgba(100,173,255,.42); --accent-ink: #8cc2ff;
     --ok: #76cf94; --ok-soft: rgba(118,207,148,.1); --warn: #efb35e; --warn-soft: rgba(239,179,94,.1);
     --err: #ff8c8c; --err-soft: rgba(255,140,140,.1); --shadow: 0 24px 80px rgba(0,0,0,.5); --card-shadow: none;
     --old: #6e737c; --cb-s: 60%; --cb-l: 66%; --cb-a: .8; --tip-shadow: 0 8px 28px rgba(0,0,0,.5); --okbar: rgba(118,207,148,.45); --strip: #313134;
   }
 }
-html[data-theme=dark] { --bg:#1c1c1e; --surface:#2c2c2e; --sidebar:rgba(36,36,39,.85); --field:#38383b; --node:#353538; --text:#f0f0f2; --muted:#b0b0b8; --faint:#8e8e96; --line:rgba(235,235,245,.12); --hover:rgba(235,235,245,.07); --press:rgba(235,235,245,.12); --accent:#64adff; --accent-soft:rgba(100,173,255,.14); --on-accent:#102237; --flow:rgba(100,173,255,.45); --ok:#76cf94; --ok-soft:rgba(118,207,148,.1); --warn:#efb35e; --warn-soft:rgba(239,179,94,.1); --err:#ff8c8c; --err-soft:rgba(255,140,140,.1); --shadow:0 24px 80px rgba(0,0,0,.5); --card-shadow:none; --old:#6e737c; --cb-s:60%; --cb-l:66%; --cb-a:.8; --tip-shadow:0 8px 28px rgba(0,0,0,.5); --okbar:rgba(118,207,148,.45); --strip:#313134; }
-html[data-theme=light] { --bg:#f5f5f7; --surface:#fff; --sidebar:rgba(235,236,240,.78); --field:#f2f2f5; --node:#f5f5f7; --text:#242427; --muted:#65656b; --faint:#8e8e93; --line:rgba(60,60,67,.12); --hover:rgba(60,60,67,.06); --press:rgba(60,60,67,.1); --accent:#0067d5; --accent-soft:rgba(0,103,213,.09); --on-accent:#fff; --flow:rgba(0,103,213,.42); --ok:#247746; --ok-soft:rgba(36,119,70,.09); --warn:#9a5a08; --warn-soft:rgba(154,90,8,.09); --err:#c03334; --err-soft:rgba(192,51,52,.08); --shadow:0 24px 80px rgba(0,0,0,.2); --card-shadow:0 1px 2px rgba(0,0,0,.04); --old:#8a919c; --cb-s:55%; --cb-l:42%; --cb-a:.72; --tip-shadow:0 8px 28px rgba(0,0,0,.16); --okbar:rgba(36,119,70,.42); --strip:#f7f7f9; }
+html[data-theme=dark] { --bg:#1c1c1e; --surface:#2c2c2e; --sidebar:rgba(32,32,35,.9); --field:#38383b; --node:#353538; --text:#f0f0f2; --muted:#b8b8c0; --faint:#9c9ca6; --line:rgba(235,235,245,.09); --hover:rgba(235,235,245,.06); --press:rgba(235,235,245,.11); --accent:#64adff; --accent-soft:rgba(100,173,255,.14); --on-accent:#102237; --flow:rgba(100,173,255,.42); --ok:#76cf94; --ok-soft:rgba(118,207,148,.1); --warn:#efb35e; --warn-soft:rgba(239,179,94,.1); --err:#ff8c8c; --err-soft:rgba(255,140,140,.1); --shadow:0 24px 80px rgba(0,0,0,.5); --card-shadow:none; --old:#6e737c; --cb-s:60%; --cb-l:66%; --cb-a:.8; --tip-shadow:0 8px 28px rgba(0,0,0,.5); --okbar:rgba(118,207,148,.45); --strip:#313134; }
+html[data-theme=light] { --accent-ink:var(--accent); --bg:#f6f7f9; --surface:#fff; --sidebar:rgba(241,243,246,.88); --field:#f2f4f7; --node:#f5f6f8; --text:#20242b; --muted:#596372; --faint:#737c8a; --line:rgba(32,36,43,.09); --hover:rgba(32,36,43,.05); --press:rgba(32,36,43,.09); --accent:#155dbb; --accent-soft:rgba(21,93,187,.09); --on-accent:#fff; --flow:rgba(21,93,187,.38); --ok:#247746; --ok-soft:rgba(36,119,70,.09); --warn:#9a5a08; --warn-soft:rgba(154,90,8,.09); --err:#c03334; --err-soft:rgba(192,51,52,.08); --shadow:0 24px 80px rgba(0,0,0,.2); --card-shadow:0 1px 2px rgba(0,0,0,.04); --old:#8a919c; --cb-s:55%; --cb-l:42%; --cb-a:.72; --tip-shadow:0 8px 28px rgba(0,0,0,.16); --okbar:rgba(36,119,70,.42); --strip:#f7f7f9; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
-body { background: var(--bg); color: var(--text); font: 13px/1.5 -apple-system, "SF Pro Text", "PingFang SC", BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { border: 0; border-radius: var(--r-ctl); background: var(--field); min-height: 32px; padding: 6px 12px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; line-height: 1.4; transition: background 120ms, color 120ms, opacity 120ms; }
 button:hover { background: var(--press); }
@@ -49,18 +50,18 @@ button:disabled:hover { background: inherit; }
 button.quiet:disabled:hover { background: transparent; }
 button.icon { width: 32px; height: 32px; min-height: 0; padding: 0; flex: none; }
 button.small { min-height: 28px; padding: 4px 10px; font-size: 12px; }
-select { appearance: none; -webkit-appearance: none; border: 0; border-radius: var(--r-ctl); background-color: var(--field); min-height: 28px; padding: 4px 28px 4px 10px; font-size: 12px; cursor: pointer;
+select { appearance: none; -webkit-appearance: none; border: 0; border-radius: var(--r-ctl); background-color: var(--field); min-height: 32px; padding: 5px 28px 5px 10px; font-size: 13px; cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-position: calc(100% - 15px) 52%, calc(100% - 11px) 52%; background-size: 4px 4px; background-repeat: no-repeat; }
 select:disabled { opacity: .5; cursor: default; }
 svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 h1, h2, h3, p, dl { margin: 0; }
-h1 { font-size: 24px; line-height: 1.25; letter-spacing: -.5px; font-weight: 600; overflow-wrap: anywhere; }
-h2 { font-size: 15px; font-weight: 600; letter-spacing: -.1px; }
+h1 { font-size: 20px; line-height: 1.25; letter-spacing: -.2px; font-weight: 600; overflow-wrap: anywhere; }
+h2 { font-size: 15px; font-weight: 600; }
 h3 { font-size: 14px; font-weight: 600; }
 .muted { color: var(--muted); }
-.mono { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .spacer { flex: 1; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
 .dot.healthy, .dot.ok { background: var(--ok); }
@@ -74,7 +75,7 @@ h3 { font-size: 14px; font-weight: 600; }
 
 /* ---------- Shell & sidebar ---------- */
 .shell { height: 100%; display: grid; grid-template-columns: 248px minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto auto; }
-.sidebar { grid-row: 1 / -1; background: var(--sidebar); backdrop-filter: blur(24px); display: flex; flex-direction: column; min-height: 0; padding: 20px 12px 12px; border-right: 1px solid var(--line); }
+.sidebar { grid-row: 1 / -1; background: var(--sidebar); display: flex; flex-direction: column; min-height: 0; padding: 20px 12px 12px; border-right: 0; }
 .brand { display: flex; gap: 10px; align-items: center; padding: 0 4px 20px 10px; }
 .brand-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none; }
 .brand-mark svg { width: 18px; height: 18px; }
@@ -85,10 +86,11 @@ h3 { font-size: 14px; font-weight: 600; }
 .nav-item, .service-item { width: 100%; min-height: 0; padding: 6px 10px; margin: 1px 0; text-align: left; background: transparent; justify-content: flex-start; gap: 10px; border-radius: var(--r-ctl); color: var(--text); }
 .nav-item:hover, .service-item:hover { background: var(--hover); }
 .nav-item.selected, .service-item.selected { background: var(--accent-soft); }
+.service-item.selected { background: var(--accent-soft); }
 .nav-item .nav-icon, .service-item .service-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); flex: none; }
 .nav-item.selected .nav-icon, .service-item.selected .service-icon { color: var(--accent); }
-.nav-item.selected { color: var(--accent); font-weight: 500; }
-.nav-item.accent { color: var(--accent); }
+.nav-item.selected { color: var(--accent-ink); font-weight: 600; }
+.nav-item.accent { color: var(--accent-ink); }
 .nav-item.accent .nav-icon { color: var(--accent); }
 .nav-item:disabled:hover { background: transparent; }
 .search { display: flex; align-items: center; background: var(--hover); border-radius: var(--r-ctl); gap: 8px; height: 32px; padding: 0 10px; margin: 8px 0 16px; color: var(--muted); }
@@ -102,11 +104,11 @@ h3 { font-size: 14px; font-weight: 600; }
 .services-disclosure[open] > summary::before { transform: rotate(45deg) translate(-1px,-1px); }
 .services-disclosure:not([open]) { flex: none; }
 .service-list { overflow: auto; min-height: 0; padding: 0 0 8px; }
-.service-item { padding: 8px 10px; }
+.service-item { padding: 8px 10px; min-height: 52px; }
 .service-item .service-icon { background: var(--surface); box-shadow: var(--card-shadow); }
 .service-item .service-text { min-width: 0; flex: 1; }
 .service-item strong { font-size: 13px; font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
-.service-item small { font-size: 11px; color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+.service-item small { font-size: 12px; color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
 .service-item .dot { margin-right: 2px; }
 .service-list > .empty { padding: 16px 10px; font-size: 12px; text-align: left; }
 .sidebar-add { margin-top: 4px; }
@@ -114,12 +116,17 @@ h3 { font-size: 14px; font-weight: 600; }
 
 /* ---------- Workspace ---------- */
 .workspace { min-width: 0; overflow: auto; }
-.toolbar { height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 var(--pad-x); position: sticky; top: 0; z-index: 3; background: var(--bg); }
+.toolbar { min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 var(--pad-x); position: sticky; top: 0; z-index: 3; background: var(--bg); }
 .toolbar .sidebar-toggle { margin-left: -6px; }
 .breadcrumb { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; min-width: 0; }
 .breadcrumb span:last-child { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toolbar > #reload { margin-right: -10px; }
-.content { max-width: 1040px; padding: 12px 32px 48px; margin: 0 auto; }
+.content { max-width: 1120px; padding: 16px 32px 48px; margin: 0 auto; }
+
+/* Single-row top navigation on narrow windows */
+.topnav { display: none; }
+.topnav-item { min-height: 32px; padding: 4px 10px; background: transparent; color: var(--muted); border-radius: var(--r-ctl); font-size: 13px; flex: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.topnav-item.selected, .topnav-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 .notice { background: var(--accent-soft); color: var(--accent); padding: 10px 16px; border-radius: var(--r-ctl); margin-bottom: 20px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .notice.bad { color: var(--err); background: var(--err-soft); }
 .service-heading { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 28px; }
@@ -453,15 +460,43 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 .shell.dragging, .shell.dragging * { cursor: row-resize !important; user-select: none; }
 
 /* ---------- Settings ---------- */
-#settingsDialog { width: min(720px,calc(100% - 32px)); }
-#settingsPage { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--card-shadow); }
-#settingsPage .dialog-head { padding: 24px 28px 16px; }
-#settingsPage .form-body { padding: 0 28px 8px; }
-#settingsPage .dialog-foot { position: sticky; bottom: 0; border-radius: 0 0 var(--r-card) var(--r-card); padding: 12px 28px; z-index: 1; }
-#settingsPage #settingsClose { display: none; }
-.settings-section { border: 0; border-top: 1px solid var(--line); padding: 20px 0 22px; margin: 0; min-width: 0; }
+#settingsPage { background: transparent; border-radius: 0; box-shadow: none; max-width: 980px; }
+#settingsPage .settings-shell { display: grid; grid-template-columns: 196px minmax(0,1fr); gap: 24px; align-items: start; }
+.settings-nav { position: sticky; top: 64px; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--card-shadow); }
+.settings-nav-title { font-size: 14px; font-weight: 600; padding: 8px 10px 10px; }
+.settings-nav-item { justify-content: flex-start; text-align: left; min-height: 36px; padding: 6px 10px; background: transparent; color: var(--text); font-size: 13px; font-weight: 400; border-radius: 7px; }
+.settings-nav-item:hover { background: var(--hover); }
+.settings-nav-item.selected, .settings-nav-item[aria-current="true"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.settings-nav-item .dirty-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: auto; }
+.settings-pane { min-width: 0; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--card-shadow); overflow: hidden; }
+.settings-pane-head { padding: 20px 24px 12px; }
+.settings-pane-head h2 { font-size: 17px; font-weight: 600; }
+.settings-pane-head p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+#settingsFields { padding: 0 24px 8px; }
+#settingsPage .dialog-foot { position: sticky; bottom: 0; border-radius: 0; padding: 12px 24px; z-index: 2; background: var(--surface); flex-wrap: wrap; row-gap: 8px; }
+#settingsPage .dialog-foot .result { margin-right: 8px; flex: 1 1 140px; min-width: 0; }
+.settings-nav-item:focus-visible, .svc-master-item:focus-visible, .topnav-item:focus-visible, .ov-row-main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.settings-section { border: 0; padding: 16px 0 18px; margin: 0; min-width: 0; border-top: 1px solid var(--line); }
 .settings-section:first-child { border-top: 0; padding-top: 4px; }
-.settings-section legend { float: left; width: 100%; padding: 0; font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+.settings-section legend { float: none; font-size: 14px; }
+.settings-section .field-name { font-size: 13.5px; font-weight: 500; color: var(--text); white-space: normal; }
+.settings-section .field-key[hidden] { display: none !important; }
+.accent-swatches { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.accent-swatch { width: 28px; height: 28px; min-height: 28px; border-radius: 50%; padding: 0; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.accent-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.migration-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; clear: both; margin-top: 8px; }
+.migration-note { font-size: 12.5px; color: var(--muted); line-height: 1.6; margin: 6px 0 10px; clear: both; }
+@media (max-width: 720px) {
+  #settingsPage .settings-shell { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .settings-nav { position: static; flex-direction: row; overflow-x: auto; gap: 4px; padding: 6px; }
+  .settings-nav-title { display: none; }
+  .settings-nav-item { flex: none; min-height: 32px; padding: 4px 10px; font-size: 12.5px; }
+  .settings-nav-item .dirty-dot { margin-left: 2px; }
+  #settingsFields { padding: 0 16px 6px; }
+  .settings-pane-head { padding: 16px 16px 10px; }
+  #settingsPage .dialog-foot { padding: 10px 16px; flex-wrap: wrap; }
+}
+.settings-section:first-child { border-top: 0; padding-top: 4px; }
 .settings-section legend + * { clear: both; }
 .settings-section .section-desc { color: var(--muted); font-size: 12px; margin-bottom: 14px; clear: both; }
 .settings-section > .field-hint { display: block; clear: both; }
@@ -471,8 +506,8 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 .settings-section .label-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 18px; }
 .settings-section .label-row label { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; font-weight: 400; cursor: default; }
 .settings-section .field-key { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; letter-spacing: -.1px; }
-.settings-section .field-name { font-size: 12px; font-weight: 500; color: var(--text); white-space: nowrap; flex: none; }
-.effect { font-size: 10px; font-weight: 500; height: 18px; padding: 0 6px; border-radius: var(--r-tag); display: inline-flex; align-items: center; white-space: nowrap; background: var(--field); color: var(--muted); margin-left: auto; }
+
+.effect { font-size: 12px; height: 20px; padding: 0 8px; font-weight: 500; height: 18px; padding: 0 6px; border-radius: var(--r-tag); display: inline-flex; align-items: center; white-space: nowrap; background: var(--field); color: var(--muted); margin-left: auto; }
 .effect.restart { background: var(--warn-soft); color: var(--warn); }
 .effect.saved { background: var(--accent-soft); color: var(--accent); }
 .field.toggle { flex-direction: row; align-items: center; justify-content: space-between; background: var(--field); border-radius: var(--r-ctl); padding: 6px 12px; align-self: end; min-height: 34px; gap: 12px; }
@@ -505,7 +540,7 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 
 /* ---------- Dialogs & forms ---------- */
 dialog { width: min(580px,calc(100% - 32px)); max-height: calc(100% - 48px); margin: auto; padding: 0; border: 0; border-radius: var(--r-dialog); color: var(--text); background: var(--surface); box-shadow: var(--shadow); }
-dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
+dialog::backdrop { background: rgba(0,0,0,.28); }
 .dialog-head { padding: 24px 24px 16px; display: flex; gap: 16px; align-items: flex-start; }
 .dialog-head h2 { font-size: 20px; letter-spacing: -.3px; line-height: 1.3; }
 .dialog-head p { font-size: 12px; color: var(--muted); margin-top: 4px; }
@@ -521,7 +556,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
 .field textarea { min-height: 64px; resize: vertical; }
 .field input[readonly], .field select:disabled { color: var(--muted); }
 .field input[aria-invalid="true"] { border-color: var(--err); }
-.field-hint { color: var(--muted); font-size: 11px; }
+.field-hint { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .field .filter { align-self: flex-start; }
 .field .filter input[type="checkbox"] { width: auto; min-height: 0; padding: 0; }
 .field-error { color: var(--err); font-size: 11px; }
@@ -563,19 +598,32 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   .event-message { grid-column: 1 / -1; }
   .dash-flow-grid { grid-template-columns: minmax(0,1fr); }
 }
+@media (max-width: 760px) {
+  :root, html[data-theme] { --pad-x: 20px; }
+  .shell, .shell.sidebar-hidden { grid-template-columns: minmax(0,1fr); }
+  .sidebar, .shell:not(.sidebar-hidden) .sidebar { display: none; }
+  .shell.sidebar-hidden .sidebar-toggle, .sidebar-toggle { display: none; }
+  .topnav { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; overflow-x: auto; white-space: nowrap; padding: 0 var(--pad-x); min-height: 40px; border-bottom: 0; background: var(--bg); scrollbar-width: none; }
+  .topnav::-webkit-scrollbar { display: none; }
+  .toolbar { min-height: 48px; flex-wrap: nowrap; overflow: hidden; }
+  .breadcrumb { display: none; }
+  .toolbar #openYaml, .toolbar #reload { font-size: 12px; padding: 4px 8px; }
+  .content { padding: 8px 20px 32px; }
+  .ov-row-main { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .ov-row-pref { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .ov-row-detail { padding: 4px 16px 14px; }
+  .svc-split, .svc-split.has-master { grid-template-columns: minmax(0,1fr); }
+  .svc-split.has-master .svc-detail-pane { grid-column: 1; grid-row: auto; }
+  .svc-master { position: static; display: flex; overflow-x: auto; gap: 4px; padding: 6px; }
+  .svc-master-head { display: none; }
+  .svc-master-item { width: auto; flex: none; min-height: 34px; }
+  .svc-master-item small { display: none; }
+  .bottom-drawer { grid-column: 1; }
+}
 @media (max-width: 680px) {
   :root, html[data-theme] { --pad-x: 16px; }
-  .shell { display: flex; flex-direction: column; }
-  .sidebar { padding: 12px; flex: none; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); }
-  .services-disclosure, .services-disclosure:not([open]) { flex: none; }
-  .sidebar-foot { margin-top: 4px; }
-  .brand { padding: 0 4px 12px; }
-  .brand-sub { display: none; }
-  .sidebar-foot { padding-top: 4px; }
-  .search { margin: 4px 0 8px; }
-  .service-list { display: flex; gap: 8px; overflow: auto; }
-  .service-item { width: 180px; flex: none; }
-  .workspace { flex: 1; }
+  .content { padding: 8px 16px 32px; }
+  .svc-master { margin: 0 -2px; }
   .toolbar { height: 48px; }
   .content { padding: 12px 16px 32px; }
   .route { padding: 16px 16px 12px; }
@@ -595,21 +643,117 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   .flow-table { font-size: 11px; }
   .flow-table th, .flow-table td { padding: 6px 10px; }
 }
+
+/* ---------- Overview A (list) & B (cards) ---------- */
+.ov-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.ov-head h1 { margin-right: 4px; }
+.ov-style { display: inline-flex; }
+.ov-style button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.ov-controls { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+.ov-controls label { font-size: 13px; color: var(--muted); }
+.ov-summary { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; margin: 4px 0 20px; color: var(--muted); font-size: 13px; }
+.ov-summary b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ov-toolbar-note { font-size: 12px; color: var(--muted); }
+.ov-list { display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--card-shadow); overflow: hidden; }
+#settingsSave[hidden], #settingsAdvancedToggle[hidden], #settingsResetSection[hidden], #settingsResult[hidden] { display: none !important; }
+#settingsPage.settings-appearance-only #settingsSave, #settingsPage.settings-appearance-only #settingsAdvancedToggle, #settingsPage.settings-appearance-only #settingsResetSection, #settingsPage.settings-appearance-only #settingsResult { display: none !important; }
+.svc-master[hidden] { display: none !important; }
+.ov-row { border-bottom: 1px solid var(--line); }
+.ov-row-line { display: flex; align-items: center; gap: 16px; padding: 10px 20px; min-width: 0; }
+.ov-row-line:hover { background: var(--hover); }
+.ov-row-main { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(110px,1.05fr) minmax(120px,1.05fr) minmax(150px,1.25fr); align-items: center; gap: 8px 20px; padding: 6px 10px; margin-left: -10px; background: transparent; text-align: left; border-radius: var(--r-ctl); white-space: normal; min-height: 44px; }
+.ov-row-main:hover { background: transparent; }
+.ov-row-main:focus-visible { background: var(--hover); }
+.ov-row.open .ov-row-main { background: var(--hover); }
+.ov-row-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ov-row-id strong { font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-row-id small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-row-pref { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; color: var(--text); }
+.ov-row-pref small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-row-res { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ov-row-res b { color: var(--text); font-weight: 600; }
+.ov-row-res .bad { color: var(--err); font-weight: 600; }
+.ov-row-note { display: block; max-width: 230px; font-size: 12.5px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.ov-row-note.attn { color: var(--warn); font-weight: 500; }
+.ov-row-note.bad { color: var(--err); font-weight: 500; }
+#ovCollection .ov-open-btn { background: var(--field); color: var(--text); border-radius: var(--r-ctl); min-height: 30px; padding: 4px 12px; font-size: 13px; font-weight: 500; flex: none; }
+#ovCollection .ov-open-btn:hover { background: var(--press); }
+.ov-row-side { display: flex; align-items: center; gap: 12px; flex: none; min-width: 0; }
+.ov-order-tools { display: flex; gap: 2px; flex: none; }
+.ov-order-tools button { width: 28px; min-height: 28px; }
+.ov-expand { min-height: 28px; padding: 3px 10px; font-size: 12.5px; }
+.ov-row-detail { grid-column: 1 / -1; grid-row: 2; padding: 4px 20px 18px; background: var(--surface); border-top: 1px dashed var(--line); }
+.ov-mini-routes { display: flex; flex-direction: column; margin: 8px 0 12px; }
+.ov-mini-route { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ov-mini-route:last-child { border-bottom: 0; }
+.ov-mini-route .r-name { font-weight: 500; min-width: 80px; }
+.ov-mini-route .r-url { color: var(--muted); font-size: 12px; flex: 1; min-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-row-detail-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.dashboard-card.overview-card { border-radius: var(--r-card); box-shadow: var(--card-shadow); padding: 16px 20px 14px; }
+.dashboard-card.overview-card .stats { margin: 12px 0; }
+.dashboard-card.overview-card .ov-card-pref { margin-top: 6px; font-size: 13px; color: var(--text); }
+.dashboard-card.overview-card .ov-card-pref small { display: block; color: var(--muted); font-size: 12px; }
+.ov-filter-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
+.ov-filter-row input { accent-color: var(--accent); }
+.qs-sample-btns { display: inline-flex; flex-wrap: nowrap !important; white-space: nowrap; flex: none; }
+
+/* ---------- Service detail C (master-detail) ---------- */
+.svc-split { display: grid; grid-template-columns: minmax(0,1fr); gap: 24px; align-items: start; }
+.svc-split.has-master { grid-template-columns: 216px minmax(0,1fr); }
+.svc-split .svc-detail-pane { grid-column: 1; min-width: 0; }
+.svc-split.has-master .svc-master:not([hidden]) { grid-column: 1; grid-row: 1; }
+.svc-split.has-master .svc-detail-pane { grid-column: 2; grid-row: 1; }
+.svc-master { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--card-shadow); padding: 8px; position: sticky; top: 64px; }
+.svc-master-head { font-size: 12px; font-weight: 600; color: var(--muted); padding: 6px 10px 8px; }
+.svc-master-item { width: 100%; min-height: 40px; justify-content: flex-start; text-align: left; padding: 8px 10px; background: transparent; border-radius: var(--r-ctl); font-weight: 500; gap: 8px; }
+.svc-master-item:hover { background: var(--hover); }
+.svc-master-item.selected { background: var(--accent-soft); color: var(--accent-ink); }
+.svc-master-item .m-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svc-master-item small { font-size: 12px; font-weight: 400; color: var(--muted); flex: none; }
+.svc-detail-pane { min-width: 0; }
+.back-to-overview { margin-bottom: 10px; margin-left: -10px; }
+@media (max-width: 960px) {
+  .ov-row-line { flex-wrap: wrap; gap: 4px 12px; padding: 10px 16px; }
+  .ov-row-main { flex: 1 1 100%; grid-template-columns: minmax(0,1fr) minmax(0,1fr); margin-left: -6px; padding: 4px 6px; }
+  .ov-row-res { grid-column: 1 / -1; }
+  .ov-row-side { width: 100%; justify-content: space-between; }
+  .ov-row-note { text-align: left; max-width: 100%; }
+  .svc-split.has-master { grid-template-columns: 180px minmax(0,1fr); gap: 16px; }
+}
+
 @media (prefers-reduced-motion: reduce) { button, .switch, .switch::before { transition: none; } .loading svg { animation: none; } .flow-svg g.pg, .flow-node { transition: none; } .flow-svg circle.dot { display: none; } .flow-svg path.vis.fresh:not(.failed):not(.reachable):not(.cc) { stroke: var(--accent); } .flow-svg path.vis.fresh.cc { stroke: hsl(var(--h) var(--cb-s) var(--cb-l)); } }
+
+/* Final narrow-window overrides (placed last so later component rules cannot override them) */
+@media (max-width: 760px) {
+  .shell, .shell.sidebar-hidden { grid-template-columns: minmax(0,1fr) !important; }
+  .sidebar, .shell:not(.sidebar-hidden) .sidebar, .shell.sidebar-hidden .sidebar { display: none !important; }
+  .topnav { display: flex !important; }
+  .svc-split, .svc-split.has-master { grid-template-columns: minmax(0,1fr) !important; gap: 0 !important; }
+  .svc-split .svc-detail-pane, .svc-split.has-master .svc-detail-pane { grid-column: 1 / -1 !important; grid-row: auto !important; width: 100% !important; }
+  .svc-master, .svc-split.has-master .svc-master:not([hidden]) { display: none !important; }
+  #settingsPage .settings-shell { grid-template-columns: minmax(0,1fr) !important; gap: 12px !important; }
+  #settingsPage .settings-nav { position: static !important; flex-direction: row !important; overflow-x: auto; }
+}
+@media (max-width: 720px) {
+  #settingsPage .settings-shell { grid-template-columns: minmax(0,1fr) !important; }
+  #settingsPage .settings-nav { position: static !important; flex-direction: row !important; }
+  #settingsPage .settings-section .fields { grid-template-columns: minmax(0,1fr); }
+}
 </style>
 </head>
 <body>
 <div class="shell" id="shell">
   <aside class="sidebar" aria-label="服务导航">
     <div class="brand"><div class="brand-mark" id="brandMark"></div><div><div class="brand-name">Linkgate</div><div class="brand-sub">本地入口，多条线路。</div></div><button id="collapseSidebar" class="icon quiet" aria-label="收起服务导航" title="收起服务导航"></button></div>
-    <button class="nav-item" id="dashboardButton" type="button"><span class="nav-icon" id="dashboardIcon"></span>全局仪表盘</button>
+    <button class="nav-item" id="dashboardButton" type="button"><span class="nav-icon" id="dashboardIcon"></span>概览</button>
     <label class="search"><span id="searchIcon"></span><input id="search" type="search" placeholder="搜索服务" aria-label="搜索服务"></label>
     <details class="services-disclosure" id="serviceDisclosure" open><summary>服务 <span id="serviceCount">0</span></summary><nav class="service-list" id="serviceList" aria-label="选择服务"></nav></details>
     <button class="nav-item accent sidebar-add" id="addService" type="button"><span class="nav-icon" id="addServiceIcon"></span>添加服务</button>
     <div class="sidebar-foot"><button class="nav-item" id="settingsButton" type="button"><span class="nav-icon" id="settingsIcon"></span>设置</button></div>
   </aside>
   <main class="workspace">
-    <div class="toolbar"><button class="icon quiet sidebar-toggle" id="expandSidebar" aria-label="展开服务导航" title="展开服务导航"></button><div class="breadcrumb"><span>服务</span><span aria-hidden="true">/</span><span id="breadcrumb">概览</span></div><span class="spacer"></span><span id="reloadResult" class="result" role="status"></span><button class="quiet" id="openYaml" type="button" title="直接编辑整份配置文件（YAML）">编辑 YAML</button><button class="quiet" id="reload" type="button" title="读取磁盘上的配置文件并应用到运行中服务（不是刷新面板数据）">从磁盘应用配置</button></div>
+    <nav class="topnav" id="topnav" aria-label="窄窗快捷导航"><button class="topnav-item" id="topnavOverview" type="button">概览</button><span id="topnavServices" style="display:contents"></span><button class="topnav-item" id="topnavSettings" type="button">设置</button></nav>
+    <div class="toolbar"><button class="icon quiet sidebar-toggle" id="expandSidebar" aria-label="展开服务导航" title="展开服务导航"></button><div class="breadcrumb"><span>Linkgate</span><span aria-hidden="true">/</span><span id="breadcrumb">概览</span></div><span class="spacer"></span><span id="reloadResult" class="result" role="status"></span><button class="quiet" id="openYaml" type="button" title="直接编辑整份配置文件（YAML）">编辑 YAML</button><button class="quiet" id="reload" type="button" title="读取磁盘上的配置文件并应用到运行中服务（不是刷新面板数据）">从磁盘应用配置</button></div>
     <div class="content">
       <div class="notice" id="notice" role="status" hidden></div>
       <div class="dashboard-summary" id="stagedOrderBar" hidden><span id="stagedOrderText">有未保存的服务顺序调整（仅本窗口预览）</span><button id="stagedOrderSave" class="primary small" type="button">保存服务顺序</button><button id="stagedOrderCancel" class="quiet small" type="button">放弃调整</button></div>
@@ -649,7 +793,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       <div class="route-hint" id="qsPreviewBox" style="margin-top:14px;background:var(--field)" aria-live="off">
         <div><b>工具原来填的地址：</b><span class="mono" id="qsPrevOrig">—</span></div>
         <div style="margin-top:4px"><b>现在改填本机地址：</b><span class="mono" id="qsPrevLocal">—</span></div>
-        <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><label for="qsSamplePath" style="font-size:12px;font-weight:500">示例请求路径（可切换对照）</label><input id="qsSamplePath" type="text" value="/v1/messages" class="mono" style="flex:1;min-width:160px;max-width:280px;min-height:28px;border-radius:6px;border:0;padding:4px 8px;background:var(--surface);color:var(--text)" autocomplete="off" spellcheck="false"><button type="button" class="quiet small" id="qsSampleV1">/v1/messages</button><button type="button" class="quiet small" id="qsSamplePlain">/messages</button></div>
+        <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><label for="qsSamplePath" style="font-size:13px;font-weight:500">示例请求路径（可切换对照）</label><div style="display:flex;align-items:center;gap:8px;flex:1 1 320px;min-width:0"><input id="qsSamplePath" type="text" value="/v1/messages" class="mono" style="flex:1;min-width:110px;max-width:280px;min-height:30px;border-radius:6px;border:0;padding:4px 8px;background:var(--surface);color:var(--text)" autocomplete="off" spellcheck="false"><span id="qsSampleBtns" class="segmented qs-sample-btns" role="group" aria-label="示例路径切换" style="flex-wrap:nowrap;white-space:nowrap;flex:none;gap:2px"><button type="button" id="qsSampleV1">/v1/messages</button><button type="button" id="qsSamplePlain">/messages</button></span></div></div>
         <div style="margin-top:6px"><b>实际请求将发往：</b><span class="mono" id="qsPrevTarget" style="overflow-wrap:anywhere">—</span></div>
         <div style="margin-top:4px" class="muted" id="qsPrevBackupLine" hidden><b>备用线路发往：</b><span class="mono" id="qsPrevBackup"></span></div>
         <div class="field-hint" style="margin-top:6px">这里只是本地预览，不会向目标地址发请求；查询参数按工具实际请求原样带上。</div>
@@ -667,7 +811,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
 <dialog id="discard" aria-labelledby="discardTitle"><div class="dialog-head"><h2 id="discardTitle">放弃未保存的修改？</h2></div><div class="confirm-copy"><p id="discardCopy"></p></div><div class="dialog-foot"><button id="discardCancel" type="button">继续编辑</button><button id="discardAccept" class="danger" type="button">放弃修改</button></div></dialog>
 <dialog id="yamlDialog" aria-labelledby="yamlTitle"><div class="dialog-head"><div><h2 id="yamlTitle">编辑配置 YAML</h2><p>与结构化编辑等价。保存前先校验，通过后立即应用；原配置保留在 .bak 中。</p></div><button class="icon quiet" id="yamlClose" type="button" aria-label="关闭 YAML 编辑"></button></div><div class="cfg"><p class="field-hint">结构化编辑会重新排版 YAML，原注释保留在备份中。未改身份与目标的临时暂停会保留；改名、换目标或配置禁用按文件处理。</p><textarea id="cfgtext" spellcheck="false" aria-label="配置 YAML"></textarea><div class="error-box" id="cfgerr" role="alert" hidden></div></div><div class="dialog-foot"><span class="result" id="cfgstate" role="status"></span><button id="cfgread" type="button">重新读取</button><button id="yamlCancel" type="button">关闭</button><button class="primary" id="cfgsave" type="button">校验并保存</button></div></dialog>
 <dialog id="uaDialog" aria-labelledby="uaTitle" aria-describedby="uaSubtitle"><form id="uaForm" novalidate><div class="dialog-head"><div><h2 id="uaTitle">UA 规则</h2><p id="uaSubtitle"></p></div><button class="icon quiet" id="uaClose" type="button" aria-label="关闭 UA 规则"></button></div><div class="form-body"><div id="uaFields"></div><div id="uaError" class="error-box form-error" role="alert" hidden></div></div><div class="dialog-foot"><span class="result" id="uaCount"></span><button id="uaCancel" type="button">取消</button><button id="uaSave" type="submit" class="primary">保存规则</button></div></form></dialog>
-<dialog id="settingsDialog" aria-labelledby="settingsTitle"><form id="settingsForm"><div class="dialog-head"><div><h2 id="settingsTitle">全局设置</h2><p>热生效项保存后用于新请求与后续探针；在跑请求保持原快照。服务、线路与 UA 规则之外的完整配置，可点右上角「编辑 YAML」。</p></div><button type="button" class="icon quiet" id="settingsClose" aria-label="关闭设置"></button></div><div class="form-body"><div id="settingsFields"></div><div id="settingsError" class="error-box" role="alert" hidden></div></div><div class="dialog-foot"><span class="result" id="settingsResult" role="status"></span><button type="button" id="settingsCancel">取消</button><button type="submit" class="primary" id="settingsSave">保存设置</button></div></form></dialog>
+<div id="settingsTemplateHost" hidden></div>
 <script>
 (function () {
   "use strict";
@@ -678,13 +822,56 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   const eventText = { start: "启动", request: "请求", failover: "换线路", health: "健康", probe: "测试", config: "配置" };
   const icons = { network: "M3 4h7v6H3z M14 14h7v6h-7z M6.5 10v7H14 M10 7h7.5v7", server: "M4 3h16v7H4z M4 14h16v7H4z M7 6.5h.01 M7 17.5h.01", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13 M16 16l5 5", sidebar: "M3 4h18v16H3z M9 4v16", edit: "M15 4l5 5 M4 20l5-1L21 7l-5-5L4 14z", trash: "M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7", close: "M6 6l12 12 M18 6L6 18", up: "M6 14l6-6 6 6", down: "M6 10l6 6 6-6", copy: "M9 8h11v13H9z M15 8V3H4v13h5", settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z", dashboard: "M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z", plus: "M12 5v14 M5 12h14", maximize: "M6 12l6-6 6 6 M6 18l6-6 6 6", restore: "M6 6l6 6 6-6 M6 12l6 6 6-6", spin: "M21 12a9 9 0 1 1-3-6 M21 3v6h-6", pin: "M9 3h6 M10 3v6l-3 4h10l-3-4V3 M12 13v8" };
   const preferences = { read(k, fallback) { try { return JSON.parse(localStorage.getItem("linkgate." + k)) ?? fallback; } catch (_) { return fallback; } }, write(k,v) { try { localStorage.setItem("linkgate." + k, JSON.stringify(v)); } catch (_) {} } };
-  let panelSort = preferences.read("sort", "config"), settingsView = false;
+  let panelSort = prefEnumLocal("sort", ["config", "recent", "volume"]), settingsView = false, settingsSection = "appearance";
+  function prefEnumLocal(k, allowed) { try { const v = JSON.parse(localStorage.getItem("linkgate." + k)); return allowed.includes(v) ? v : allowed[0]; } catch (_) { return allowed[0]; } }
+  let overviewLayout = prefEnumLocal("overviewLayout", ["list", "cards"]), orderAdjustMode = false;
+  const openOverviewRows = new Set();
+  const ACCENT_PRESETS = [
+    ["blue", "蓝", "#155dbb", "#64adff", "#8cc2ff"],
+    ["indigo", "靛蓝", "#4348c8", "#8f95ff", "#b0b4ff"],
+    ["teal", "青蓝", "#0c7280", "#45c4cf", "#7ad8e0"],
+    ["plum", "梅紫", "#8c3678", "#dc86cc", "#ecaad9"]
+  ];
+  let accentPref = prefEnumLocal("accent", ["blue"]);
+  function isDarkSurface() {
+    const t = document.documentElement.dataset.theme || "system";
+    if (t === "dark") return true;
+    if (t === "light") return false;
+    try { return !!matchMedia("(prefers-color-scheme: dark)").matches; } catch (_) { return false; }
+  }
+  function hexToRgba(hex, alpha) {
+    const h = String(hex || "").replace("#", "");
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) return hex;
+    const n = parseInt(h, 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+  }
+  function applyAccent(id) {
+    const preset = ACCENT_PRESETS.find(p => p[0] === id) || ACCENT_PRESETS[0];
+    accentPref = preset[0]; preferences.write("accent", accentPref);
+    const dark = isDarkSurface(), base = dark ? preset[3] : preset[2];
+    document.documentElement.style.setProperty("--accent", base);
+    document.documentElement.style.setProperty("--accent-soft", hexToRgba(base, dark ? 0.16 : 0.09));
+    document.documentElement.style.setProperty("--flow", hexToRgba(base, dark ? 0.42 : 0.38));
+    document.documentElement.style.setProperty("--accent-ink", dark ? preset[4] : preset[2]);
+    document.querySelectorAll(".accent-swatch").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.accent === accentPref)));
+  }
   let lastStatus = null, selected = null, detailName = null, connected = false, dashboard = true, lastStats = null;
   let events = [], lastSeq = 0, eventScope = null, startedAt = null, inflight = null;
   let cfgLoaded = false, cfgBaseline = null, cfgDirty = false, cfgBusy = false, mutationBusy = false, cfgRevision = null;
   let configSnapshot = { revision: null, at: 0 }, configRevisionChecked = false, revisionProbeInflight = false, yamlOpGen = 0;
   let editor = null, deleting = null, connectionNotice = false, cards = new Map(), serviceRows = new Map(), actions = new Map();
+  const nowMs = () => Date.now();
   const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const setText = (el, v) => { const s = String(v ?? ""); if (el.textContent !== s) el.textContent = s; };
+  function replacePreservingFocus(container, nodes) {
+    const active = document.activeElement;
+    const fkey = active && container.contains(active) ? (active.dataset?.fkey || (active.id ? "#" + active.id : null)) : null;
+    container.replaceChildren(...nodes);
+    if (fkey) {
+      const target = fkey.startsWith("#") ? (container.querySelector("#" + fkey.slice(1)) || document.getElementById(fkey.slice(1))) : Array.from(container.querySelectorAll("[data-fkey]")).find(el => el.dataset.fkey === fkey);
+      target?.focus?.();
+    }
+  }
   function icon(name) { const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); const p = document.createElementNS(svg.namespaceURI, "path"); p.setAttribute("d", icons[name]); svg.append(p); return svg; }
   function button(text, cls, fn, label) { const b = make("button", cls, text); b.type = "button"; if (label) { b.setAttribute("aria-label", label); b.title = label; } if (fn) b.addEventListener("click", fn); return b; }
   function iconButton(name, label, fn) { const b = button(null, "icon quiet", fn, label); b.append(icon(name)); return b; }
@@ -702,10 +889,10 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   const key = (group, name) => JSON.stringify([group, name]);
   const groups = () => {
     const list = [...(lastStatus?.groups || [])];
-    if (panelSort === "recent") list.sort((a,b)=>new Date(b.last_request_at)-new Date(a.last_request_at));
     const orderSrc = (panelSort === "config" && stagedOrder?.length) ? stagedOrder : (lastStatus?.ui?.service_order || null);
-    if (panelSort === "config" && orderSrc?.length) { const rank=new Map(orderSrc.map((name,i)=>[name,i])); list.sort((a,b)=>(rank.get(a.name)??Number.MAX_SAFE_INTEGER)-(rank.get(b.name)??Number.MAX_SAFE_INTEGER)); }
-    if (panelSort === "volume") list.sort((a,b) => (lastStats?.groups?.find(s => s.name === b.name)?.total || 0) - (lastStats?.groups?.find(s => s.name === a.name)?.total || 0));
+    if (panelSort === "recent") { const t = g => timeMs(g.last_request_at) || 0; list.sort((a, b) => t(b) - t(a)); }
+    else if (panelSort === "config" && orderSrc?.length) { const rank = new Map(orderSrc.map((name, i) => [name, i])); list.sort((a, b) => (rank.get(a.name) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.name) ?? Number.MAX_SAFE_INTEGER)); }
+    else if (panelSort === "volume") { const vol = new Map((lastStats?.groups || []).map(s => [s.name, s.total || 0])); list.sort((a, b) => (vol.get(b.name) || 0) - (vol.get(a.name) || 0)); }
     return list;
   };
   const currentGroup = () => groups().find(g => g.name === selected);
@@ -821,9 +1008,14 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const hint = { healthy: "已连通，端点正常响应", auth: "已连通，但需要认证", notfound: "已连通，但此路径不存在；可改探针路径", server_error: "已连通，但服务端返回错误", other: "已连通，但端点返回非预期响应" };
     return (d.http_status ? "HTTP " + d.http_status + " · " : "") + (hint[d.class] || "已连通") + ` · ${d.latency_ms} ms` + (!d.ok && d.class === "healthy" ? "（未满足配置的健康期望）" : "");
   }
+  function leaveSettingsDrafts() { settingsState = null; settingsSectionDrafts = new Map(); settingsDraftRevs = new Map(); }
   async function selectView(name) {
-    if (settingsDirty()) { confirmDiscard("全局设置的修改尚未保存，离开后将放弃。", () => { settingsState = null; selectView(name); }); return; }
-    settingsView = false; settingsState = null;
+    if (settingsView && settingsDirty()) { confirmDiscard("当前设置分区的修改尚未保存，离开后将放弃。", () => { leaveSettingsDrafts(); selectViewNow(name); }); return; }
+    if (settingsView) leaveSettingsDrafts();
+    await selectViewNow(name);
+  }
+  async function selectViewNow(name) {
+    settingsView = false;
     dashboard = name == null; if (name != null) selected = name;
     renderServices(); renderDetail(); await pullEvents(lastStatus?.last_seq || 0, false);
   }
@@ -835,16 +1027,45 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   function updateConnection(ok, message) { connected = ok; $("conndot").className = "dot " + (ok ? "ok" : "err"); $("conntext").textContent = message; $("reload").disabled = !ok || mutationBusy; $("openYaml").disabled = !ok; $("addService").disabled = !ok || mutationBusy; }
   $("brandMark").append(icon("network")); $("searchIcon").append(icon("search")); $("dashboardIcon").append(icon("dashboard")); $("addServiceIcon").append(icon("plus")); $("settingsIcon").append(icon("settings"));
   $("dashboardButton").onclick = () => selectView(null);
-  $("settingsClose").append(icon("close")); $("drawerClose").append(icon("close")); $("drawerToggle").append(icon("up"));
+  const topnavButtons = new Map();
+  $("topnavOverview").onclick = () => selectView(null);
+  $("topnavSettings").onclick = () => openSettings();
+  function syncNarrowChrome() {
+    const narrow = (typeof innerWidth === "number" ? innerWidth : 1280) <= 760;
+    $("shell").classList.toggle("narrow-window", narrow);
+  }
+  syncNarrowChrome();
+  $("drawerClose").append(icon("close")); $("drawerToggle").append(icon("up"));
   $("collapseSidebar").append(icon("sidebar")); $("expandSidebar").append(icon("sidebar")); $("editorClose").append(icon("close"));
-  $("collapseSidebar").onclick = () => { $("shell").classList.add("sidebar-hidden"); $("expandSidebar").focus(); };
-  $("expandSidebar").onclick = () => { $("shell").classList.remove("sidebar-hidden"); $("collapseSidebar").focus(); };
+  $("collapseSidebar").onclick = () => { $("shell").classList.add("sidebar-hidden"); renderSvcMaster(currentGroup()); $("expandSidebar").focus(); };
+  $("expandSidebar").onclick = () => { $("shell").classList.remove("sidebar-hidden"); renderSvcMaster(currentGroup()); $("collapseSidebar").focus(); };
+  $("serviceDisclosure").addEventListener("toggle", () => renderSvcMaster(currentGroup()));
   $("search").addEventListener("input", () => { if ($("search").value) $("serviceDisclosure").open = true; renderServices(); });
   function renderServices() {
     const root = $("serviceList"), seen = new Set(), term = $("search").value.trim().toLowerCase(); let visible = 0;
-    $("serviceCount").textContent = groups().length;
-    $("dashboardButton").classList.toggle("selected", dashboard && !settingsView); $("settingsButton").classList.toggle("selected", settingsView);
-    groups().forEach(g => {
+    const list = groups();
+    $("serviceCount").textContent = list.length;
+    const onDashboard = dashboard && !settingsView;
+    $("dashboardButton").classList.toggle("selected", onDashboard);
+    if (onDashboard) $("dashboardButton").setAttribute("aria-current", "page"); else $("dashboardButton").removeAttribute("aria-current");
+    $("settingsButton").classList.toggle("selected", settingsView);
+    if (settingsView) $("settingsButton").setAttribute("aria-current", "page"); else $("settingsButton").removeAttribute("aria-current");
+    $("topnavOverview").classList.toggle("selected", onDashboard);
+    if (onDashboard) $("topnavOverview").setAttribute("aria-current", "page"); else $("topnavOverview").removeAttribute("aria-current");
+    $("topnavSettings").classList.toggle("selected", settingsView);
+    if (settingsView) $("topnavSettings").setAttribute("aria-current", "page"); else $("topnavSettings").removeAttribute("aria-current");
+    const topSeen = new Set();
+    list.forEach((g, gi) => {
+      topSeen.add(g.name);
+      let tb = topnavButtons.get(g.name);
+      if (!tb) { tb = button(g.name, "topnav-item", () => selectView(g.name)); tb.title = g.name; topnavButtons.set(g.name, tb); $("topnavServices").append(tb); }
+      const tnSelected = !dashboard && !settingsView && selected === g.name;
+      tb.classList.toggle("selected", tnSelected);
+      if (tnSelected) tb.setAttribute("aria-current", "page"); else tb.removeAttribute("aria-current");
+      if ($("topnavServices").children[gi] !== tb) $("topnavServices").insertBefore(tb, $("topnavServices").children[gi] || null);
+    });
+    topnavButtons.forEach((tb, name) => { if (!topSeen.has(name)) { tb.remove(); topnavButtons.delete(name); } });
+    list.forEach(g => {
       seen.add(g.name); let r = serviceRows.get(g.name);
       if (!r) {
         const b = button(null, "service-item", () => selectView(g.name)); b.setAttribute("aria-controls", "serviceDetail");
@@ -855,10 +1076,11 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         const mark = make("span", "service-icon"); mark.append(icon("server")); const text = make("span", "service-text"), name = make("strong", null, g.name), sub = make("small"), dot = make("span", "dot"); text.append(name, sub); b.append(mark, text, dot);
         r = { b, sub, dot }; serviceRows.set(g.name, r); root.append(b);
       }
-      const orderIndex = groups().findIndex(item => item.name === g.name); if (root.children[orderIndex] !== r.b && !root.contains(document.activeElement)) root.insertBefore(r.b,root.children[orderIndex] || null); r.b.draggable = panelSort === "config" && canWriteConfig() && !$("search").value && !mutationBusy && !cfgDirty;
-      r.b.classList.toggle("selected", !dashboard && selected === g.name); if (!dashboard && selected === g.name) r.b.setAttribute("aria-current", "true"); else r.b.removeAttribute("aria-current");
-      r.sub.textContent = g.active ? "当前 · " + g.active : "暂无可用线路";
-      const active = (g.upstreams || []).find(u => u.name === g.active && effectiveEnabled(u)) || (g.upstreams || []).find(u => effectiveEnabled(u) && u.reach); r.dot.className = "dot " + (active ? probePresentation(active).cls.replace("reachable", "warn") : "warn");
+      const orderIndex = list.findIndex(item => item.name === g.name); if (root.children[orderIndex] !== r.b && !root.contains(document.activeElement)) root.insertBefore(r.b,root.children[orderIndex] || null); r.b.draggable = panelSort === "config" && canWriteConfig() && !$("search").value && !mutationBusy && !cfgDirty;
+      const svcSelected = !dashboard && !settingsView && selected === g.name;
+      r.b.classList.toggle("selected", svcSelected); if (svcSelected) r.b.setAttribute("aria-current", "true"); else r.b.removeAttribute("aria-current");
+      setText(r.sub, g.active ? "默认首选 · " + g.active : "暂无可用线路");
+      const active = (g.upstreams || []).find(u => u.name === g.active && effectiveEnabled(u)) || (g.upstreams || []).find(u => effectiveEnabled(u) && u.reach); const dotCls = "dot " + (active ? probePresentation(active).cls.replace("reachable", "warn") : "warn"); if (r.dot.className !== dotCls) r.dot.className = dotCls;
       r.b.title = `${g.name} · ${g.listen} · ${r.sub.textContent}`;
       r.b.hidden = !!term && ![g.name, g.listen, g.comment || ""].join(" ").toLowerCase().includes(term); if (!r.b.hidden) visible++;
     });
@@ -886,12 +1108,19 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   const viewRevision = () => statusRevision() || configSnapshot.revision || null;
   function canWriteConfig() { return !!viewRevision(); }
   function beginServiceDrag(from) { if (!stagedOrder) { stagedOrder = groups().map(g => g.name); dragSnapshot = { revision: viewRevision() }; } return stagedOrder; }
-  function parkSettings(){if($("settingsPage"))settingsParking.append($("settingsForm"));}
+  function parkSettings(){if($("settingsPage"))settingsParking.append($("settingsPage"));}
   function buildDetail(g) {
     parkSettings();
-    const root = $("serviceDetail"); root.replaceChildren(); cards = new Map(); detailName = g?.name || null;
+    let root = $("serviceDetail"); root.replaceChildren(); cards = new Map(); detailName = g?.name || null; svcMasterSig = "";
     if (!g) { const e = make("div", "empty"); e.append(make("h2", null, "接入第一个服务"), make("p", null, "先填你现在用的地址，再把生成的本机地址填回工具。"), button("添加服务", "primary", () => openQuickService())); const legacyB = button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)); e.append(legacyB); root.append(e); $("breadcrumb").textContent = "概览"; return; }
     $("breadcrumb").textContent = g.name;
+    // C shared master-detail shell: persistent service switcher on left, active service detail on right.
+    const back = button("← 返回概览", "quiet small back-to-overview", () => selectView(null)); back.id = "backToOverview";
+    const split = make("div", "svc-split"), master = make("nav", "svc-master"), masterHead = make("div", "svc-master-head", "服务"), masterList = make("div");
+    master.id = "svcMaster"; master.setAttribute("aria-label", "切换服务"); master.append(masterHead, masterList);
+    const pane = make("div", "svc-detail-pane"); pane.id = "serviceDetailPane";
+    split.append(master, pane); root.append(back, split);
+    const paneRoot = pane;
     const heading = make("div", "service-heading"), intro = make("div", "intro"), tools = make("div", "service-tools");
     intro.append(make("h1", null, g.name)); const comment = make("p", "service-comment"); comment.id = "serviceComment"; intro.append(comment);
     const info = make("div", "service-info"), address = make("div", "address"), addr = make("span", "mono", g.listen); addr.id = "listen";
@@ -899,16 +1128,44 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const health = make("span", "service-health"); health.id = "serviceHealth";
     const ruleChip = button(null, "rule-chip", () => $("rulesSection")?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })); ruleChip.id = "ruleChip";
     info.append(address, ruleChip, health); intro.append(info);
-    tools.append(iconButton("edit", "编辑服务", () => openEditor("service", g.name)), iconButton("trash", "删除服务", () => confirmDelete("service", g.name))); heading.append(intro, tools); root.append(heading);
+    tools.append(iconButton("edit", "编辑服务", () => openEditor("service", g.name)), iconButton("trash", "删除服务", () => confirmDelete("service", g.name))); heading.append(intro, tools); paneRoot.append(heading);
     const section = make("div", "section-heading"), count = make("span", "caption"); count.id = "routeCount";
     const add = button("+ 添加线路", "primary", () => openEditor("route", g.name)); add.id = "addRoute";
-    section.append(make("h2", null, "线路"), count, make("span", "spacer"), add); root.append(section);
-    root.append(make("p", "section-hint", "上面的线路优先尝试；上下箭头调整优先级（按 10、20、30… 重排）"));
-    const onb = make("section", "route-hint"); onb.id = "qsOnboarding"; onb.style.margin = "0 0 16px"; onb.hidden = true; root.append(onb);
-    const routes = make("div", "routes"); routes.id = "routes"; root.append(routes);
+    section.append(make("h2", null, "线路"), count, make("span", "spacer"), add); paneRoot.append(section);
+    paneRoot.append(make("p", "section-hint", "上面的线路优先尝试；上下箭头调整优先级（按 10、20、30… 重排）"));
+    const onb = make("section", "route-hint"); onb.id = "qsOnboarding"; onb.style.margin = "0 0 16px"; onb.hidden = true; paneRoot.append(onb);
+    const routes = make("div", "routes"); routes.id = "routes"; paneRoot.append(routes);
     const metrics = make("p", "service-info muted"); metrics.id = "serviceMetrics"; intro.append(metrics);
-    const rules = make("section", "rules-section"); rules.id = "rulesSection"; rules.setAttribute("aria-labelledby", "rulesTitle"); root.append(rules); rulesSignature = "";
-    const flow = make("section", "flow-section"); flow.id = "flowSection"; root.append(flow);
+    const rules = make("section", "rules-section"); rules.id = "rulesSection"; rules.setAttribute("aria-labelledby", "rulesTitle"); paneRoot.append(rules); rulesSignature = "";
+    const flow = make("section", "flow-section"); flow.id = "flowSection"; paneRoot.append(flow);
+  }
+  let svcMasterSig = "";
+  function svcMasterShouldShow() {
+    const narrowShell = (typeof innerWidth === "number" ? innerWidth : 1280) <= 760 || $("shell").classList.contains("narrow-window");
+    if (narrowShell) return false; // Narrow keeps ONLY the single-line top navigation
+    return $("shell").classList.contains("sidebar-hidden"); // Wide shows inner switcher only after manual sidebar collapse
+  }
+  function renderSvcMaster(g) {
+    const master = $("svcMaster"); if (!master) return;
+    master.hidden = !svcMasterShouldShow();
+    master.parentNode?.classList?.toggle("has-master", !master.hidden);
+    const list = groups(), ml = master.lastElementChild || master;
+    const sig = list.map(x => x.name + ":" + (x.name === g?.name) + ":" + (x.active || "") + ":" + probePresentation((x.upstreams || []).find(u => u.name === x.active) || {}).cls).join("|") + ":" + selected + ":" + dashboard + ":" + settingsView;
+    if (sig === svcMasterSig) return;
+    const focusName = master.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.svc : null;
+    svcMasterSig = sig;
+    ml.replaceChildren();
+    list.forEach(x => {
+      const activeU = (x.upstreams || []).find(u => u.name === x.active);
+      const b = button(null, "svc-master-item", () => { if (x.name !== selected || settingsView || dashboard) selectView(x.name); });
+      b.dataset.svc = x.name; b.title = x.name + " · " + (x.active || "暂无可用线路");
+      const txt = make("span", "m-text", x.name);
+      b.append(make("span", "dot " + (activeU ? probePresentation(activeU).cls.replace("reachable", "warn") : "warn")), txt, make("small", null, (x.upstreams || []).length + " 线"));
+      const on = x.name === selected && !dashboard && !settingsView;
+      b.classList.toggle("selected", on); b.setAttribute("aria-current", String(on));
+      ml.append(b);
+      if (focusName === x.name) b.focus();
+    });
   }
   // ---------- UA rules (display) ----------
   const UA_MODES = [["substring", "子串"], ["exact", "exact"], ["prefix", "prefix"], ["regex", "regex"]];
@@ -948,15 +1205,17 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const root = $("rulesSection"); if (!root) return;
     const rules = rulesFor(g), ups = g.upstreams || [];
     const chip = $("ruleChip"); chip.replaceChildren(icon("pin"), rules.length ? `UA 规则 ${rules.length} 条` : "无 UA 规则"); chip.classList.toggle("on", !!rules.length); chip.title = rules.length ? rules.map(ruleText).join("\n") + "\n点击查看规则" : "未配置 UA 规则：所有调用方按线路优先级选路。点击配置";
-    const signature = JSON.stringify([g.name, g.ua_rules, ups.map(u => [u.name, u.status, u.class, u.reach, u.enabled]), connected, mutationBusy]);
-    if (signature === rulesSignature && root.children.length) return; rulesSignature = signature; root.replaceChildren();
+    const signature = JSON.stringify([g.name, g.ua_rules, ups.map(u => [u.name, u.status, u.enabled]), connected]);
+    if (signature === rulesSignature && root.children.length) return;
+    const hadFocus = root.contains(document.activeElement) && document.activeElement.id === "editRules";
+    rulesSignature = signature; root.replaceChildren();
     const heading = make("div", "section-heading"), title = make("h2", null, "UA 规则"); title.id = "rulesTitle";
     const edit = button(rules.length ? "编辑规则" : "+ 添加规则", rules.length ? "quiet" : null, () => openUARules(g.name)); edit.id = "editRules"; edit.disabled = !connected || mutationBusy || !ups.length;
     if (!ups.length) edit.title = "先添加线路，才能把调用方指定到线路";
     heading.append(title, make("span", "caption", rules.length ? `${rules.length} 条 · 自上而下匹配，首条命中生效` : "未配置"), make("span", "spacer"), edit); root.append(heading);
     root.append(make("p", "section-hint", "命中的调用方优先落到指定线路；指定线路不可用时仍按优先级换线，不会锁死。匹配不区分大小写（正则除外），UA 为调用方自报。"));
     const wrap = make("div", "rules-wrap"); root.append(wrap);
-    if (!rules.length) { const e = make("div", "rules-empty"); e.append(make("p", null, "所有调用方都按线路优先级选路。想让某个工具（如 codex、claude-code）固定走某条线路，就添加一条规则。")); wrap.append(e); return; }
+    if (!rules.length) { const e = make("div", "rules-empty"); e.append(make("p", null, "所有调用方都按线路优先级选路。想让某个工具（如 codex、claude-code）优先走某条线路，就添加一条规则。")); wrap.append(e); if (hadFocus) edit.focus(); return; }
     const table = make("table", "rule-table"), thead = make("thead"), hr = make("tr");
     [["#", ""], ["方式", "mode"], ["匹配 UA", ""], ["→ 指定线路", "target"], ["备注", "note"]].forEach(([t, c]) => hr.append(make("th", c, t))); thead.append(hr); table.append(thead);
     const tbody = make("tbody");
@@ -968,6 +1227,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       tr.append(make("td", null, r.index + 1), mode, pattern, target, make("td", "note", r.comment || "—")); tbody.append(tr);
     });
     table.append(tbody); wrap.append(table);
+    if (hadFocus) edit.focus();
   }
   function buildCard(g, u) {
     const card = make("article", "route"); card.setAttribute("aria-label", "线路 " + u.name);
@@ -1001,8 +1261,9 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (metaBusy || (!force && Date.now() - metaAt < 30e3)) return; metaBusy = true;
     try {
       const settings = await api("/settings").catch(() => null);
-      const th = Number((settings?.active_settings || settings?.settings)?.health?.fail_threshold); if (Number.isInteger(th) && th > 0) failThreshold = th;
-      metaAt = Date.now(); if (!dashboard && !settingsView) renderDetail();
+      const th = Number((settings?.active_settings || settings?.settings)?.health?.fail_threshold); let changed = false;
+      if (Number.isInteger(th) && th > 0 && th !== failThreshold) { failThreshold = th; changed = true; }
+      metaAt = Date.now(); if (changed && !dashboard && !settingsView) renderDetail();
     } finally { metaBusy = false; }
   }
   // Effective probe budget for the current generation; the source says which config level won.
@@ -1048,6 +1309,12 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     s.fails = recentFails(s.fails, now);
   }
   function probeFailuresSeen(k) { const s = probeSeen.get(k); return s ? recentFails(s.fails, Date.now()).length : 0; }
+  // probe_window.since is a server clock boundary (now - 1h): it advances every poll even when
+  // nothing happened. Compare only statistical content, so idle polls never invalidate signatures.
+  function probeWindowDigest(pw) {
+    if (!pw || typeof pw !== "object") return null;
+    return [pw.total || 0, pw.failed || 0, pw.success_rate ?? null, pw.p50_ms ?? null, pw.p95_ms ?? null];
+  }
   function observeStatus(st) {
     const now = Date.now(), live = new Set();
     (st?.groups || []).forEach(g => (g.upstreams || []).forEach(u => { const k = key(g.name, u.name); live.add(k); trackProbe(k, u, now); trackRequestError(k, u); }));
@@ -1107,25 +1374,28 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     $("serviceEventSection").hidden = dashboard || settingsView;
     if (settingsView) return;
     if (dashboard) { renderDashboard(); return; }
-    const g = currentGroup(); if ((g?.name || null) !== detailName || !$("serviceDetail").firstChild) buildDetail(g);
+    const g = currentGroup();
+    if ((g?.name || null) !== detailName || !$("serviceDetailPane")?.firstChild) buildDetail(g);
     if (!g) return;
-    $("listen").textContent = g.listen; $("serviceComment").textContent = g.comment || ""; $("serviceComment").hidden = !g.comment;
+    renderSvcMaster(g);
+    $("breadcrumb").textContent = g.name;
+    setText($("listen"), g.listen); setText($("serviceComment"), g.comment || ""); $("serviceComment").hidden = !g.comment;
     const ups = g.upstreams || [], normal = ups.filter(u => u.status === "healthy").length;
-    $("serviceHealth").textContent = `${normal} / ${ups.length} 条可用 · 当前 ${g.active || "无可用线路"}`;
-    $("routeCount").textContent = ups.length + " 条"; $("addRoute").disabled = !connected || mutationBusy;
+    setText($("serviceHealth"), `${normal} / ${ups.length} 条可用 · 当前 ${g.active || "无可用线路"}`);
+    setText($("routeCount"), ups.length + " 条"); $("addRoute").disabled = !connected || mutationBusy;
     const root = $("routes"), seen = new Set(); root.querySelector(".empty")?.remove(); syncProbeHistory(g);
     ups.forEach((u, i) => {
       seen.add(u.name); let r = cards.get(u.name); if (!r) { r = buildCard(g, u); cards.set(u.name, r); }
       if (root.children[i] !== r.card) root.insertBefore(r.card, root.children[i] || null);
-      r.card.classList.toggle("active", effectiveEnabled(u) && g.active === u.name); r.kind.textContent = (u.kind || "未标注").toUpperCase(); r.kind.title = "通道类型：" + (u.kind || "未标注"); r.priority.textContent = "优先级 " + u.priority; r.current.hidden = !(effectiveEnabled(u) && g.active === u.name);
-      const presentation = probePresentation(u); r.pill.className = "pill " + presentation.cls; r.pill.textContent = presentation.text; r.pill.title = !isConfigEnabled(u) ? "配置中已禁用此线路：需通过「编辑启用设置」修改配置并保存后才会生效。" : u.enabled === false ? "临时暂停中（不写配置文件）：" + pauseExpiryText(u) + "。" : "选路状态（连续 " + failThreshold + " 次失败降级、连续成功恢复）：" + presentation.text + "。「可用」不代表每次都成功，「已降级」仍可能作为兜底被选用；最近一次探针结果见卡片下方。";
+      r.card.classList.toggle("active", effectiveEnabled(u) && g.active === u.name); setText(r.kind, (u.kind || "未标注").toUpperCase()); r.kind.title = "通道类型：" + (u.kind || "未标注"); setText(r.priority, "优先级 " + u.priority); r.current.hidden = !(effectiveEnabled(u) && g.active === u.name);
+      const presentation = probePresentation(u); if (r.pill.className !== "pill " + presentation.cls) r.pill.className = "pill " + presentation.cls; setText(r.pill, presentation.text); r.pill.title = !isConfigEnabled(u) ? "配置中已禁用此线路：需通过「编辑启用设置」修改配置并保存后才会生效。" : u.enabled === false ? "临时暂停中（不写配置文件）：" + pauseExpiryText(u) + "。" : "选路状态（连续 " + failThreshold + " 次失败降级、连续成功恢复）：" + presentation.text + "。「可用」不代表每次都成功，「已降级」仍可能作为兜底被选用；最近一次探针结果见卡片下方。";
       r.insecure.hidden = !insecureRoute(u);
       const budget = probeBudget(u); r.budget.hidden = !budget; if (budget) { r.budget.textContent = "探针时限 " + budget.text; r.budget.title = budget.title; }
-      r.url.textContent = u.url; r.url.title = u.url; r.comment.textContent = u.comment || ""; r.comment.hidden = !u.comment;
+      setText(r.url, u.url); r.url.title = u.url; setText(r.comment, u.comment || ""); r.comment.hidden = !u.comment;
       const pinned = rulesFor(g).filter(rule => rule.line === u.name), pinKey = JSON.stringify(pinned.map(rule => rule.match));
       if (r.pins.dataset.k !== pinKey) { r.pins.dataset.k = pinKey; r.pins.replaceChildren(...(pinned.length ? [pinTag(`${pinned.length} 条 UA 规则指定`, "这些调用方优先走本线路：\n" + pinned.map(ruleText).join("\n"))] : [])); }
-      r.metrics.probe.textContent = ms(u.last_probe_latency_ms, u.last_probe_at); r.metrics.request.textContent = ms(u.last_request_latency_ms, u.last_request_at);
-      r.metrics.ok.textContent = u.requests_ok || 0; r.metrics.failed.textContent = u.requests_failed || 0; r.metrics.out.textContent = u.failovers_out || 0; r.metrics.backup.textContent = u.selected_as_backup || 0;
+      setText(r.metrics.probe, ms(u.last_probe_latency_ms, u.last_probe_at)); setText(r.metrics.request, ms(u.last_request_latency_ms, u.last_request_at));
+      setText(r.metrics.ok, u.requests_ok || 0); setText(r.metrics.failed, u.requests_failed || 0); setText(r.metrics.out, u.failovers_out || 0); setText(r.metrics.backup, u.selected_as_backup || 0);
       renderObservations(r, g, u); renderStrip(r, g, u);
       const state = currentAction(key(g.name, u.name)); r.test.disabled = !connected || state.busy || mutationBusy; r.toggle.disabled = r.test.disabled;
       r.test.classList.toggle("loading", state.busy === "probe"); r.test.textContent = state.busy === "probe" ? "测试中" : "测试"; if (state.busy === "probe") r.test.prepend(icon("spin"));
@@ -1145,7 +1415,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     });
     cards.forEach((r, name) => { if (!seen.has(name)) { r.card.remove(); cards.delete(name); } });
     const serviceStats = lastStats?.groups?.find(s => s.name === g.name);
-    const metricsEl = $("serviceMetrics"), mSig = JSON.stringify([serviceStats?.total, serviceStats?.success, serviceStats?.failed, serviceStats?.failover, serviceStats?.canceled, g.request_buckets, lastStatus?.inflight?.per_group?.[g.name], Math.floor(Date.now() / 60e3)]);
+    const metricsEl = $("serviceMetrics"), mSig = JSON.stringify([serviceStats?.total, serviceStats?.success, serviceStats?.failed, serviceStats?.failover, serviceStats?.canceled, g.request_buckets, lastStatus?.inflight?.per_group?.[g.name], lastStatus?.inflight?.per_group_limit]);
     if (metricsEl.dataset.sig !== mSig) {
       metricsEl.dataset.sig = mSig; metricsEl.replaceChildren(`本次运行 · 请求 ${serviceStats?.total ?? "—"} · 成功 ${serviceStats?.success ?? "—"} · 失败 ${serviceStats?.failed ?? "—"} · 换线 ${serviceStats?.failover ?? "—"} · 取消 ${serviceStats?.canceled ?? 0}`);
       // In-flight = requests actually buffering or forwarding now (waiting for a slot is not counted).
@@ -1156,20 +1426,23 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (onb) {
       const showOnb = onboardingService === g.name;
       onb.hidden = !showOnb;
-      const sig = JSON.stringify([showOnb, serviceStats?.total ?? 0, g.upstreams?.map(u => [u.name, u.class, hasTime(u.last_probe_at)]).length, ups.length, Math.floor(Date.now() / 15e3)]);
+      const total = serviceStats?.total || 0;
+      // Only rebuild when user-visible onboarding facts change (never on clock tick -> copy button keeps focus).
+      const sig = JSON.stringify([showOnb, g.listen, total]);
       if (showOnb && onb.dataset.sig !== sig) {
         onb.dataset.sig = sig; onb.replaceChildren();
-        const head = make("div", "service-info"), copyB = button("复制客户端地址", "primary small", async () => {
+        const head = make("div", "service-info"), addrSpan = make("b", null, "本机地址已生成："), addrMono = make("span", "mono", "http://" + g.listen);
+        addrSpan.append(addrMono);
+        const copyB = button("复制客户端地址", "primary small", async () => {
           const text = "http://" + (currentGroup()?.listen || g.listen);
-          try { await navigator.clipboard.writeText(text); notice("已复制客户端地址：" + text); copyB.textContent = "已复制客户端地址"; setTimeout(() => { copyB.textContent = "复制客户端地址"; }, 1800); }
+          try { await navigator.clipboard.writeText(text); copyB.textContent = "已复制客户端地址"; clearTimeout(copyB.timer); copyB.timer = setTimeout(() => { copyB.textContent = "复制客户端地址"; }, 1800); }
           catch (_) { notice("复制失败，请手动复制：" + text, true); }
         });
-        head.append(make("b", null, "本机地址已生成：" + "http://" + g.listen), copyB, button("知道了", "quiet small", () => { onboardingService = null; onb.hidden = true; }));
-        onb.append(head);
-        const anyProbed = ups.some(u => hasTime(u.last_probe_at));
-        onb.append(make("p", null, anyProbed ? `线路检查已有结果（线路检查与工具请求分开统计） · 下一步：把上面复制的本机地址填进工具，替换原来的服务地址。` : "线路检查：等待首次检查（后台检查与工具请求分开统计）。下一步：把上面复制的本机地址填进工具，替换原来的服务地址。"));
-        const total = serviceStats?.total || 0;
-        onb.append(make("p", null, total > 0 ? `此入口收到请求：本次运行已收到 ${total} 次请求（首次收到后仍不能据此判断是哪一个具体工具）。` : "还没收到工具请求：请在工具里发送一条测试消息；手动点「测试」只探测线路，不算工具接入。"));
+        const dismiss = button("知道了", "quiet small", () => { onboardingService = null; onb.hidden = true; });
+        head.append(addrSpan, copyB, dismiss);
+        const p = make("p", total > 0 ? "muted" : null, total > 0 ? `此入口已收到 ${total} 次请求` : "还没收到请求。把这个地址填回工具，再发一次测试请求。");
+        p.id = "qsOnboardingStatus"; p.style.marginTop = "8px";
+        onb.append(head, p);
       }
     }
     // Zero-route services: hide UA rules & empty flow graph (feature intact once routes exist).
@@ -1177,7 +1450,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (rulesEl) rulesEl.hidden = !ups.length;
     if (flowEl) flowEl.hidden = !ups.length;
     if (ups.length) { renderRules(g); renderFlow(g,serviceStats); }
-    if (!ups.length) root.append(make("div", "empty", "还没有线路：添加第一条线路后才能转发请求。"));
+    if (!ups.length && !root.querySelector(".empty")) root.append(make("div", "empty", "还没有线路：添加第一条线路后才能转发请求。"));
   }
   function openEnabledEditor(group, name) {
     if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再编辑启用设置。", true); return; }
@@ -1336,7 +1609,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     try {
       const ctx = JSON.parse($("conflictDialog").dataset.ctx || "{}");
       const el = $("conflictDiff"); el.hidden = false;
-      if (ctx.type === "service_order" || ctx.type === "reorder" || ctx.type === "generic" || ctx.type === "editor" || ctx.type === "delete") {
+      if (ctx.type === "service_order" || ctx.type === "reorder" || ctx.type === "generic" || ctx.type === "editor" || ctx.type === "delete" || ctx.type === "settings") {
         // Non-YAML operations NEVER read raw /config YAML (which may contain secret header values).
         await poll();
         const stGroups = lastStatus?.groups || [];
@@ -1441,42 +1714,76 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     renderUnread();
   }
   function markEventsSeen() { if (!stateRun) return; unreadSeen = Math.max(unreadSeen || 0, stateSeq); preferences.write("eventsSeen", { run: stateRun, seq: unreadSeen }); renderUnread(); }
+  let unreadRenderKey = "";
   function renderUnread() {
     const list = stateEvents.filter(e => e.seq > (unreadSeen ?? Infinity) && importantEvent(e)), b = $("unread");
     if (drawerOpen && drawerTab === "events" && list.length) { markEventsSeen(); return; }
-    b.hidden = !list.length; if (!list.length) return;
+    b.hidden = !list.length; if (!list.length) { unreadRenderKey = ""; return; }
     const f = list.filter(e => e.kind === "failover").length, other = list.length - f;
-    b.replaceChildren(icon("alert"), f && other ? `${list.length} 条新换线 / 降级` : f ? `${f} 条新换线` : `${other} 条新告警`);
-    b.title = list.slice(-5).map(e => `${dateTime(e.time)} · ${e.group || "全局"} · ` + (e.kind === "failover" ? `${e.from || "?"} → ${e.to || "?"}` : (e.upstream ? e.upstream + " · " : "") + e.message)).join("\n") + "\n点击打开全局事件（重要）";
+    const title = list.slice(-5).map(e => `${dateTime(e.time)} · ${e.group || "全局"} · ` + (e.kind === "failover" ? `${e.from || "?"} → ${e.to || "?"}` : (e.upstream ? e.upstream + " · " : "") + e.message)).join("\n") + "\n点击打开全局事件（重要）";
+    const keyStr = (f && other ? `${list.length} 条新换线 / 降级` : f ? `${f} 条新换线` : `${other} 条新告警`) + "\u0000" + title;
+    if (keyStr === unreadRenderKey) return;
+    unreadRenderKey = keyStr;
+    b.replaceChildren(icon("alert"), keyStr.split("\u0000")[0]); b.title = title;
   }
   $("unread").onclick = () => { $("globalGroup").value = ""; $("globalFilter").value = "state"; globalScope = null; setDrawerTab("events"); setDrawer(true); markEventsSeen(); };
+  let inflightRenderKey = "";
   function renderInflight(inf) {
-    const el = $("inflight"); el.hidden = !inf || typeof inf.global !== "number"; if (el.hidden) return;
+    const el = $("inflight"); el.hidden = !inf || typeof inf.global !== "number"; if (el.hidden) { inflightRenderKey = ""; return; }
     const busy = Object.entries(inf.per_group || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    const rk = `${inf.global}/${inf.global_limit}|${busy.map(([n, c]) => n + ":" + c).join(",")}`;
+    if (rk === inflightRenderKey) return; inflightRenderKey = rk;
     el.replaceChildren("在途 ", make("b", null, String(inf.global)), "/" + inf.global_limit); el.classList.toggle("full", inf.global_limit > 0 && inf.global >= inf.global_limit);
     el.title = "正在缓冲或转发的请求（全局上限 buffer.global_max_concurrent）；等待名额的不计入，已删除但仍在排空的服务也算在内。" + (busy.length ? "\n" + busy.map(([n, c]) => `${n}：${c} / ${inf.per_group_limit}`).join("\n") : "");
+  }
+  let pollRound = 0, lastRuntimeMin = -1, flowFreshExpiryTimer = 0;
+  function scheduleFlowFreshExpiry() {
+    clearTimeout(flowFreshExpiryTimer); flowFreshExpiryTimer = 0;
+    let earliest = Infinity; flowFresh.forEach(v => { earliest = Math.min(earliest, v.at + FLOW_FRESH_MS); });
+    if (!Number.isFinite(earliest)) return;
+    flowFreshExpiryTimer = setTimeout(() => {
+      flowFreshExpiryTimer = 0; const now = Date.now();
+      flowFresh.forEach((v, k) => { if (now - v.at >= FLOW_FRESH_MS) flowFresh.delete(k); });
+      // Once "fresh" dots expire, re-render visible flow models so fresh links settle into "recent".
+      flowViews.forEach(v => { if (v.canvas && v.canvas.isConnected && !v.pressing && !v.clickTimer) { v.sig = ""; } });
+      if (!dashboard && !settingsView) { const cur = currentGroup(); if (cur) renderFlow(cur, lastStats?.groups?.find(s => s.name === cur.name)); }
+      else if (dashboard && !settingsView) renderDashFlows($("serviceDetail"));
+      scheduleFlowFreshExpiry();
+    }, Math.max(200, earliest - Date.now() + 60));
   }
   async function poll() {
     if (inflight) return inflight;
     inflight = (async () => {
       try {
-        const st = await api("/status"), restart = startedAt && startedAt !== st.started_at; startedAt = st.started_at; lastStatus = st;
+        const st = await api("/status"), restart = !!(startedAt && startedAt !== st.started_at); startedAt = st.started_at; lastStatus = st;
         if (restart) { requestErrorSeen.clear(); probeSeen.clear(); } observeStatus(st);
         try { lastStats = await api("/stats"); } catch (e) { lastStats = null; }
-        observeFlows(lastStats, restart);
+        observeFlows(lastStats, restart); scheduleFlowFreshExpiry();
         try { await pullStateEvents(st.last_seq || 0, restart); } catch (_) {}
-        if (!groups().some(g => g.name === selected)) { selected = groups()[0]?.name || null; if (!selected) dashboard = true; }
-        $("version").textContent = st.version || "—"; $("uptime").textContent = duration(st.uptime_seconds); renderInflight(st.inflight);
+        if (!groups().some(g => g.name === selected)) { selected = groups()[0]?.name || null; if (!selected && !settingsView) dashboard = true; }
+        setText($("version"), st.version || "—"); setText($("uptime"), duration(st.uptime_seconds)); renderInflight(st.inflight);
         updateConnection(true, "已连接");
         if (!configRevisionChecked || (!configSnapshot.revision && !revisionProbeInflight)) {
           configRevisionChecked = true; revisionProbeInflight = true;
-          readConfig().then(() => { revisionProbeInflight = false; renderServices(); renderDetail(); }).catch(() => { revisionProbeInflight = false; });
+          readConfig().then(() => { revisionProbeInflight = false; renderServices(); if (!settingsView) renderDetail(); }).catch(() => { revisionProbeInflight = false; });
         }
-        if (connectionNotice) { notice(""); connectionNotice = false; } renderServices(); renderDetail();
+        if (connectionNotice) { notice(""); connectionNotice = false; }
+        renderServices();
+        if (!settingsView) renderDetail();
         if (!dashboard && !settingsView) refreshThreshold(restart);
-        try { await pullEvents(st.last_seq || 0, restart); await pullGlobalEvents(st.last_seq || 0,restart); renderRuntime(); } catch (e) { $("eventCount").textContent = "事件读取失败：" + e.message; }
+        // Service events only render on the service page; global events only while the drawer is open on the events tab.
+        if (!dashboard && !settingsView) { try { await pullEvents(st.last_seq || 0, restart); } catch (e) { $("eventCount").textContent = "事件读取失败：" + e.message; } }
+        if (drawerOpen) {
+          try {
+            if (drawerTab === "events") await pullGlobalEvents(st.last_seq || 0, restart);
+            else if (drawerTab === "runtime") { const rmin = Math.floor(nowMs() / 60e3); if (restart || pollRound % 15 === 0 || rmin !== lastRuntimeMin) { lastRuntimeMin = rmin; renderRuntime(); } }
+          } catch (_) {}
+        }
+        renderGroupPicker();
+        pollRound++;
       } catch (e) {
-        connectionNotice = true; const failure = connectionFailure(e); updateConnection(false, failure.label); notice(failure.notice, failure.bad); renderDetail();
+        connectionNotice = true; const failure = connectionFailure(e); updateConnection(false, failure.label); notice(failure.notice, failure.bad);
+        if (!settingsView) renderDetail();
       }
     })().finally(() => { inflight = null; }); return inflight;
   }
@@ -1525,57 +1832,259 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (n("unknown")) return { cls: "unknown", text: "待测试", title: "尚无线路完成测试" };
     return { cls: "unhealthy", text: "已降级", title: "所有启用线路均已降级；仍会按优先级兜底尝试" };
   }
-  function renderDashboard() {
-    const host = $("serviceDetail"), signature = JSON.stringify([groups(), lastStats, connected, mutationBusy, attentionItems().map(a => a.key), Math.floor(Date.now() / 60e3)]);
-    if (detailName === "__dashboard" && dashMain.dataset.signature === signature) { renderDashFlows(host); return; }
-    // Avoid replacing an open sort picker while polling.
-    if (detailName === "__dashboard" && document.activeElement?.id === "serviceSort") { renderDashFlows(host); return; }
-    // Only the upper part is rebuilt; the flow section after it stays attached so its
-    // hover state and dot animations survive polls.
-    if (detailName !== "__dashboard") { parkSettings(); host.replaceChildren(dashMain); cards = new Map(); }
-    const root = dashMain; detailName = "__dashboard"; root.dataset.signature = signature; root.replaceChildren(); $("breadcrumb").textContent = "全局仪表盘";
-    const heading = make("div", "dashboard-heading"); heading.append(make("h1", null, "全局仪表盘")); root.append(heading);
-    if (!groups().length) {
-      dashFlow?.section.remove();
-      const empty = make("div", "empty flow-empty");
-      empty.append(make("h2", null, "接入第一个服务"), make("p", null, "先填你现在用的地址，再把生成的本机地址填回工具。"), button("添加服务", "primary", () => openQuickService()), button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)));
-      root.append(empty); return;
-    }
-    const selRow = make("div", "dashboard-summary"), select = make("select"); select.id = "serviceSort"; select.setAttribute("aria-label", "服务排序");
-    [["config","配置顺序"],["recent","最近调用"],["volume","请求量"]].forEach(([value,text]) => { const o = make("option", null, text); o.value = value; select.append(o); }); select.value = panelSort; select.disabled = !connected || mutationBusy;
+  function attentionSummary() {
+    const items = attentionItems();
+    const bySvc = new Map();
+    items.forEach(a => { if (!bySvc.has(a.key.split(":")[1])) bySvc.set(a.key.split(":")[1], a); });
+    return { items, bySvc };
+  }
+  function routeResultSummary(u) {
+    // Distinguish probe state from real request results: green probes do not imply business responses succeeded.
+    const total = (u.requests_ok || 0) + (u.requests_failed || 0), pf = u.probe_window?.failed || 0;
+    return { reqText: total ? `${u.requests_ok || 0} 成功 · ${u.requests_failed || 0} 失败` : "尚无请求", total, pf, cls: (u.requests_failed || 0) > 0 ? "bad" : "" };
+  }
+  function serviceReqText(st) {
+    // Use server-audited service counters only. Explicit 0 stays 0; missing fields say unknown.
+    if (!st || typeof st.total !== "number" || typeof st.failed !== "number") return { text: "请求计数未知", bad: false };
+    const total = st.total, failed = st.failed;
+    if (total === 0 && failed === 0) return { text: "0 次请求", bad: false };
+    if (failed > 0) return { text: `${total} 次中 ${failed} 次失败`, bad: true };
+    return { text: `${total} 次请求`, bad: false };
+  }
+  function overviewItemModel() {
+    return groups().map(g => {
+      const st = (lastStats?.groups || []).find(s => s.name === g.name) || null;
+      const sum = serviceSummary(g, st), ups = g.upstreams || [];
+      const req = serviceReqText(st);
+      const pfTotal = ups.reduce((n, u) => n + (u.probe_window?.failed ?? 0), 0);
+      const lastReqAt = st?.last_request_at || ups.map(u => u.last_request_at).filter(hasTime).sort().at(-1);
+      return { g, st, sum, ups, reqText: req.text, reqBad: req.bad, pfTotal, lastReqAt };
+    });
+  }
+  function overviewSignature(items) {
+    // Only user-visible, non-clock-drift data: never include probe_window.since or wall-clock buckets.
+    return JSON.stringify([
+      overviewLayout, panelSort, orderAdjustMode, !!stagedOrder?.length, canWriteConfig(), connected, mutationBusy, settingsView, dashboard,
+      openOverviewKey(items),
+      attentionItems().map(a => [a.key, a.dot]),
+      items.map(({ g, st, sum, ups, reqText, reqBad, pfTotal }) => [
+        g.name, g.listen, g.comment || "", g.active, sum.cls, sum.text, ups.length,
+        st?.total ?? null, st?.success ?? null, st?.failed ?? null, st?.failover ?? null, st?.canceled ?? null, st?.last_request_at ?? "",
+        g.request_buckets || null, reqText, reqBad, pfTotal,
+        ups.map(u => [u.name, u.priority, u.status, u.class, u.reach, effectiveEnabled(u), isConfigEnabled(u), u.requests_ok || 0, u.requests_failed || 0, u.failovers_out || 0, u.probe_window?.failed || 0, u.probe_window?.total || 0, hasTime(u.last_probe_at) ? 1 : 0, u.last_probe_error ? 1 : 0, u.kind || "", insecureRoute(u)])
+      ])
+    ]);
+  }
+  function openOverviewKey() { return [...openOverviewRows].sort().join("\u0000"); }
+  function setOverviewLayout(mode) {
+    if (!["list", "cards"].includes(mode)) return;
+    overviewLayout = mode; preferences.write("overviewLayout", mode);
+    const ovSel = $("setting-overviewLayout"); if (ovSel) ovSel.value = overviewLayout;
+    if (settingsView || !dashboard) return; // Never tear down settings page or switch routes for a local preference
+    dashOvSig = ""; renderDashboard();
+  }
+  let dashOvSig = "", dashHeadSig = "", attentionDomSig = "";
+  const dashNodes = {};
+  function ensureDashShell() {
+    if (dashNodes.shell) return;
+    const root = dashMain; root.replaceChildren(); root.classList.add("ov-root");
+    const head = make("div", "ov-head ov-controls-head");
+    head.append(make("h1", null, "概览"));
+    const styleSwitch = make("div", "segmented ov-style"); styleSwitch.id = "overviewStyle"; styleSwitch.setAttribute("role", "group"); styleSwitch.setAttribute("aria-label", "概览风格");
+    [["list", "列表"], ["cards", "卡片"]].forEach(([mode, text]) => {
+      const b = button(text, null, () => setOverviewLayout(mode)); b.dataset.layout = mode; b.dataset.fkey = "layout:" + mode; styleSwitch.append(b);
+    });
+    const controls = make("div", "ov-controls"), select = make("select"); select.id = "serviceSort"; select.setAttribute("aria-label", "服务排序");
+    [["config","配置顺序"],["recent","最近调用"],["volume","请求量"]].forEach(([value,text]) => { const o = make("option", null, text); o.value = value; select.append(o); });
     select.title = "三种查看排序都只影响当前浏览器，不写配置文件";
-    select.onchange = () => { panelSort=select.value;preferences.write("sort",panelSort); renderServices(); renderDashboard(); };
-    heading.append(make("span", "spacer"), make("label", "muted", "服务排序（仅本浏览器）"), select);
+    select.onchange = () => { panelSort = select.value; preferences.write("sort", panelSort); renderServices(); dashOvSig = ""; dashHeadSig = ""; renderDashboard(); };
+    const sortLabel = make("label", null, "排序"); sortLabel.htmlFor = "serviceSort";
     const writeSort = button("调整共享顺序", "quiet small", () => {
       if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再保存服务顺序。", true); return; }
       confirmDialog({
         title: "手动调整共享服务顺序",
         copy: "其他使用配置顺序的窗口也会按此排列。平时切换「配置顺序 / 最近调用 / 请求量」只看当前浏览器，不会写配置。",
         okText: "开始调整", danger: false,
-        onOk: async () => { panelSort = "config"; preferences.write("sort", "config"); renderServices(); renderDashboard(); notice("已切到配置顺序；用卡片或侧栏调整顺序后，点顶部「保存服务顺序」生效"); }
+        onOk: async () => { orderAdjustMode = true; panelSort = "config"; preferences.write("sort", "config"); renderServices(); dashOvSig = ""; dashHeadSig = ""; renderDashboard(); notice("调整顺序只在当前窗口预览，确认后点顶部「保存服务顺序」写入"); }
       });
     });
-    writeSort.id = "editSharedOrder"; writeSort.disabled = !canWriteConfig() || mutationBusy;
-    heading.append(writeSort);
-    syncStagedBar();
-    const summary = make("div", "dashboard-summary"), figure = (n, unit) => { const e = make("span"); e.append(make("b", null, n), " " + unit); return e; };
-    summary.append(figure(lastStats?.service_count ?? groups().length, "个服务"), figure(lastStats?.line_count ?? 0, "条线路"), figure(lastStats?.event_count ?? 0, "条保留事件"), make("span", null, "计数为本次进程累计")); root.append(summary);
-    renderAttention(root);
-    const grid = make("div", "dashboard-grid"); root.append(grid);
-    groups().forEach((g, i) => {
-      const st = lastStats?.groups?.find(s => s.name === g.name), card = make("article", "dashboard-card"), sum = serviceSummary(g, st);
-      const head = make("div", "card-head"), title = make("h2", null, g.name), line = make("p", "card-line"); title.title = g.name;
-      const pill = make("span", "pill " + sum.cls, sum.text); pill.title = sum.title; head.append(title, pill);
-      line.append("当前线路 · ", make("b", null, g.active || "暂无符合健康期望的线路")); line.title = line.textContent;
-      card.append(head, make("p", "mono", g.listen), line);
-      const stats = make("dl", "stats"); [["总请求",st?.total],["成功",st?.success],["失败",st?.failed],["换线",st?.failover]].forEach(([label, value]) => { const wrap = make("div"); wrap.append(make("dt", null, label), make("dd", null, value ?? "—")); stats.append(wrap); }); card.append(stats);
-      if (Array.isArray(g.request_buckets)) { const tr = make("div", "trend"), sp = spark(g.request_buckets, 60, "近 60 分钟"); tr.append(make("span", null, "近 60 分钟"), sp.el, make("span", null, sp.bad ? `${sp.ok + sp.bad} 次 · 失败 ${sp.bad}` : `${sp.ok} 次`)); card.append(tr); }
-      const tools = make("div", "route-bottom"); tools.append(button("查看线路", null, () => selectView(g.name)), make("span", "spacer"));
-      if (panelSort === "config") { const ord = stagedOrder?.length ? stagedOrder : groups().map(x => x.name); const up = iconButton("up", "服务上移 " + g.name, () => moveService(g.name, ord[ord.indexOf(g.name)-1], true)), down = iconButton("down", "服务下移 " + g.name, () => moveService(g.name, ord[ord.indexOf(g.name)+1], true)); up.disabled = i === 0 || mutationBusy || !canWriteConfig(); down.disabled = i === groups().length-1 || mutationBusy || !canWriteConfig(); const order = make("div", "order"); order.title = "调整顺序只在本窗口预览，点「保存服务顺序」才写入配置"; order.append(up, down); tools.append(order); }
+    writeSort.id = "editSharedOrder";
+    const adjustBtn = button("调整顺序", "quiet small", () => {
+      if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再调整顺序。", true); return; }
+      orderAdjustMode = !orderAdjustMode;
+      if (orderAdjustMode) { panelSort = "config"; preferences.write("sort", "config"); }
+      renderServices(); dashOvSig = ""; dashHeadSig = ""; renderDashboard();
+    });
+    adjustBtn.id = "toggleOrderAdjust"; adjustBtn.title = "进入或退出顺序调整模式（只改本窗口预览，保存后才写入）";
+    const addBtn = button("添加服务", "primary small", () => openQuickService()); addBtn.id = "ovAddService";
+    controls.append(sortLabel, select, adjustBtn, writeSort, addBtn);
+    dashNodes.adjustBtn = adjustBtn;
+    head.append(styleSwitch, controls);
+    const summary = make("div", "ov-summary"); summary.id = "ovSummary";
+    const attnSlot = make("div", "ov-attention-slot"); attnSlot.id = "ovAttentionSlot";
+    const collection = make("div"); collection.id = "ovCollection";
+    root.append(head, summary, attnSlot, collection);
+    dashNodes.shell = root; dashNodes.styleSwitch = styleSwitch; dashNodes.head = head; dashNodes.summary = summary; dashNodes.attnSlot = attnSlot; dashNodes.collection = collection; dashNodes.select = select; dashNodes.writeSort = writeSort; dashNodes.addBtn = addBtn;
+  }
+  function renderDashboard() {
+    if (settingsView) return; // Settings owns #serviceDetail; never overwrite it with overview DOM
+    const host = $("serviceDetail");
+    ensureDashShell();
+    if (dashMain.parentNode !== host) { parkSettings(); host.replaceChildren(dashMain); cards = new Map(); }
+    detailName = "__dashboard"; $("breadcrumb").textContent = "概览";
+    const items = overviewItemModel(), att = attentionSummary();
+    const headSig = JSON.stringify([overviewLayout, panelSort, orderAdjustMode, connected, mutationBusy, canWriteConfig()]);
+    if (dashHeadSig !== headSig || !dashNodes.styleSwitch.isConnected) {
+      dashHeadSig = headSig;
+      dashNodes.styleSwitch.querySelectorAll("button").forEach(b => { const on = b.dataset.layout === overviewLayout; b.setAttribute("aria-pressed", String(on)); b.classList.toggle("active", on); });
+      dashNodes.select.value = panelSort; dashNodes.select.disabled = !connected || mutationBusy;
+      dashNodes.writeSort.disabled = !canWriteConfig() || mutationBusy;
+      dashNodes.addBtn.disabled = !connected || mutationBusy;
+      if (dashNodes.adjustBtn) { dashNodes.adjustBtn.textContent = orderAdjustMode ? "退出调整" : "调整顺序"; dashNodes.adjustBtn.setAttribute("aria-pressed", String(orderAdjustMode)); }
+    }
+    const summarySig = JSON.stringify([items.length, lastStats?.line_count, items.reduce((n, it) => n + it.ups.length, 0)]);
+    if (dashNodes.summary.dataset.sig !== summarySig) {
+      dashNodes.summary.dataset.sig = summarySig;
+      const figure = (n, unit) => { const e = make("span"); e.append(make("b", null, n), " " + unit); return e; };
+      dashNodes.summary.replaceChildren(figure(lastStats?.service_count ?? items.length, "个服务"), figure(lastStats?.line_count ?? items.reduce((n, it) => n + it.ups.length, 0), "条线路"));
+    }
+    // Attention block: only touch DOM when visible issue entries actually change (ignore clock-only churn).
+    const attnSig = JSON.stringify(att.items.map(a => [a.key, a.dot, a.title, a.why]));
+    if (attnSig !== attentionDomSig) {
+      attentionDomSig = attnSig; replacePreservingFocus(dashNodes.attnSlot, []);
+      if (att.items.length && items.length) renderAttention(dashNodes.attnSlot, att.items);
+    }
+    if (!items.length) {
+      // Zero-service state: hide sort, shared-order, layout controls and summary counts entirely.
+      if (dashNodes.head.parentNode === dashMain) dashMain.removeChild(dashNodes.head);
+      if (dashNodes.summary.parentNode === dashMain) dashMain.removeChild(dashNodes.summary);
+      if (dashNodes.attnSlot.parentNode === dashMain) dashMain.removeChild(dashNodes.attnSlot);
+      dashNodes.collection.dataset.mode = "empty";
+      const emptySig = String(!connected) + String(mutationBusy);
+      if (dashNodes.collection.dataset.emptySig !== emptySig) {
+        dashNodes.collection.dataset.emptySig = emptySig;
+        const empty = make("div", "empty flow-empty"); empty.id = "overviewEmpty";
+        const addQuick = button("添加服务", "primary", () => openQuickService()); addQuick.disabled = !connected || mutationBusy;
+        const onlyLocal = button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)); onlyLocal.disabled = !connected || mutationBusy;
+        const btnRow = make("div", "migration-actions"); btnRow.style.justifyContent = "center"; btnRow.append(addQuick, onlyLocal);
+        empty.append(make("h2", null, "接入第一个服务"), make("p", null, "先填你现在用的地址，再把生成的本机地址填回工具。"), btnRow);
+        replacePreservingFocus(dashNodes.collection, [empty]);
+      }
+      dashFlow?.section.remove();
+      return;
+    }
+    if (dashNodes.head.parentNode !== dashMain) dashMain.insertBefore(dashNodes.head, dashNodes.collection);
+    if (dashNodes.summary.parentNode !== dashMain) dashMain.insertBefore(dashNodes.summary, dashNodes.attnSlot);
+    if (dashNodes.attnSlot.parentNode !== dashMain) dashMain.insertBefore(dashNodes.attnSlot, dashNodes.collection);
+    dashNodes.collection.dataset.emptySig = "";
+    dashNodes.collection.dataset.mode = overviewLayout;
+    const sig = overviewSignature(items);
+    if (sig !== dashOvSig || !dashNodes.collection.firstChild) {
+      dashOvSig = sig;
+      const list = groups();
+      replacePreservingFocus(dashNodes.collection, [overviewLayout === "cards" ? buildOverviewCards(items, list) : buildOverviewList(items, list, att)]);
+    }
+    renderDashFlows(host);
+  }
+  function moveServiceUpDown(g, list, delta) {
+    const ord = (stagedOrder?.length ? stagedOrder : list.map(x => x.name)).slice();
+    const i = ord.indexOf(g.name), j = i + delta;
+    if (i < 0 || j < 0 || j >= ord.length) return;
+    moveService(g.name, ord[j], true);
+  }
+  function buildOverviewList(items, list) {
+    const wrap = make("div", "ov-list"); wrap.setAttribute("role", "list"); wrap.setAttribute("aria-label", "服务列表");
+    items.forEach(({ g, st, sum, ups, reqText, reqBad, pfTotal, lastReqAt }) => {
+      const open = openOverviewRows.has(g.name);
+      const row = make("div", "ov-row" + (open ? " open" : "")); row.setAttribute("role", "listitem"); row.dataset.svc = g.name;
+      const line = make("div", "ov-row-line");
+      const main = button(null, "ov-row-main", () => toggleOverviewRow(g.name));
+      main.setAttribute("aria-expanded", String(open)); main.dataset.fkey = "row:" + g.name;
+      main.setAttribute("aria-label", `${g.name}，${sum.text}，${reqText}，${open ? "收起线路摘要" : "展开线路摘要"}`);
+      const idBox = make("span", "ov-row-id"), nameLine = make("strong", null, g.name), sub = make("small", null, g.comment || g.listen || "");
+      idBox.append(nameLine, sub);
+      const pref = make("span", "ov-row-pref"), prefMain = make("span", null, g.active || "暂无默认首选"), prefSub = make("small", null, sum.text + " · " + (ups.length ? ups.length + " 条线路" : "待添加线路"));
+      pref.append(prefMain, prefSub);
+      const res = make("span", "ov-row-res"), pill = make("span", "pill " + sum.cls, sum.text); pill.title = sum.title;
+      res.append(pill, make("span", reqBad ? "bad" : "", reqText));
+      main.append(idBox, pref, res);
+
+      // Independent right-hand column: time/attention note + always-visible 详情 entry; no overlap with main.
+      const side = make("div", "ov-row-side");
+      const note = make("span", "ov-row-note");
+      const issues = attentionItems().filter(a => a.key.split(":")[1] === g.name);
+      const noteText = issues.length ? issues[0].why : (lastReqAt ? "最近请求 " + ago(lastReqAt) : (pfTotal ? `近 1 小时探针失败 ${pfTotal} 次` : "暂无请求"));
+      note.append(make("span", null, noteText)); note.title = noteText;
+      note.classList.toggle("bad", issues.some(i => i.dot === "unhealthy"));
+      note.classList.toggle("attn", !!issues.length && !issues.some(i => i.dot === "unhealthy"));
+      const detailBtn = button("详情", "ov-open-btn", e => { e?.stopPropagation?.(); selectView(g.name); }, "查看服务详情 " + g.name);
+      detailBtn.dataset.fkey = "open:" + g.name;
+      side.append(note, detailBtn);
+      if (orderAdjustMode && panelSort === "config") {
+        const ord = stagedOrder?.length ? stagedOrder : list.map(x => x.name), oi = ord.indexOf(g.name);
+        const tools = make("div", "ov-order-tools");
+        const up = iconButton("up", "服务上移 " + g.name, () => moveServiceUpDown(g, list, -1)), down = iconButton("down", "服务下移 " + g.name, () => moveServiceUpDown(g, list, 1));
+        up.dataset.fkey = "up:" + g.name; down.dataset.fkey = "down:" + g.name;
+        up.disabled = oi <= 0 || mutationBusy || !canWriteConfig() || cfgDirty; down.disabled = oi < 0 || oi >= ord.length - 1 || mutationBusy || !canWriteConfig() || cfgDirty;
+        tools.append(up, down); side.append(tools);
+      }
+      line.append(main, side);
+      row.append(line);
+      if (open) row.append(buildOverviewRowDetail(g, ups, sum));
+      wrap.append(row);
+    });
+    return wrap;
+  }
+  function orderBox(up, down, target) { const box = make("div", "order"); box.title = "调整顺序只在本窗口预览，点「保存服务顺序」才写入配置"; box.append(up, down); target.append(box); }
+  function toggleOverviewRow(name) {
+    if (openOverviewRows.has(name)) openOverviewRows.delete(name); else openOverviewRows.add(name);
+    dashOvSig = ""; renderDashboard();
+  }
+  function buildOverviewRowDetail(g, ups, sum) {
+    const box = make("div", "ov-row-detail");
+    if (!ups.length) box.append(make("p", "muted", "还没有线路。进入服务详情添加第一条线路。"));
+    else {
+      const list = make("div", "ov-mini-routes");
+      ups.slice(0, 6).forEach(u => {
+        const p = probePresentation(u), r = routeResultSummary(u), item = make("div", "ov-mini-route");
+        const nm = make("span", "r-name", u.name), pill = make("span", "pill " + p.cls, p.text), url = make("span", "r-url mono", u.url || "");
+        item.append(nm, pill, url, make("span", r.cls, r.reqText), make("span", "muted", "换出 " + (u.failovers_out || 0)));
+        list.append(item);
+      });
+      if (ups.length > 6) list.append(make("p", "muted", `其余 ${ups.length - 6} 条线路请进入服务详情查看`));
+      box.append(list);
+    }
+    const foot = make("div", "ov-row-detail-foot");
+    foot.append(button("进入服务详情", "primary small", () => selectView(g.name)), button("复制本地地址", "quiet small", async () => {
+      try { await navigator.clipboard.writeText("http://" + g.listen); notice("已复制本地地址"); } catch (e) { notice("复制失败：" + e.message, true); }
+    }), button("测试首条线路", "quiet small", () => { if (ups[0]) { selectView(g.name).then(() => routeAction("probe", g.name, ups[0].name)); } }));
+    foot.lastChild.disabled = !ups.length || !connected || mutationBusy;
+    box.append(foot);
+    return box;
+  }
+  function buildOverviewCards(items, list) {
+    const grid = make("div", "dashboard-grid ov-card-grid");
+    items.forEach(({ g, st, sum, ups }) => {
+      const card = make("article", "dashboard-card overview-card"); card.dataset.svc = g.name;
+      const head = make("div", "card-head"), title = make("h2", null, g.name), pill = make("span", "pill " + sum.cls, sum.text);
+      title.title = g.name; pill.title = sum.title; head.append(title, pill);
+      const line = make("p", "card-line"); line.append("默认首选 · ", make("b", null, g.active || "暂无"));
+      const prefNote = make("div", "ov-card-pref"); prefNote.append("本机地址 ", make("span", "mono", g.listen || ""), make("small", null, sum.text + " · " + ups.length + " 条线路"));
+      card.append(head, line, prefNote);
+      const stats = make("dl", "stats"); [["请求", st.total], ["成功", st.success], ["失败", st.failed], ["换线", st.failover]].forEach(([label, value]) => { const wrap = make("div"); wrap.append(make("dt", null, label), make("dd", null, value ?? "—")); stats.append(wrap); }); card.append(stats);
+      if (Array.isArray(g.request_buckets) && g.request_buckets.length) { const tr = make("div", "trend"), sp = spark(g.request_buckets, 60, "近 60 分钟"); tr.append(make("span", null, "近 60 分钟"), sp.el, make("span", null, sp.bad ? `${sp.ok + sp.bad} 次 · 失败 ${sp.bad}` : `${sp.ok} 次`)); card.append(tr); }
+      const tools = make("div", "route-bottom"), viewBtn = button("查看线路", null, () => selectView(g.name));
+      viewBtn.dataset.fkey = "card-view:" + g.name; tools.append(viewBtn, make("span", "spacer"));
+      if (orderAdjustMode && panelSort === "config") {
+        const ord = stagedOrder?.length ? stagedOrder : list.map(x => x.name), oi = ord.indexOf(g.name);
+        const up = iconButton("up", "服务上移 " + g.name, () => moveServiceUpDown(g, list, -1)), down = iconButton("down", "服务下移 " + g.name, () => moveServiceUpDown(g, list, 1));
+        up.dataset.fkey = "card-up:" + g.name; down.dataset.fkey = "card-down:" + g.name;
+        up.disabled = oi <= 0 || mutationBusy || !canWriteConfig() || cfgDirty; down.disabled = oi < 0 || oi >= ord.length - 1 || mutationBusy || !canWriteConfig() || cfgDirty;
+        orderBox(up, down, tools);
+      }
       card.append(tools); grid.append(card);
     });
-    root.append(make("p", "page-foot", "配置顺序可拖动左侧服务列表，或使用卡片上下移。最近调用按入站时间；计数为本次运行，趋势为近 60 分钟，重启清零。"));
-    renderDashFlows(host);
+    return grid;
   }
   const dashMain = make("div");
   // "需要注意": only rendered when something needs a look. Everything comes from the
@@ -1602,11 +2111,11 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     groups().forEach(g => (g.upstreams || []).forEach(u => { if (insecureRoute(u)) out.push({ key: "insecure:" + key(g.name, u.name), rank: 3, dot: "warn", title: g.name + " · " + u.name, why: "未验证服务器身份（tls_insecure_skip_verify）", go: () => openRoute(g.name, u.name) }); }));
     return out.sort((a, b) => a.rank - b.rank);
   }
-  function renderAttention(root) {
-    const items = attentionItems(); if (!items.length) return;
+  function renderAttention(root, presetItems) {
+    const items = presetItems || attentionItems(); if (!items.length) return;
     const section = make("section", "attention-section"), heading = make("div", "section-heading"), title = make("h2", null, "需要注意"), list = make("div", "attention"); title.id = "attentionTitle"; section.setAttribute("aria-labelledby", title.id);
     heading.append(title, make("span", "caption", `${items.length} 项 · 换线次数取自保留的事件`)); section.append(heading, list);
-    items.forEach(a => { const b = button(null, null, a.go); b.append(make("span", "dot " + a.dot), make("b", null, a.title), make("span", "why", a.why), make("span", "go", "›")); b.title = a.title + " · " + a.why; list.append(b); });
+    items.forEach(a => { const b = button(null, null, a.go); b.dataset.fkey = "attn:" + a.key; b.append(make("span", "dot " + a.dot), make("b", null, a.title), make("span", "why", a.why), make("span", "go", "›")); b.title = a.title + " · " + a.why; list.append(b); });
     root.append(section);
   }
   let drawerOpen=preferences.read("drawerOpen",false),drawerHeight=preferences.read("drawerHeight",300),drawerRestore=preferences.read("drawerRestore",300),drawerTab=preferences.read("drawerTab","events"),globalEvents=[],globalSeq=0,globalScope=null;
@@ -1615,9 +2124,31 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   function drawerMax(){const toolbar=document.querySelector(".toolbar")?.getBoundingClientRect().height||52,status=$("statusbar").getBoundingClientRect().height||36;return Math.max(DRAWER_MIN,innerHeight-toolbar-status-8);}
   function drawerIsMax(){return drawerHeight>=drawerMax()-4;}
   function syncDrawerChrome(){const max=drawerIsMax(),b=$("drawerMax");b.replaceChildren(icon(max?"restore":"maximize"));b.setAttribute("aria-label",max?"还原全局面板高度":"最大化全局面板");b.title=max?"还原高度（双击把手同效）":"最大化（双击把手同效）";}
-  function setDrawer(open){drawerOpen=open;$("globalDrawer").hidden=!open;$("globalDrawer").style.height=Math.min(Math.max(drawerHeight,DRAWER_MIN),drawerMax())+"px";$("drawerToggleText").textContent=open?"收起全局面板":"展开全局面板";$("drawerToggle").setAttribute("aria-expanded",String(open));preferences.write("drawerOpen",open);syncDrawerChrome();if(open)pullGlobalEvents(lastStatus?.last_seq||0,false);renderUnread();}
+  function setDrawer(open){
+    const wasOpen = drawerOpen; drawerOpen = open;
+    $("globalDrawer").hidden = !open;
+    if (open) {
+      $("globalDrawer").style.height = Math.min(Math.max(drawerHeight, DRAWER_MIN), drawerMax()) + "px";
+      setDrawerTabChrome(drawerTab);
+      if (!wasOpen) { globalRenderSig = ""; pullGlobalEvents(lastStatus?.last_seq || 0, false); }
+      if (drawerTab === "runtime") { renderRuntime(true); renderGroupPicker(true); }
+    }
+    $("drawerToggleText").textContent = open ? "收起全局面板" : "展开全局面板";
+    $("drawerToggle").setAttribute("aria-expanded", String(open));
+    preferences.write("drawerOpen", open); syncDrawerChrome(); renderUnread();
+  }
   function toggleDrawerMax(){if(drawerIsMax()){drawerHeight=Math.min(drawerRestore,drawerMax()-40);}else{drawerRestore=drawerHeight;preferences.write("drawerRestore",drawerRestore);drawerHeight=drawerMax();}preferences.write("drawerHeight",drawerHeight);setDrawer(true);}
-  function setDrawerTab(tab){drawerTab=tab;preferences.write("drawerTab",tab);$("globalEventBody").hidden=tab!=="events";$("runtimeBody").hidden=tab!=="runtime";$("drawerEventsTab").setAttribute("aria-pressed",String(tab==="events"));$("drawerRuntimeTab").setAttribute("aria-pressed",String(tab==="runtime"));renderUnread();["globalGroup","globalFilter","globalSearch","globalFollow"].forEach(id=>$(id).closest("label")?$(id).closest("label").hidden=tab!=="events":$(id).hidden=tab!=="events");renderRuntime();}
+  function setDrawerTabChrome(tab){
+    $("globalEventBody").hidden = tab !== "events"; $("runtimeBody").hidden = tab !== "runtime";
+    $("drawerEventsTab").setAttribute("aria-pressed", String(tab === "events")); $("drawerRuntimeTab").setAttribute("aria-pressed", String(tab === "runtime"));
+    ["globalGroup","globalFilter","globalSearch","globalFollow"].forEach(id => { const lab = $(id)?.closest("label"); if (lab) lab.hidden = tab !== "events"; else if ($(id)) $(id).hidden = tab !== "events"; });
+  }
+  function setDrawerTab(tab){
+    drawerTab = tab; preferences.write("drawerTab", tab); setDrawerTabChrome(tab); renderUnread();
+    if (!drawerOpen) return;
+    if (tab === "events") { pullGlobalEvents(lastStatus?.last_seq || 0, false); }
+    else if (tab === "runtime") { renderRuntime(true); renderGroupPicker(true); }
+  }
   $("drawerToggle").onclick=()=>setDrawer(!drawerOpen);$("drawerClose").onclick=()=>{setDrawer(false);$("drawerToggle").focus()};$("drawerMax").onclick=toggleDrawerMax;$("drawerEventsTab").onclick=()=>setDrawerTab("events");$("drawerRuntimeTab").onclick=()=>setDrawerTab("runtime");
   $("statusbar").addEventListener("click",e=>{if(e.target===$("statusbar"))setDrawer(!drawerOpen)});
   window.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="j"){e.preventDefault();setDrawer(!drawerOpen)}else if(e.key==="Escape"&&$("globalDrawer").contains(document.activeElement)){setDrawer(false);$("drawerToggle").focus()}});
@@ -1627,11 +2158,12 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   // reader has scrolled up (or follow is off), new events only bump a floating counter.
   let globalUnseen=0;const newEventsBar=make("div","new-events"),newEventsButton=button(null,null,()=>{const body=$("globalEventBody");body.scrollTop=body.scrollHeight;globalUnseen=0;newEventsBar.hidden=true});newEventsBar.append(newEventsButton);newEventsBar.hidden=true;$("globalEventBody").append(newEventsBar);
   $("globalEventBody").addEventListener("scroll",()=>{const body=$("globalEventBody");if(globalUnseen&&body.scrollTop+body.clientHeight>=body.scrollHeight-8){globalUnseen=0;newEventsBar.hidden=true}});
-  function renderGlobalEvents(added=0){const root=$("globalEvents"),body=$("globalEventBody"),near=body.scrollTop+body.clientHeight>=body.scrollHeight-8,top=body.scrollTop,term=$("globalSearch").value.toLowerCase();root.replaceChildren();globalEvents.filter(e=>!term||[e.group,e.upstream,e.message].join(" ").toLowerCase().includes(term)).forEach(e=>{const row=make("div","event "+(e.kind==="failover"?"failover ":"")+e.level),time=make("time",null,dateTime(e.time));const group=button((eventText[e.kind]||e.kind)+(e.group?" · "+e.group:""),"event-kind",()=>e.group&&selectView(e.group));group.title=e.group?"跳到服务 "+e.group:"";time.title=e.timestamp||e.time;const ot=eventOutcomeTag(e),oa=eventOutcomeAdvice(e);row.append(time,group,make("span","event-message",(e.upstream?e.upstream+" · ":"")+(e.message||"")+(ot&&!(e.outcome==="result_unknown"&&String(e.message||"").includes("处理结果未知"))?" ["+ot+"]":"")+(oa?" · "+oa:"")));root.append(row)});if(!root.children.length)root.append(make("div","empty","当前缓冲内没有匹配事件"));
+  let globalRenderSig = "";
+  function renderGlobalEvents(added=0,force=false){const root=$("globalEvents"),body=$("globalEventBody"),near=body.scrollTop+body.clientHeight>=body.scrollHeight-8,top=body.scrollTop,term=$("globalSearch").value.toLowerCase();if(!drawerOpen||drawerTab!=="events")return;const sig=JSON.stringify([term,$("globalGroup").value,$("globalFilter").value,globalEvents.map(e=>e.seq),globalEvents.length?globalEvents[globalEvents.length-1].message:""]);if(!force&&sig===globalRenderSig){if(!added)return;}globalRenderSig=sig;const focusIdx=root.contains(document.activeElement)?Array.from(root.querySelectorAll(".event-kind")).indexOf(document.activeElement):-1;root.replaceChildren();globalEvents.filter(e=>!term||[e.group,e.upstream,e.message].join(" ").toLowerCase().includes(term)).forEach(e=>{const row=make("div","event "+(e.kind==="failover"?"failover ":"")+e.level),time=make("time",null,dateTime(e.time));const group=button((eventText[e.kind]||e.kind)+(e.group?" · "+e.group:""),"event-kind",()=>e.group&&selectView(e.group));group.title=e.group?"跳到服务 "+e.group:"";time.title=e.timestamp||e.time;const ot=eventOutcomeTag(e),oa=eventOutcomeAdvice(e);row.append(time,group,make("span","event-message",(e.upstream?e.upstream+" · ":"")+(e.message||"")+(ot&&!(e.outcome==="result_unknown"&&String(e.message||"").includes("处理结果未知"))?" ["+ot+"]":"")+(oa?" · "+oa:"")));root.append(row)});if(!root.children.length)root.append(make("div","empty","当前缓冲内没有匹配事件"));if(focusIdx>=0){const btns=root.querySelectorAll(".event-kind");(btns[focusIdx]||btns[btns.length-1])?.focus();}
     const follow=$("globalFollow").checked&&near;if(follow){body.scrollTop=body.scrollHeight;globalUnseen=0}else{body.scrollTop=top;globalUnseen+=added}
     newEventsBar.hidden=!globalUnseen;if(globalUnseen){newEventsButton.replaceChildren(`↓ ${globalUnseen} 条新事件`);newEventsButton.title=$("globalFollow").checked?"回到底部并继续跟随":"回到底部（跟随最新已关闭）"}}
-  async function pullGlobalEvents(seq,restart){if(!drawerOpen)return;const scope=$("globalGroup").value+":"+$("globalFilter").value;if(scope!==globalScope||restart||seq<globalSeq){globalScope=scope;globalEvents=[];globalSeq=0;globalUnseen=0}if(globalSeq&&seq===globalSeq)return;const d=await api("/events?limit="+MAX_EVENTS+(globalSeq?"&after="+globalSeq:"")+($("globalGroup").value?"&group="+encodeURIComponent($("globalGroup").value):"")+eventQuery($("globalFilter").value));if(scope!==$("globalGroup").value+":"+$("globalFilter").value)return;const first=!globalSeq,fresh=(d.events||[]).filter(e=>e.seq>globalSeq);globalEvents=globalEvents.concat(fresh).slice(-MAX_EVENTS);globalSeq=d.last_seq||0;renderGlobalEvents(first?0:fresh.length);}
-  ["globalGroup","globalFilter"].forEach(id=>$(id).onchange=()=>pullGlobalEvents(lastStatus?.last_seq||0,false));$("globalSearch").oninput=()=>renderGlobalEvents();$("viewGlobalEvents").onclick=()=>{$("globalGroup").value=selected;globalScope=null;setDrawerTab("events");setDrawer(true)};
+  async function pullGlobalEvents(seq,restart){if(!drawerOpen||drawerTab!=="events")return;const scope=$("globalGroup").value+":"+$("globalFilter").value;if(scope!==globalScope||restart||seq<globalSeq){globalScope=scope;globalEvents=[];globalSeq=0;globalUnseen=0}if(globalSeq&&seq===globalSeq)return;const d=await api("/events?limit="+MAX_EVENTS+(globalSeq?"&after="+globalSeq:"")+($("globalGroup").value?"&group="+encodeURIComponent($("globalGroup").value):"")+eventQuery($("globalFilter").value));if(scope!==$("globalGroup").value+":"+$("globalFilter").value)return;const first=!globalSeq,fresh=(d.events||[]).filter(e=>e.seq>globalSeq);globalEvents=globalEvents.concat(fresh).slice(-MAX_EVENTS);globalSeq=d.last_seq||0;renderGlobalEvents(first?0:fresh.length);}
+  ["globalGroup","globalFilter"].forEach(id=>$(id).onchange=()=>{globalRenderSig="";pullGlobalEvents(lastStatus?.last_seq||0,false);});$("globalSearch").oninput=()=>{globalRenderSig="";renderGlobalEvents();};$("viewGlobalEvents").onclick=()=>{$("globalGroup").value=selected;globalScope=null;setDrawerTab("events");setDrawer(true)};
   const bytes=n=>!Number.isFinite(n)||n<=0?"—":n>=1<<30?(n/(1<<30)).toFixed(n%(1<<30)?1:0)+" GiB":n>=1<<20?(n/(1<<20)).toFixed(n%(1<<20)?1:0)+" MiB":n>=1024?Math.round(n/1024)+" KiB":n+" B";
   function runtimeInflight(){const inf=lastStatus?.inflight;if(!inf||typeof inf.global!=="number")return "内核未提供";const busy=Object.entries(inf.per_group||{}).filter(([,n])=>n>0);return `全局 ${inf.global} / ${inf.global_limit} · 每服务上限 ${inf.per_group_limit}`+(busy.length?" · "+busy.map(([n,c])=>`${n} ${c}`).join("、"):"");}
   function runtimeRings(){const r=lastStats?.event_rings;if(!r)return "内核未提供";const box=make("span","rt-meter"),seg=(name,x)=>x&&box.append(make("span",null,`${name} ${x.count} / ${x.capacity}`+(x.count>=x.capacity?"（已满，最早的会被覆盖）":"")));seg("状态",r.state);seg("请求",r.request);box.title="状态环保存换线、健康、配置与测试事件（容量 = log.ring_size）；请求环保存请求错误与警告（最多 500）。都只在内存，重启清零。";return box;}
@@ -1640,7 +2172,23 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     li("会写盘：配置文件、配置备份 .bak、管理令牌",true);
     if(st.spill_threshold!=null)li(`请求体超过 ${bytes(st.spill_threshold)} 时暂存临时文件，转发后删除；超过 ${bytes(st.max_request_bytes)} 直接拒绝`,true);
     li(st.log_file_configured?"已配置日志文件（log.file）":"未配置日志文件；服务管理器仍可能收集标准输出",!!st.log_file_configured);return list;}
-  function renderRuntime(){if(!lastStatus)return;const root=$("runtimeInfo");root.replaceChildren();const rows=[["版本",lastStatus.version],["启动时间",dateTime(lastStatus.started_at)],["运行时长",duration(lastStatus.uptime_seconds)],["配置文件",lastStatus.config_path],["待重启项",(lastStatus.pending_restart||[]).join("、")||"无"],["在途请求",runtimeInflight()],["事件环",runtimeRings()],["存储足迹",runtimeStorage()]];rows.forEach(([k,v])=>{const dd=make("dd");dd.append(v??"—");root.append(make("dt","muted",k),dd)});const picker=$("globalGroup"),value=picker.value,signature=groups().map(g=>g.name).join("\u0000");if(picker.dataset.signature!==signature){picker.dataset.signature=signature;picker.replaceChildren();const all=make("option",null,"全部服务");all.value="";picker.append(all);groups().forEach(g=>{const o=make("option",null,g.name);o.value=g.name;picker.append(o)});picker.value=value}}
+  function renderGroupPicker(force){
+    const picker=$("globalGroup");if(!picker)return;if(!force&&!drawerOpen)return;
+    const value=picker.value,signature=groups().map(g=>g.name).join("\u0000");
+    if(picker.dataset.signature===signature&&picker.children.length)return;
+    picker.dataset.signature=signature;picker.replaceChildren();const all=make("option",null,"全部服务");all.value="";picker.append(all);groups().forEach(g=>{const o=make("option",null,g.name);o.value=g.name;picker.append(o)});picker.value=value;
+  }
+  let runtimeRenderKey = "";
+  function renderRuntime(force){
+    renderGroupPicker();
+    if(!lastStatus||(!force&&(!drawerOpen||drawerTab!=="runtime")))return;
+    const root=$("runtimeInfo"),rings=lastStats?.event_rings;
+    const keyStr=JSON.stringify([lastStatus.version,lastStatus.started_at,lastStatus.config_path,lastStatus.pending_restart||[],lastStatus.inflight?.global,lastStatus.inflight?.per_group,rings?JSON.stringify([rings.state?.count,rings.request?.count]):null,Math.floor(Date.now()/60e3),JSON.stringify(lastStats?.storage||{}),JSON.stringify((lastStats?.groups||[]).length)]);
+    if(!force&&keyStr===runtimeRenderKey&&root.children.length)return;
+    runtimeRenderKey=keyStr;root.replaceChildren();
+    const rows=[["版本",lastStatus.version],["启动时间",dateTime(lastStatus.started_at)],["运行时长",duration(lastStatus.uptime_seconds)],["配置文件",lastStatus.config_path],["待重启项",(lastStatus.pending_restart||[]).join("、")||"无"],["在途请求",runtimeInflight()],["事件环",runtimeRings()],["存储足迹",runtimeStorage()]];
+    rows.forEach(([k,v])=>{const dd=make("dd");dd.append(v??"—");root.append(make("dt","muted",k),dd)});
+  }
   setDrawerTab(drawerTab);setDrawer(drawerOpen);
   // ---------- Flow (sankey): callers -> [services ->] lines ----------
   // Source: /stats ua_lines per service = (caller class, final line) counters for this
@@ -2124,7 +2672,16 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       hintFor: n => !n.line ? "点击锁定 · 再点取消" : `换出 ${ups.find(u => u.name === n.line)?.failovers_out || 0} · 备用选中 ${ups.find(u => u.name === n.line)?.selected_as_backup || 0}\n单击锁定 · 双击或按 Enter 定位线路卡片`,
       jumpFor: n => n.line ? () => flashRoute(n.line) : null }))) v.sig = sig;
   }
-  window.addEventListener("resize", () => { if (!dashboard && !settingsView) { const v = flowViews.get("svc:" + selected); if (v) v.sig = ""; renderDetail(); } });
+  let lastNarrowMode = innerWidth < 680, lastShellNarrow = (typeof innerWidth === "number" ? innerWidth : 1280) <= 760;
+  window.addEventListener("resize", () => {
+    syncNarrowChrome();
+    renderSvcMaster(currentGroup());
+    const shellNarrow = (typeof innerWidth === "number" ? innerWidth : 1280) <= 760;
+    const narrow = innerWidth < 680, crossed = narrow !== lastNarrowMode || shellNarrow !== lastShellNarrow;
+    lastNarrowMode = narrow; lastShellNarrow = shellNarrow;
+    if (crossed && !dashboard && !settingsView) { const v = flowViews.get("svc:" + selected); if (v) v.sig = ""; renderDetail(); }
+    else if (!dashboard && !settingsView) { const v = flowViews.get("svc:" + selected); if (v) v.canvas?.paint?.(); }
+  });
   // Dashboard: one persistent section that survives dashboard rebuilds. "全局流向" (one
   // callers → services → lines graph) and "各服务" (a small graph per service) are
   // mutually exclusive so the page stays short; the choice is a browser preference.
@@ -2178,7 +2735,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
         entry = { card, caption, body, canvas: null }; dashFlow.mini.set(g.name, entry); v.sig = "";
       }
       if (grid.children[i] !== entry.card) grid.insertBefore(entry.card, grid.children[i] || null);
-      const rules = rulesFor(g).length; entry.caption.textContent = `${st?.total ?? 0} 次` + (rules ? ` · ${rules} 条 UA 规则` : "");
+      const rules = rulesFor(g).length; setText(entry.caption, `${st?.total ?? 0} 次` + (rules ? ` · ${rules} 条 UA 规则` : ""));
       v.redraw = () => { v.sig = ""; if (dashboard && flowPrefs.dash === "services") renderMiniFlows(); };
       const m = serviceFlowModel(g, st, v, DASH_MAX_CALLERS), sig = JSON.stringify([m.sig, flowPrefs.color, reduceMotion()]);
       if (sig === v.sig && entry.body.firstChild) return;
@@ -2255,7 +2812,9 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const failing = (pw?.failed || 0) > 0 || u.status === "unhealthy";
     const open = stripOpen.has(k) ? stripOpen.get(k) : failing;
     const w = stripWindow(h, now), step = w.span / PROBE_BARS;
-    const sig = JSON.stringify([open, probeWin, h?.lastSeq, h?.loaded, h?.failed, pw, budgetMs, u.enabled, u.status, u.request_buckets, Math.floor(now / step), stateSeq]);
+    // Time bucket: fixed 15s for 15m, 60s for 1h, 30s for "run" (never now/(now-start), which changes every poll).
+    const tickMs = probeWin === "15m" ? 15e3 : probeWin === "1h" ? 60e3 : 30e3;
+    const sig = JSON.stringify([open, probeWin, h?.lastSeq, h?.loaded, h?.failed, probeWindowDigest(pw), budgetMs, effectiveEnabled(u), isConfigEnabled(u), u.status, u.request_buckets, Math.floor(now / tickMs)]);
     if (r.strip.dataset.sig === sig) return; r.strip.dataset.sig = sig;
     const toggle = next => { stripOpen.set(k, next); r.strip.dataset.sig = ""; renderStrip(r, g, u); r.strip.querySelector(next ? ".pstrip-head button.small" : "button.pstrip-collapsed")?.focus(); };
     // ---- collapsed: one line, still carries the verdict (failures in red) and a 30-probe mini strip.
@@ -2274,7 +2833,10 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       last.forEach(p => { const i = make("i", !p.ok ? "fail" : budgetMs && p.latency_ms > budgetMs / 2 ? "slow" : null); i.style.height = (!p.ok ? 100 : Math.max(20, Math.min(100, budgetMs ? p.latency_ms / budgetMs * 100 * 4 : 60))) + "%"; mini.append(i); });
       mini.setAttribute("aria-hidden", "true");
       b.append(txt, mini, make("span", "spacer"), make("span", "more", "展开历史 ▸"));
-      b.title = "探针历史（内核保留最近 240 次，重启清零）。点击展开"; r.strip.pointer = r.strip.focused = false; r.strip.hover = null; r.strip.replaceChildren(b); return;
+      b.title = "探针历史（内核保留最近 240 次，重启清零）。点击展开";
+      const focusCollapsed = r.strip.contains(document.activeElement) && document.activeElement.classList.contains("pstrip-collapsed");
+      r.strip.pointer = r.strip.focused = false; r.strip.hover = null; r.strip.replaceChildren(b);
+      if (focusCollapsed) b.focus(); return;
     }
     // ---- expanded
     const wrap = make("div", "pstrip"), head = make("div", "pstrip-head"), seg = make("div", "segmented");
@@ -2342,16 +2904,21 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       highlight(i, ...atBar(i));
     });
     wrap.append(head, chart, req, axis, sum);
-    const hadFocus = r.strip.focused && r.strip.contains(document.activeElement) && document.activeElement.classList.contains("pchart");
+    const activeEl = document.activeElement, inStrip = r.strip.contains(activeEl);
+    const hadFocus = inStrip && (r.strip.focused || activeEl.classList?.contains("pchart")) && (r.strip.focused || activeEl.classList?.contains("pchart"));
+    // Preserve focus on header buttons (15 分钟/1 小时/本次运行/收起) too, not only .pchart.
+    let headerFocusLabel = null;
+    if (inStrip && !hadFocus && activeEl.tagName === "BUTTON") headerFocusLabel = activeEl.textContent || "";
     r.strip.rebuilding = true; r.strip.replaceChildren(wrap); r.strip.rebuilding = false;
     if (hadFocus) chart.focus({ preventScroll: true });
+    else if (headerFocusLabel) { const match = Array.from(wrap.querySelectorAll("button")).find(b => (b.textContent || "") === headerFocusLabel); match?.focus?.(); }
     // A redraw while the pointer or keyboard is on a bar keeps that bar highlighted and the tooltip current.
     if (r.strip.hover != null && (r.strip.pointer || hadFocus)) highlight(r.strip.hover, ...(r.strip.pointer && flowMouse ? [flowMouse.x, flowMouse.y] : atBar(r.strip.hover)));
     else r.strip.hover = null;
   }
   // Last 60 minutes of a request_buckets array as fixed slots, oldest first.
   function minuteSlots(list, n = 60) {
-    const now = Math.floor(Date.now() / 60e3), slots = Array.from({ length: n }, () => ({ ok: 0, bad: 0 }));
+    const now = Math.floor(nowMs() / 60e3), slots = Array.from({ length: n }, () => ({ ok: 0, bad: 0 }));
     (list || []).forEach(b => { const i = n - 1 - (now - Math.floor(timeMs(b.minute) / 60e3)); if (i >= 0 && i < n) { slots[i].ok += b.success || 0; slots[i].bad += b.failed || 0; } });
     return slots;
   }
@@ -2543,14 +3110,21 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   function suggestServiceName(mainUrl, takenNames) {
     let host = ""; try { host = new URL(mainUrl).hostname || ""; } catch (_) {}
     host = host.replace(/^\[|\]$/g, "").replace(/\.nip\.io$|\.sslip\.io$/i, "");
-    const labels = host.split(".").filter(Boolean);
-    // For names like api.example.com or foo.bar.example.com pick a meaningful registrable-ish label.
-    let base = labels.length >= 3 && !/^\d+$/.test(labels[labels.length - 1]) ? labels[labels.length - 2] : (labels[0] || "service");
-    if (["com", "org", "net", "cn", "io", "dev", "ai"].includes(base) && labels.length > 1) base = labels[0];
-    base = sanitizeServiceName(base);
+    // Bare IPv4/IPv6 hosts (or wildcard-DNS wrappers around IPs, or bare numeric hosts) must never
+    // borrow their first numeric octet ("192", "10") as a service name; use a readable Chinese default.
+    const isIpHost = host.includes(":") || /^\d+(?:\.\d+){3}$/.test(host) || /^\d+$/.test(host);
+    let base = "本地服务";
+    if (!isIpHost && host) {
+      const labels = host.split(".").filter(Boolean);
+      // For names like api.example.com or foo.bar.example.com pick a meaningful registrable-ish label.
+      base = labels.length >= 3 && !/^\d+$/.test(labels[labels.length - 1]) ? labels[labels.length - 2] : (labels[0] || "本地服务");
+      if (["com", "org", "net", "cn", "io", "dev", "ai"].includes(base) && labels.length > 1) base = labels[0];
+      const sanitized = sanitizeServiceName(base);
+      base = (!sanitized || (sanitized === "service" && /[^\x00-\x7f]/.test(host))) ? "本地服务" : sanitized;
+    }
     const taken = new Set((takenNames || groups().map(g => g.name)).map(n => String(n).toLowerCase()));
-    if (!taken.has(base)) return base;
-    for (let i = 2; i < 1000; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
+    if (!taken.has(base.toLowerCase())) return base;
+    for (let i = 2; i < 1000; i++) if (!taken.has(`${base}-${i}`.toLowerCase())) return `${base}-${i}`;
     return base + "-" + Date.now().toString(36).slice(-4);
   }
 
@@ -2589,7 +3163,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (backupRaw.trim() && routeDuplicateRisk(vb, strip, sample)) atRisk.push("备用线路");
     $("qsDupWarn").hidden = !atRisk.length;
     if (atRisk.length) {
-      $("qsDupWarn").textContent = `${atRisk.join("和")}的地址末尾已带 /v1，按当前示例路径拼出了重复的 /v1。你的工具实际发哪种路径请自己对照上面的两个示例按钮确认，面板不会替你删改。`;
+      $("qsDupWarn").textContent = `${atRisk.join("和")}地址末尾带 /v1，路径可能重复（/v1/v1）；面板不会替你删改，请对照上方示例。`;
     }
     const b1 = $("qsSampleV1"), b2 = $("qsSamplePlain");
     if (b1 && b2) {
@@ -2602,8 +3176,8 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   function openQuickService() {
     if (mutationBusy || cfgBusy || $("quickServiceDialog").open) return;
     if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再创建服务。", true); return; }
-    if (settingsDirty()) { notice("全局设置有未保存的修改，请先保存或取消。", true); return; }
-    if (settingsView || dashboard || !selected) { settingsView = false; settingsState = null; dashboard = true; selected = groups()[0]?.name || null; renderServices(); renderDetail(); }
+    if (settingsDirty()) { notice("设置中有未保存的草稿，请先保存本区或还原后再操作。", true); return; }
+    if (settingsView || dashboard || !selected) { settingsView = false; leaveSettingsDrafts(); dashboard = true; selected = groups()[0]?.name || null; renderServices(); renderDetail(); }
     quickState = { initial: null, nameEdited: false, portEdited: false, sampleEdited: false, suggestedPort: null, busy: false };
     qsClearErrors(); $("qsMainUrl").value = ""; $("qsBackupUrl").value = ""; $("qsName").value = ""; $("qsStripPrefix").value = ""; $("qsSamplePath").value = "/v1/messages";
     $("qsAdvanced").open = false;
@@ -2639,6 +3213,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   $("qsName").addEventListener("input", () => { if (quickState) { quickState.nameEdited = true; qsSetError("qsName", ""); } });
   $("qsPort").addEventListener("input", () => { if (quickState) { quickState.portEdited = true; qsSetError("qsPort", ""); updateQuickPreview(); } });
   $("qsSamplePath").addEventListener("input", updateQuickPreview);
+  if ($("qsSampleBtns")) { $("qsSampleBtns").setAttribute("role", "group"); $("qsSampleBtns").setAttribute("aria-label", "示例路径切换"); }
   $("qsSampleV1").onclick = () => { if (!quickState) return; $("qsSamplePath").value = "/v1/messages"; updateQuickPreview(); };
   $("qsSamplePlain").onclick = () => { if (!quickState) return; $("qsSamplePath").value = "/messages"; updateQuickPreview(); };
   $("qsPortResuggest").onclick = () => {
@@ -2708,7 +3283,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       onboardingService = v.payload.name;
       $("quickServiceDialog").close(); quickState = null;
       selected = v.payload.name; dashboard = false; settingsView = false; configChanged();
-      notice("本机地址已生成：" + `http://127.0.0.1:${v.port}` + "（尚未向目标地址发送业务请求）");
+      notice(""); connectionNotice = false;
       await poll();
     } catch (e) {
       // Keep all form values untouched; never retry by splitting into empty-group + route POSTs.
@@ -3050,7 +3625,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   Object.assign(icons, { check: "M5 12.5l4.5 4.5L19 7.5", alert: "M12 9v4 M12 17h.01 M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", arrowUp: "M12 19V5 M5 12l7-7 7 7" });
   // Every request/poll takes a new generation; only the latest generation on the live settings page may render or schedule.
   let updateBox = null, updateGen = 0;
-  const updateLive = box => settingsView && box === updateBox && $("settingsFields").contains(box.root);
+  const updateLive = box => settingsView && settingsSection === "about" && box === updateBox && !!box.root && box.root.parentNode != null;
   const updateCurrent = (box, gen) => gen === updateGen && updateLive(box);
   // Chrome freezes the UA to "Linux x86_64", so only Client Hints or an explicit ARM platform string count as detection.
   let updateArch = /aarch64|arm64|armv8/i.test(navigator.platform || "") ? "arm64" : null;
@@ -3120,95 +3695,551 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     renderUpdate({ state: "checking" });
     requestUpdate(box, "/update/check", { method: "POST" }, e => renderUpdate(null, { message: e.message }));
   }
-  let settingsState = null;
+  let settingsState = null, settingsSectionDrafts = new Map(), settingsDraftRevs = new Map(), settingsData = null, showFieldKeys = false, settingsReturnTarget = null;
+  const settingsSectionOrig = new Map(); // sectionKey -> Map(path -> normalized baseline value)
   const atPath = (obj, path) => path.split(".").reduce((o,k) => o?.[k], obj);
   function putPath(obj, path, value) { const parts = path.split("."); let cursor = obj; parts.slice(0,-1).forEach(k => { cursor[k] ||= {}; cursor = cursor[k]; }); cursor[parts.at(-1)] = value; }
-  function settingsDirty() { return !!settingsState && [...settingsState.inputs.values()].some(f => JSON.stringify(f.input.type === "checkbox" ? f.input.checked : f.input.value) !== JSON.stringify(f.initial)); }
-  function closeSettings() { if (settingsState?.busy) return; selectView(null); }
-  $("settingsClose").onclick = closeSettings; $("settingsCancel").onclick = closeSettings;
-  $("settingsDialog").addEventListener("cancel", e => { e.preventDefault(); closeSettings(); });
-  // health.timeout is the legacy global probe timeout: 3s (its historical default) or 0
-  // means "use the channel default"; any other value still applies until
-  // health.probe.timeout is set. The panel only writes the new field and shows the old one
-  // read-only with a migration shortcut (line_policy.go resolveLinePolicy).
+  const SETTINGS_SECTIONS = [
+    { key: "appearance", label: "布局与外观", desc: "更改立即生效，仅影响此浏览器。" },
+    { key: "connect", label: "连接与换线", desc: "连接超时与换线路策略。只在连接建立前换线路；连接建立后，绝不重发。" },
+    { key: "health", label: "健康检查", desc: "后台探针决定线路健康状态；探针结果不影响已建立的连接。开启节流后，仅合格的近期完整成功请求可跳过周期探针，且每条线路至少每 5 分钟实测一次。" },
+    { key: "logs", label: "日志与资源", desc: "日志、事件环、并发与本地存储边界。标「需重启」的项保存后在下一次重启生效。" },
+    { key: "config", label: "配置与迁移", desc: "管理整份配置、监听与启动目录。整份保存或重载会影响所有服务与线路。" },
+    { key: "about", label: "关于更新", desc: "当前版本、检查更新与后台运行信息。" }
+  ];
+  const SECTION_KEYS = SETTINGS_SECTIONS.map(x => x.key);
+  const SETTING_NAMES = {
+    "admin.listen": "管理接口监听地址", "admin.token_file": "管理令牌文件", "data_dir": "数据目录",
+    "buffer.max_concurrent": "最大并发请求数",
+    "health.cooldown": "故障冷却时间", "health.enabled": "启用健康探针", "health.expect_status": "期望状态码（0 = 200–399）",
+    "health.fail_threshold": "连续失败降级阈值", "health.interval": "探测间隔", "health.recover_threshold": "连续成功恢复阈值",
+    "health.suppress_on_recent_success": "流量繁忙时跳过周期探针", "health.probe.suppress_on_recent_success": "探针级繁忙跳过周期探针",
+    "health.probe.expect_status": "探针期望状态码（0 = 默认）", "health.probe.method": "探针请求方法", "health.probe.path": "探针路径",
+    "health.probe.timeout": "全局探针超时", "health.probe.type": "默认探针类型",
+    "health.probe_method": "旧版探测方法", "health.probe_path": "旧版探测路径", "health.timeout": "旧版探测超时",
+    "http.connect_timeout": "建连超时", "http.idle_conn_timeout": "空闲连接超时", "http.keep_alive": "TCP Keep-Alive 间隔",
+    "http.reconnect_after_idle": "空闲后重连等待", "http.response_header_timeout": "响应头超时",
+    "http.response_header_warn_after": "响应头慢告警时间", "http.stream_idle_timeout": "流式空闲超时",
+    "http.tls_handshake_timeout": "TLS 握手超时", "http.upload_idle_timeout": "上传空闲超时",
+    "log.file": "日志文件路径", "log.format": "日志格式", "log.level": "日志级别",
+    "log.max_backups": "日志保留份数", "log.max_size_bytes": "单个日志文件上限（字节）", "log.ring_size": "事件环容量",
+    "retry.backoff": "换线间隔", "retry.max_attempts": "最多尝试次数（含首次）", "retry.mode": "换线模式"
+  };
+  const SETTING_HINTS = {
+    "retry.mode": "connect = 只在连接没建成时换线；none = 关闭换线。连接建立后绝不重发。",
+    "retry.max_attempts": "包含第一次尝试；1 表示不换线路。",
+    "http.response_header_timeout": "从发出请求到收到上游响应头的最长等待，不是流式传输总时长。",
+    "buffer.max_concurrent": "同时转发（缓冲或传输中）的请求上限；排队等待的请求不计入。",
+    "log.ring_size": "只存在内存中，重启清零；换线、健康与配置事件保存在这里。",
+    "admin.listen": "需重启后生效。修改后请重启后台，并从托盘重新打开面板（当前窗口仍连旧地址）。",
+    "admin.token_file": "需重启后生效。指向管理接口令牌文件，不要在分享时外发该文件。"
+  };
   const zeroDuration = v => !v || /^0+(?:\.0*)?(?:ns|us|µs|μs|ms|s|m|h)?$/.test(String(v).trim());
   function legacyProbeTimeout(ui) {
-    const legacy = ui["health.timeout"], next = ui["health.probe.timeout"]; if (!legacy) return;
-    legacy.input.readOnly = true; legacy.input.title = "旧字段，面板不再写入；请改用 health.probe.timeout";
+    const legacy = ui["health.timeout"], next = ui["health.probe.timeout"]; if (!legacy || !legacy.input || !legacy.note) return;
+    legacy.input.readOnly = true; legacy.input.title = "旧字段，面板不再写入；请改用全局探针超时";
     const render = () => {
       const old = legacy.input.value.trim(), now = next?.input.value.trim() || "";
       const inert = zeroDuration(old) || old === "3s";
       legacy.note.replaceChildren();
-      if (!zeroDuration(now)) legacy.note.append(`旧字段，已被 health.probe.timeout（${now}）取代，不再生效。`);
-      else if (inert) legacy.note.append(`旧字段，${old || "0s"} 是历史默认值，不生效：探针时限按通道默认（CF 8s，其余 3s）。`);
+      if (!zeroDuration(now)) legacy.note.append(`旧字段已被新版探针超时（${now}）取代，不再生效。`);
+      else if (inert) legacy.note.append(`旧字段 ${old || "0s"} 为历史默认值，不生效：探针时限按通道默认（CF 8s，其余 3s）。`);
       else {
-        legacy.note.append(`旧字段 ${old} 仍作为全局探针时限生效。建议迁移到 health.probe.timeout。`);
-        if (next) legacy.note.append(button("填入新字段", "small quiet", () => { next.input.value = old; next.input.dispatchEvent(new Event("input")); next.input.focus(); }));
+        legacy.note.append(`旧字段 ${old} 仍作为全局探针时限生效。建议改用上方新版探针超时。`);
+        if (next) legacy.note.append(button("填入新字段", "small quiet", () => { next.input.value = old; next.input.dispatchEvent(typeof Event === "function" ? new Event("input") : { type: "input" }); next.input.focus(); }));
       }
       if (next) next.note.textContent = "留空或 0s = 不设全局值，按通道默认（CF 8s，其余 3s）；线路自己的 probe.timeout 优先。想恢复旧版统一 3s，填 3s。";
     };
     next?.input.addEventListener("input", render); render();
   }
-  $("settingsButton").onclick = async () => {
+  const effectText = e => e === "restart" ? ["需重启", "可以先保存，重启后生效；当前连接不会变"] : e === "next_cycle" ? ["下一轮", "当前等待结束后生效"] : ["立即", "对新请求生效；在跑请求保持原规则"];
+  function sectionOfField(f) {
+    const p = f.path, root = p.split(".")[0];
+    if (root === "retry" || root === "http") return "connect";
+    if (root === "health") return "health";
+    if (root === "log" || root === "buffer") return "logs";
+    if (root === "admin" || p === "data_dir") return "config";
+    return "logs";
+  }
+  function sectionPaths(sectionKey, data = settingsData) {
+    if (!data?.fields) return [];
+    return data.fields.filter(f => sectionOfField(f) === sectionKey).map(f => f.path);
+  }
+  const rawInputValue = input => input.type === "checkbox" ? !!input.checked : input.value;
+  function sectionTicket(secKey) {
+    return settingsDraftRevs.get(secKey) || null; // Bound to draft baseline revision, NEVER polled /status revision
+  }
+  function serverCanonKey(path, v) {
+    if (path === "health.probe.suppress_on_recent_success") return v === true || v === "true" ? "b:1" : v === false || v === "false" ? "b:0" : "b:none";
+    if (typeof v === "boolean") return v ? "b:1" : "b:0";
+    if (typeof v === "number") return "n:" + (Number.isFinite(v) ? v : 0);
+    if (NUMERIC_SETTING_PATHS.has(path)) { const n = Number(v); return "n:" + (Number.isFinite(n) ? n : 0); }
+    const str = String(v ?? "");
+    if (path === "health.probe.timeout") return "s:" + (str.trim() === "" ? "0s" : str.trim());
+    return "s:" + str;
+  }
+  const NUMERIC_SETTING_PATHS = new Set(["buffer.max_concurrent", "log.ring_size", "log.max_size_bytes", "log.max_backups", "retry.max_attempts", "health.fail_threshold", "health.recover_threshold", "health.expect_status", "health.probe.expect_status"]);
+  function inputCanonKey(input, v) {
+    if (input.dataset?.nullableBool === "1") return v === true || v === "true" ? "b:1" : v === false || v === "false" ? "b:0" : "b:none";
+    if (input.type === "checkbox") return v === true || v === "true" ? "b:1" : "b:0";
+    if (input.type === "number") { const n = Number(v); return "n:" + (Number.isFinite(n) ? n : 0); }
+    const str = String(v ?? "");
+    if (input.id === "setting-health-probe-timeout") return "s:" + (str.trim() === "" ? "0s" : str.trim());
+    return "s:" + str;
+  }
+  function wireDraftValue(path, rec, raw) {
+    if (rec?.nullableBool || path === "health.probe.suppress_on_recent_success") return raw === true || raw === "true";
+    if (rec?.input?.type === "checkbox" || typeof raw === "boolean") return !!raw;
+    if (rec?.input?.type === "number" || NUMERIC_SETTING_PATHS.has(path)) return Number(raw);
+    if (path === "health.probe.timeout" && !String(raw).trim()) return "0s";
+    return raw;
+  }
+  function ensureDraftBaseline(secKey) {
+    if (!sectionPaths(secKey).some(p => settingsSectionDrafts.has(p))) return;
+    if (!settingsSectionOrig.has(secKey)) {
+      const m = new Map();
+      sectionPaths(secKey).forEach(p => m.set(p, serverCanonKey(p, atPath(settingsData.settings, p))));
+      settingsSectionOrig.set(secKey, m);
+    }
+    if (!settingsDraftRevs.has(secKey)) {
+      // Bind ONLY to the saved-settings revision from GET /settings or our own verified PUT receipts.
+      settingsDraftRevs.set(secKey, settingsData?.revision || settingsState?.baseRevision || null);
+    }
+  }
+  function syncSectionDraftFromDOM(sectionKey = settingsSection) {
+    if (!settingsState?.inputs || sectionKey === "appearance" || !settingsData) return;
+    settingsState.inputs.forEach((rec, path) => {
+      if (rec.section !== sectionKey) return;
+      const raw = rawInputValue(rec.input);
+      const curKey = inputCanonKey(rec.input, raw);
+      const savedKey = serverCanonKey(path, atPath(settingsData.settings, path));
+      if (curKey !== savedKey) settingsSectionDrafts.set(path, raw);
+      else settingsSectionDrafts.delete(path);
+    });
+    if (sectionPaths(sectionKey).some(p => settingsSectionDrafts.has(p))) ensureDraftBaseline(sectionKey);
+    else { settingsSectionOrig.delete(sectionKey); settingsDraftRevs.delete(sectionKey); }
+  }
+  function sectionHasDraft(sectionKey) {
+    if (!settingsState) return false;
+    syncSectionDraftFromDOM(sectionKey);
+    return sectionPaths(sectionKey).some(p => settingsSectionDrafts.has(p));
+  }
+  function settingsDirty(sectionKey) {
+    if (!settingsState) return false;
+    syncSectionDraftFromDOM(settingsSection);
+    if (sectionKey) return sectionPaths(sectionKey).some(p => settingsSectionDrafts.has(p));
+    for (const sec of SECTION_KEYS) if (sectionPaths(sec).some(p => settingsSectionDrafts.has(p))) return true;
+    return false;
+  }
+  function applySettingsFooterMode() {
+    const app = settingsSection === "appearance";
+    const page = $("settingsPage"); if (page) page.classList.toggle("settings-appearance-only", app);
+    ["settingsSave", "settingsAdvancedToggle", "settingsResetSection", "settingsResult"].forEach(id => {
+      const el = $(id); if (!el) return;
+      el.hidden = app; el.style.display = app ? "none" : ""; if (app) el.removeAttribute("disabled"); else if (id === "settingsSave") el.disabled = !settingsData || !settingsState;
+    });
+    const cancel = $("settingsCancel"); if (cancel) cancel.textContent = app ? "返回" : "取消并返回";
+    const save = $("settingsSave"); if (save) { save.textContent = "保存本区设置"; save.title = "只保存当前分区的修改，不影响其他分区的草稿"; }
+  }
+  function syncSettingsChrome() {
+    applySettingsFooterMode();
+    const nav = $("settingsNav"); if (!nav) return;
+    nav.querySelectorAll(".settings-nav-item").forEach(b => {
+      const key = b.dataset.section, on = key === settingsSection;
+      b.classList.toggle("selected", on);
+      if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+      let dot = b.querySelector(".dirty-dot");
+      if (sectionHasDraft(key)) { if (!dot) { dot = make("span", "dirty-dot"); dot.title = "本区有未保存修改"; b.append(dot); } }
+      else dot?.remove();
+    });
+    $("settingsAdvancedToggle").setAttribute("aria-pressed", String(showFieldKeys));
+    const hasCur = settingsSection !== "appearance" && sectionHasDraft(settingsSection);
+    const resetB = $("settingsResetSection"); if (resetB) resetB.hidden = !hasCur;
+    const cur = settingsSectionHasAnyDraft();
+    $("settingsResult").dataset.dirty = cur ? "1" : "0";
+    if (!settingsState?.busy) $("settingsResult").textContent = cur ? (sectionHasDraft(settingsSection) ? "本区有未保存的修改" : "其他分区有未保存的草稿") : ($("settingsResult").dataset.savedMsg || "");
+  }
+  function settingsSectionHasAnyDraft() {
+    for (const sec of SECTION_KEYS) if (sectionPaths(sec).some(p => settingsSectionDrafts.has(p))) return true;
+    return false;
+  }
+  function buildSettingsShell() {
+    if ($("settingsPage")) return $("settingsPage");
+    const page = make("section"); page.id = "settingsPage"; page.setAttribute("aria-label", "设置");
+    const form = make("form"); form.id = "settingsForm"; form.className = "settings-page-form"; form.noValidate = true;
+    const shell = make("div", "settings-shell"), nav = make("nav", "settings-nav"); nav.id = "settingsNav"; nav.setAttribute("aria-label", "设置分区");
+    nav.append(make("div", "settings-nav-title", "设置"));
+    SETTINGS_SECTIONS.forEach(sec => {
+      const b = button(sec.label, "settings-nav-item", () => switchSettingsSection(sec.key));
+      b.dataset.section = sec.key; b.type = "button";
+      b.setAttribute("data-section", sec.key);
+      b.addEventListener("keydown", e => {
+        const idx = SECTION_KEYS.indexOf(sec.key);
+        let next = null;
+        if (e.key === "ArrowDown" || e.key === "ArrowRight") next = SECTION_KEYS[(idx + 1) % SECTION_KEYS.length];
+        else if (e.key === "ArrowUp" || e.key === "ArrowLeft") next = SECTION_KEYS[(idx - 1 + SECTION_KEYS.length) % SECTION_KEYS.length];
+        else if (e.key === "Home") next = SECTION_KEYS[0];
+        else if (e.key === "End") next = SECTION_KEYS[SECTION_KEYS.length - 1];
+        if (next) { e.preventDefault(); switchSettingsSection(next); Array.from(nav.querySelectorAll(".settings-nav-item")).find(x => x.dataset.section === next)?.focus(); }
+      });
+      nav.append(b);
+    });
+    const pane = make("div", "settings-pane"), head = make("div", "settings-pane-head"), title = make("h2"); title.id = "settingsPaneTitle";
+    const desc = make("p"); desc.id = "settingsPaneDesc"; head.append(title, desc);
+    const body = make("div", "form-body"); body.style.paddingTop = "0";
+    const fields = make("div"); fields.id = "settingsFields";
+    const err = make("div", "error-box"); err.id = "settingsError"; err.setAttribute("role", "alert"); err.hidden = true;
+    body.append(fields, err);
+    const foot = make("div", "dialog-foot"), res = make("span", "result"); res.id = "settingsResult"; res.setAttribute("role", "status"); res.setAttribute("aria-live", "polite");
+    const advBtn = button("字段键名", "quiet", () => { showFieldKeys = !showFieldKeys; fields.querySelectorAll(".field-key").forEach(k => k.hidden = !showFieldKeys); syncSettingsChrome(); }, "显示或隐藏英文字段键名");
+    advBtn.id = "settingsAdvancedToggle"; advBtn.type = "button"; advBtn.setAttribute("aria-pressed", "false");
+    const resetBtn = button("还原本区", "quiet", revertCurrentSectionDraft); resetBtn.id = "settingsResetSection"; resetBtn.type = "button"; resetBtn.title = "放弃本区未保存的修改，恢复到已保存值"; resetBtn.hidden = true;
+    const cancel = button("取消并返回", null, () => closeSettings(), "返回原视图；若有未保存修改会先确认"); cancel.id = "settingsCancel"; cancel.type = "button";
+    const save = button("保存本区设置", "primary"); save.id = "settingsSave"; save.type = "submit"; save.disabled = true;
+    foot.append(res, advBtn, resetBtn, cancel, save);
+    pane.append(head, body, foot); shell.append(nav, pane); form.append(shell); page.append(form);
+    form.addEventListener("submit", onSettingsSubmit);
+    save.addEventListener("click", e => { if (e.preventDefault) e.preventDefault(); onSettingsSubmit(e); });
+    return page;
+  }
+  function closeSettings(force) {
+    if (settingsState?.busy && !force) return;
+    const go = () => { const back = settingsReturnTarget; settingsReturnTarget = null; leaveSettingsDrafts(); selectViewNow(back); };
+    if (!force && settingsDirty()) { confirmDiscard("设置中还有未保存的修改，返回后将放弃这些草稿。", go); return; }
+    go();
+  }
+  window.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || !settingsView || e.defaultPrevented) return;
+    if (document.querySelector("dialog[open]")) return;
+    e.preventDefault(); closeSettings();
+  });
+  function renderAppearanceSection(container) {
+    const sec = make("fieldset", "settings-section appearance-section"), fields = make("div", "fields");
+    sec.classList.add("appearance-compact");
+    // Theme
+    const themeField = make("div", "field"), themeLabel = make("label", null, "主题"); themeLabel.htmlFor = "setting-theme";
+    const theme = make("select"); theme.id = "setting-theme"; theme.setAttribute("aria-label", "主题");
+    [["system","跟随系统"],["light","浅色"],["dark","深色"]].forEach(([v,t]) => { const o = make("option", null, t); o.value = v; theme.append(o); });
+    theme.value = preferences.read("theme", "system");
+    theme.onchange = () => applyTheme(theme.value);
+    themeField.append(themeLabel, theme);
+    // Overview style
+    const ovField = make("div", "field"), ovLabel = make("label", null, "概览风格"); ovLabel.htmlFor = "setting-overviewLayout";
+    const ovSel = make("select"); ovSel.id = "setting-overviewLayout"; ovSel.setAttribute("aria-label", "概览风格");
+    [["list","服务列表（默认）"],["cards","摘要卡片"]].forEach(([v,t]) => { const o = make("option", null, t); o.value = v; ovSel.append(o); });
+    ovSel.value = overviewLayout;
+    ovSel.onchange = () => setOverviewLayout(ovSel.value);
+    ovField.append(ovLabel, ovSel);
+    // Accent
+    const acField = make("div", "field wide"), acLabel = make("label", null, "强调色"), swatches = make("div", "accent-swatches"); swatches.setAttribute("role", "group"); swatches.setAttribute("aria-label", "强调色");
+    ACCENT_PRESETS.forEach(([id, label, light, dark]) => {
+      const b = button(null, "accent-swatch", () => { applyAccent(id); syncSwatchTitle(); });
+      b.dataset.accent = id; b.title = label + "（仅此浏览器）"; b.setAttribute("aria-label", "强调色 " + label); b.setAttribute("aria-pressed", String(accentPref === id));
+      b.style.background = isDarkSurface() ? dark : light;
+      swatches.append(b);
+    });
+    function syncSwatchTitle() { swatches.querySelectorAll(".accent-swatch").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.accent === accentPref))); }
+    acField.append(acLabel, swatches);
+    fields.append(themeField, ovField, acField); sec.append(fields); container.append(sec);
+  }
+  const normalizeSettingValue = (input, v) => {
+    if (input.type === "checkbox") return !!v;
+    if (input.dataset.nullableBool === "1") return v === true || v === "true" ? "true" : v === false || v === "false" ? "false" : "";
+    return String(v ?? "");
+  };
+  function makeSettingField(f, data, container) {
+    const value = atPath(data.settings, f.path), hasDraft = settingsSectionDrafts.has(f.path), effective = hasDraft ? settingsSectionDrafts.get(f.path) : value;
+    const wrap = make("div", "field"), label = make("label"), keyText = make("span", "field-key", f.path), id = "setting-" + f.path.replaceAll(".", "-");
+    label.htmlFor = id; keyText.hidden = !showFieldKeys;
+    label.append(make("span", "field-name", SETTING_NAMES[f.path] || f.path), keyText);
+    label.title = SETTING_NAMES[f.path] ? `${SETTING_NAMES[f.path]}（${f.path}）` : f.path;
+    const nullableBool = f.path === "health.probe.suppress_on_recent_success";
+    const choices = f.path === "log.level" ? [["debug","调试 debug"],["info","信息 info"],["warn","警告 warn"],["error","错误 error"]]
+      : f.path === "retry.mode" ? [["connect","连接未建立时换线（connect）"],["none","不换线路（none）"]]
+      : f.path === "health.probe.type" ? [["", "跟随线路/HTTP 默认"],["http","HTTP"],["tcp_connect","TCP 连接（tcp_connect）"]]
+      : f.path === "log.format" ? [["", "默认格式"],["text", "text"],["json", "json"]]
+      : nullableBool ? (value == null ? [["", "跟随全局设置"], ["true", "开启"], ["false", "关闭"]] : [["true", "开启"], ["false", "关闭"]]) : null;
+    const input = make(choices ? "select" : "input"); input.id = id;
+    if (choices) choices.forEach(([v, t]) => { const option = make("option", null, t); option.value = v; input.append(option); });
+    else input.type = typeof value === "boolean" ? "checkbox" : (typeof value === "number" || /expect_status$/.test(f.path)) ? "number" : "text";
+    if (nullableBool) input.dataset.nullableBool = "1";
+    const numeric = input.type === "number", durationField = /(timeout|interval|cooldown|backoff|keep_alive|reconnect_after_idle|warn_after)$/.test(f.path);
+    const formatVal = v => {
+      if (input.type === "checkbox") return !!v;
+      if (nullableBool) return v === true || v === "true" ? "true" : v === false || v === "false" ? "false" : "";
+      if (choices) return v == null ? "" : String(v);
+      return v == null ? (numeric ? "0" : durationField ? "0s" : "") : String(v);
+    };
+    if (input.type === "checkbox") input.checked = formatVal(effective);
+    else input.value = formatVal(effective);
+    input.autocomplete = "off";
+    const [effectShort, effectLong] = effectText(f.effect), hint = make("span", "effect" + (f.effect === "restart" ? " restart" : ""), effectShort);
+    hint.title = effectShort + " · " + effectLong;
+    if (data.pending_restart?.includes(f.path)) { hint.textContent = "待重启"; hint.className = "effect saved"; hint.title = "已保存 · 将在重启后生效"; }
+    const labelRow = make("div", "label-row"); labelRow.append(label, hint);
+    if (input.type === "checkbox") { input.className = "switch"; input.setAttribute("role", "switch"); input.setAttribute("aria-label", SETTING_NAMES[f.path] || f.path); wrap.className = "field toggle"; wrap.append(labelRow, input); }
+    else wrap.append(labelRow, input);
+    const onEdit = () => {
+      const fRef = settingsState?.inputs.get(f.path); if (!fRef) return;
+      const raw = rawInputValue(input);
+      const curKey = inputCanonKey(input, raw), savedKey = serverCanonKey(f.path, atPath(settingsData.settings, f.path));
+      if (curKey !== savedKey) { settingsSectionDrafts.set(f.path, raw); ensureDraftBaseline(f.section); }
+      else {
+        settingsSectionDrafts.delete(f.path);
+        if (!sectionPaths(f.section).some(p => settingsSectionDrafts.has(p))) { settingsSectionOrig.delete(f.section); settingsDraftRevs.delete(f.section); }
+      }
+      $("settingsResult").dataset.savedMsg = ""; syncSettingsChrome();
+    };
+    input.addEventListener("input", onEdit); input.addEventListener("change", onEdit);
+    if (SETTING_HINTS[f.path]) wrap.append(make("span", "field-hint", SETTING_HINTS[f.path]));
+    if (nullableBool) wrap.append(make("span", "field-hint", value == null ? "当前跟随全局节流设置；一旦显式开启或关闭，此项会写入配置覆盖全局值。" : "已显式覆盖全局节流设置。"));
+    container.append(wrap);
+    const secKey = sectionOfField(f), normInitial = formatVal(value);
+    settingsState.inputs.set(f.path, { input, hint, effect: f.effect, initial: normInitial, serverInitial: normInitial, type: numeric ? "number" : nullableBool ? "boolean" : typeof value, nullableBool, section: secKey });
+    return { wrap, input };
+  }
+  function renderSettingsSectionBody(sectionKey) {
+    const fields = $("settingsFields"); fields.replaceChildren();
+    const meta = SETTINGS_SECTIONS.find(x => x.key === sectionKey) || SETTINGS_SECTIONS[0];
+    $("settingsPaneTitle").textContent = meta.label; $("settingsPaneDesc").textContent = meta.desc;
+    const data = settingsData; if (!data) return;
+    settingsState.inputs.clear();
+    if (sectionKey === "appearance") { renderAppearanceSection(fields); syncSettingsChrome(); return; }
+    // Snapshot current mounted draft DOM values before wiping inputs so unsaved edits are never lost on re-render.
+    syncSectionDraftFromDOM(sectionKey);
+    const sectionFields = (data.fields || []).filter(f => sectionOfField(f) === sectionKey);
+    const legacyKeys = new Set(["health.timeout", "health.probe_method", "health.probe_path"]);
+    const groups = new Map();
+    const groupOf = f => {
+      if (legacyKeys.has(f.path)) return "legacy";
+      const r = f.path.split(".")[0];
+      if (sectionKey === "connect") return r === "retry" ? "retry" : "http";
+      if (sectionKey === "health") return f.effect === "restart" ? "restart" : "health";
+      if (sectionKey === "logs") return r === "log" ? "log" : r === "buffer" ? "buffer" : "other";
+      if (sectionKey === "config") return "restart";
+      return r;
+    };
+    const groupTitles = { retry: ["换线策略", "只有连接没建立（GotConn 未触发）才换到另一条线路；已连上或已写出请求后不重发。"], http: ["HTTP 与连接超时", "时长写法如 2s、90s、1m30s。留空或 0s 保存后按默认处理。"], health: ["健康探针", "探针决定线路是否可用与是否降级；手动测试不参与选路判断。CF 未显式指定时默认时限 8s、故障码 524。"], log: ["事件与日志", "日志级别与事件环立即生效；日志文件路径、格式与滚动大小需重启。"], buffer: ["并发资源", "控制同时转发的请求数量。"], restart: ["启动资源（需重启）", "这些项决定后台启动时占用的端口与文件，保存后在下次重启时生效。"] };
+    const fieldGroupOrder = sectionKey === "connect" ? ["retry", "http"] : sectionKey === "health" ? ["health", "legacy"] : sectionKey === "logs" ? ["log", "buffer", "other"] : sectionKey === "config" ? ["restart"] : [];
+    sectionFields.forEach(f => { const g = groupOf(f); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(f); });
+    // Stable task-oriented order inside groups (no alphabetical soup of unrelated toggles)
+    const preferredOrder = {
+      retry: ["retry.mode", "retry.max_attempts", "retry.backoff"],
+      health: ["health.enabled", "health.interval", "health.fail_threshold", "health.recover_threshold", "health.cooldown", "health.probe.type", "health.probe.path", "health.probe.method", "health.probe.timeout", "health.expect_status", "health.probe.expect_status", "health.suppress_on_recent_success", "health.probe.suppress_on_recent_success"],
+      http: ["http.connect_timeout", "http.response_header_timeout", "http.tls_handshake_timeout", "http.stream_idle_timeout", "http.upload_idle_timeout", "http.response_header_warn_after", "http.idle_conn_timeout", "http.keep_alive", "http.reconnect_after_idle"],
+      log: ["log.level", "log.ring_size", "log.file", "log.format", "log.max_size_bytes", "log.max_backups"]
+    };
+    const sortInGroup = (g, list) => { const ord = preferredOrder[g]; if (!ord) return list; return [...list].sort((a, b) => { const ia = ord.indexOf(a.path), ib = ord.indexOf(b.path); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }); };
+    const fieldList = make("div", "fields");
+    const probeTimeoutUI = {};
+    const buildInto = (target, f) => {
+      const { wrap } = makeSettingField(f, data, target);
+      if (f.path === "health.timeout" || f.path === "health.probe.timeout") { const note = make("span", "field-hint"); wrap.append(note); probeTimeoutUI[f.path] = { input: $("setting-" + f.path.replaceAll(".", "-")), note, wrap }; }
+    };
+    for (const g of fieldList && fieldGroupOrder) {
+      const list = sortInGroup(g, groups.get(g) || []); if (!list.length) continue;
+      if (g === "legacy") {
+        const det = make("details", "form-advanced settings-legacy"), box = make("div", "fields"); det.append(make("summary", null, "旧版兼容字段（仅在未设置新版字段时生效）"), box);
+        list.forEach(f => buildInto(box, f)); fields.append(det); continue;
+      }
+      const fs = make("fieldset", "settings-section"), sub = make("div", "fields"), [t, d] = groupTitles[g] || [g, ""];
+      fs.append(make("legend", null, t)); if (d) fs.append(make("p", "section-desc", d)); sortInGroup(g, list).forEach(f => buildInto(sub, f)); fs.append(sub); fields.append(fs);
+    }
+    legacyProbeTimeout(probeTimeoutUI);
+    if (sectionKey === "logs") {
+      const privacy = make("fieldset", "settings-section");
+      privacy.append(make("legend", null, "存储与隐私"), make("p", "section-desc", `计数、UA 聚合、探针与事件只在内存，重启清零；不记录请求内容或原始 UA。配置、.bak 备份与令牌会写盘。请求体超过 ${lastStats?.storage?.spill_threshold ?? "配置阈值"} 字节时暂存临时文件；${lastStats?.storage?.log_file_configured ? "已配置日志文件" : "未配置日志文件（系统服务管理器仍可能收集标准输出）"}。`));
+      fields.append(privacy);
+    }
+    if (sectionKey === "config") {
+      const mig = make("fieldset", "settings-section"), row = make("div", "migration-actions");
+      const yamlBtn = button("编辑整份配置 YAML", "primary", () => openYAMLFromSettings());
+      yamlBtn.id = "settingsOpenYaml"; yamlBtn.type = "button";
+      const reloadBtn = button("从磁盘应用配置…", null, () => openReloadDialog());
+      reloadBtn.id = "settingsReloadDisk"; reloadBtn.type = "button";
+      row.append(yamlBtn, reloadBtn);
+      mig.append(make("legend", null, "配置与迁移"), make("p", "migration-note", "整份 YAML 覆盖全部服务与线路：保存前先纯预览影响，只有移除服务或新关闭证书身份校验才需再次确认，全程核对初读版本防止覆盖他处改动。若你只想调整某个服务或线路，请回到概览或该服务详情编辑。"), row);
+      fields.append(mig);
+    }
+    if (sectionKey === "about") {
+      fields.append(updateSection()); loadUpdate();
+      const run = make("fieldset", "settings-section"), dl = make("dl", "runtime-grid");
+      const rows = [["当前版本", lastStatus?.version || "—"], ["启动时间", lastStatus?.started_at ? dateTime(lastStatus.started_at) : "—"], ["配置文件", lastStatus?.config_path || "—"], ["待重启项", (lastStatus?.pending_restart || []).join("、") || "无"]];
+      rows.forEach(([k, v]) => dl.append(make("dt", "muted", k), make("dd", null, v)));
+      run.append(make("legend", null, "运行信息"), dl);
+      fields.append(run);
+    }
+    syncSettingsChrome();
+  }
+  function revertCurrentSectionDraft() {
+    if (!settingsData || settingsSection === "appearance" || settingsState?.busy) return;
+    sectionPaths(settingsSection).forEach(p => settingsSectionDrafts.delete(p));
+    settingsSectionOrig.delete(settingsSection); settingsDraftRevs.delete(settingsSection);
+    renderSettingsSectionBody(settingsSection);
+    $("settingsResult").dataset.savedMsg = ""; $("settingsResult").textContent = "已还原本区未保存修改";
+  }
+  function switchSettingsSection(nextSection) {
+    if (!SECTION_KEYS.includes(nextSection)) nextSection = "appearance";
+    if (settingsState?.busy) return;
+    if (settingsView && settingsState && settingsData && nextSection === settingsSection) return;
+    if (settingsView && settingsState && settingsData) syncSectionDraftFromDOM(settingsSection);
+    settingsSection = nextSection;
+    if (!settingsView || !settingsState || !settingsData) return;
+    renderSettingsSectionBody(nextSection);
+    if (!settingsSectionHasAnyDraft()) $("settingsResult").dataset.savedMsg = "";
+  }
+  function openYAMLFromSettings() {
+    if (settingsDirty()) { notice("设置中还有未保存的草稿，请先保存本区或取消返回后再编辑整份 YAML。", true); return; }
+    $("openYaml").click();
+  }
+  function renderLoadedSettings() {
+    buildSettingsShell();
+    settingsState = { inputs: new Map(), busy: false, baseRevision: settingsData?.revision || null };
+    settingsSectionDrafts = new Map(); settingsDraftRevs = new Map(); settingsSectionOrig.clear();
+    $("settingsError").hidden = true; $("settingsResult").dataset.savedMsg = "";
+    renderSettingsSectionBody(settingsSection);
+  }
+  async function openSettings(sectionKey) {
     if (mutationBusy || cfgBusy) return;
-    if (cfgDirty) { notice("请先保存或重新读取 YAML 草稿，再修改设置。", true); return; }
-    if (settingsView) return;
-    const page = make("section"); page.id="settingsPage"; page.append($("settingsForm")); $("serviceDetail").replaceChildren(page); detailName="__settings"; settingsView=true; dashboard=false; $("serviceEventSection").hidden=true; $("breadcrumb").textContent="设置"; renderServices();
-    settingsState = { inputs: new Map(), busy: false }; $("settingsFields").replaceChildren(make("p", "muted", "正在读取设置…")); $("settingsError").hidden = true; $("settingsResult").textContent = ""; $("settingsSave").disabled = true;
+    if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再修改设置。", true); return; }
+    if (sectionKey && SECTION_KEYS.includes(sectionKey) && sectionKey !== settingsSection) {
+      if (settingsView) { switchSettingsSection(sectionKey); return; }
+      settingsSection = sectionKey;
+    }
+    if (settingsView && settingsState && settingsData) { renderServices(); return; }
+    if (!settingsView) settingsReturnTarget = dashboard ? null : (selected || null);
+    const page = buildSettingsShell();
+    if (page.parentNode !== $("serviceDetail")) $("serviceDetail").replaceChildren(page);
+    detailName = "__settings"; settingsView = true; dashboard = false; $("serviceEventSection").hidden = true;
+    $("breadcrumb").textContent = "设置";
+    renderServices(); renderSvcMaster(currentGroup());
+    settingsState = { inputs: new Map(), busy: false, baseRevision: null }; settingsSectionDrafts = new Map(); settingsDraftRevs = new Map(); settingsSectionOrig.clear(); settingsData = null;
+    $("settingsFields").replaceChildren(make("p", "muted", "正在读取设置…")); $("settingsError").hidden = true; $("settingsResult").textContent = ""; $("settingsResult").dataset.savedMsg = ""; applySettingsFooterMode();
     const opening = settingsState;
     try {
       const data = await api("/settings"); if (!settingsView || settingsState !== opening) return;
-      $("settingsFields").replaceChildren(); const sections = new Map();
-      const labels = { log:"事件与日志", health:"健康探针", retry:"连接失败重试", buffer:"并发", http:"HTTP 超时", restart:"启动资源 · 需重启" };
-      const descs = { buffer:"同时转发的请求上限。", health:"后台探针决定线路健康状态；探针结果不影响已建立的连接。开启节流后，仅合格的近期完整成功请求可跳过周期探针，unknown / unhealthy 线路仍照常探测，且每条线路至少每 5 分钟实测一次。", http:"时长写法如 2s、90s、1m30s；留空保存后回落为默认值。", log:"内存事件环的大小与日志级别。", retry:"只在连接没建成时换线。连接建立后不重发。", restart:"这些项决定进程启动时占用的端口与文件，保存后在下次重启时生效。" };
-      const order = ["buffer","health","retry","http","log","restart"];
-      const names = { "admin.listen":"管理接口监听", "admin.token_file":"令牌文件", "buffer.max_concurrent":"最大并发", "data_dir":"数据目录", "health.cooldown":"故障冷却", "health.enabled":"启用健康探针", "health.expect_status":"期望状态码", "health.fail_threshold":"连续失败阈值", "health.interval":"探测间隔", "health.probe.expect_status":"探针期望状态码", "health.probe.method":"探针方法", "health.probe.path":"探针路径", "health.probe.timeout":"探针超时", "health.probe.type":"探针类型", "health.probe_method":"探测方法（旧）", "health.probe_path":"探测路径（旧）", "health.recover_threshold":"连续成功恢复阈值", "health.suppress_on_recent_success":"流量繁忙时跳过周期探针", "health.timeout":"探测超时（旧）", "http.connect_timeout":"建连超时", "http.idle_conn_timeout":"空闲连接超时", "http.keep_alive":"TCP Keep-Alive", "http.reconnect_after_idle":"空闲后重连", "http.response_header_timeout":"响应头超时", "http.response_header_warn_after":"响应头慢告警", "http.stream_idle_timeout":"流式空闲超时", "http.tls_handshake_timeout":"TLS 握手超时", "http.upload_idle_timeout":"上传空闲超时", "log.file":"日志文件", "log.format":"日志格式", "log.level":"日志级别", "log.max_backups":"日志保留份数", "log.max_size_bytes":"单个日志上限（字节）", "log.ring_size":"事件环容量", "retry.backoff":"重试间隔", "retry.max_attempts":"最多尝试次数", "retry.mode":"重试模式" };
-      const effectText = e => e === "restart" ? ["需重启", "可以先保存，重启后生效；当前连接不会变"] : e === "next_cycle" ? ["下一轮", "当前等待结束后生效"] : ["立即", "对新请求生效；在跑请求保持原快照"];
-      const sectionOf = f => f.effect === "restart" ? "restart" : f.path.split(".")[0];
-      order.forEach(k => { if (data.fields.some(f => sectionOf(f) === k)) { const section = make("fieldset", "settings-section"), fields = make("div", "fields"); section.append(make("legend", null, labels[k] || k)); if (descs[k]) section.append(make("p", "section-desc", descs[k])); section.append(fields); $("settingsFields").append(section); sections.set(k, fields); } });
-      const probeTimeoutUI = {};
-      data.fields.forEach(f => {
-        const sectionKey = sectionOf(f);
-        if (!sections.has(sectionKey)) { const section = make("fieldset", "settings-section"), fields = make("div", "fields"); section.append(make("legend", null, labels[sectionKey] || sectionKey), fields); $("settingsFields").append(section); sections.set(sectionKey, fields); }
-        // Chinese name first, YAML field key (mono, muted) after it; the full path lives in the tooltip.
-        const value = atPath(data.settings, f.path), wrap = make("div", "field"), label = make("label"), keyText = make("span", "field-key", f.path), id = "setting-" + f.path.replaceAll(".", "-"); label.htmlFor = id; if (names[f.path]) label.append(make("span", "field-name", names[f.path])); label.append(keyText); label.title = f.path + (names[f.path] ? " · " + names[f.path] : "");
-        const choices = f.path === "log.level" ? ["debug","info","warn","error"] : f.path === "retry.mode" ? ["connect","none"] : f.path === "health.probe.type" ? ["","http","tcp_connect"] : null;
-        const input = make(choices ? "select" : "input"); input.id = id;
-        if (choices) choices.forEach(v => { const option = make("option", null, v || "继承 HTTP 默认"); option.value = v; input.append(option); });
-        else input.type = typeof value === "boolean" ? "checkbox" : (typeof value === "number" || /expect_status$/.test(f.path)) ? "number" : "text";
-        const numeric = input.type === "number", durationField=/(timeout|interval|cooldown|backoff|keep_alive|reconnect_after_idle|warn_after)$/.test(f.path);
-        if (input.type === "checkbox") input.checked = value; else input.value = value ?? (numeric ? 0 : durationField ? "0s" : "");
-        input.autocomplete = "off";
-        const [effectShort, effectLong] = effectText(f.effect), hint = make("span", "effect" + (f.effect === "restart" ? " restart" : ""), effectShort); hint.title = effectShort + " · " + effectLong; if (data.pending_restart?.includes(f.path)) { hint.textContent = "待重启"; hint.className = "effect saved"; hint.title = "已保存 · 将在重启后生效"; }
-        const labelRow = make("div", "label-row"); labelRow.append(label, hint);
-        if (input.type === "checkbox") { input.className = "switch"; input.setAttribute("role", "switch"); input.setAttribute("aria-label", names[f.path] || f.path); wrap.className = "field toggle"; wrap.append(labelRow, input); }
-        else wrap.append(labelRow, input);
-        sections.get(sectionKey).append(wrap);
-        if (f.path === "health.timeout" || f.path === "health.probe.timeout") { const note = make("span", "field-hint"); wrap.append(note); probeTimeoutUI[f.path] = { input, note, wrap }; }
-        settingsState.inputs.set(f.path, { input, hint, effect:f.effect, initial: input.type === "checkbox" ? input.checked : input.value, type: numeric ? "number" : typeof value });
-      });
-      legacyProbeTimeout(probeTimeoutUI);
-      const privacy=make("fieldset","settings-section");privacy.append(make("legend",null,"存储与隐私"),make("p","section-desc",`事件、UA 聚合与计数只在内存，重启清零。配置/.bak 与令牌会写盘。请求体超过 ${lastStats?.storage?.spill_threshold ?? "配置阈值"} 字节可写临时文件；日志文件 ${lastStats?.storage?.log_file_configured?"已配置":"未配置（服务管理器仍可能收集 stdout）"}。本版保持这些默认值，不修改存储策略。`));$("settingsFields").append(privacy);
-      $("settingsFields").append(updateSection()); loadUpdate();
-      const appearance=make("fieldset","settings-section"),theme=make("select");appearance.append(make("legend",null,"面板偏好 · 仅此浏览器"));const themeRow=make("div","theme-row");theme.setAttribute("aria-label","面板主题");[["system","跟随系统"],["light","浅色"],["dark","暗色"]].forEach(([v,t])=>{const o=make("option",null,t);o.value=v;theme.append(o)});theme.value=preferences.read("theme","system");theme.onchange=()=>applyTheme(theme.value);themeRow.append(theme,make("span","field-hint","主题、排序、抽屉与分流图偏好仅存在 localStorage，不写内核业务数据。"));appearance.append(themeRow);$("settingsFields").append(appearance);
-      $("settingsSave").disabled = false;
-    } catch (e) { $("settingsError").textContent = e.message; $("settingsError").hidden = false; }
-  };
-  $("settingsForm").onsubmit = async e => {
-    e.preventDefault(); if (!settingsState || settingsState.busy || mutationBusy) return;
-    const patch = {};
-    settingsState.inputs.forEach((f,path) => { const raw = f.input.type === "checkbox" ? f.input.checked : f.input.value; if (raw !== f.initial) putPath(patch, path, f.type === "number" ? Number(raw) : path === "health.probe.timeout" && !String(raw).trim() ? "0s" : raw); });
-    if (!Object.keys(patch).length) { $("settingsResult").textContent = "没有修改"; return; }
-    settingsState.busy = true; mutationBusy = true; $("settingsFields").inert = true; loading($("settingsSave"), true, "保存中"); $("settingsError").hidden = true;
-    try { const result=await json("/settings", "PUT", patch); settingsState.inputs.forEach((f,path) => { f.initial = f.input.type === "checkbox" ? f.input.checked : f.input.value; if(f.effect==="restart"){const pending=result.pending_restart?.includes(path);f.hint.textContent=pending?"待重启":"需重启";f.hint.className="effect "+(pending?"saved":"restart");f.hint.title=pending?"已保存 · 将在重启后生效":"需重启 · 当前已与运行值一致";} }); configChanged(); $("settingsResult").textContent = result.message || "已保存"; }
-    catch (err) { $("settingsError").textContent = err.message; $("settingsError").hidden = false; }
-    finally { settingsState.busy = false; mutationBusy = false; $("settingsFields").inert = false; loading($("settingsSave"), false, "保存设置"); await poll(); }
-  };
-  function applyTheme(theme) {
-    preferences.write("theme",theme);document.documentElement.dataset.theme=theme;
-    document.documentElement.style.colorScheme=theme==="system"?"light dark":theme;
+      settingsData = data;
+      renderLoadedSettings();
+      if (settingsSection === "about") loadUpdate();
+    } catch (e) { if (!settingsView || settingsState !== opening) return; $("settingsError").textContent = e.message; $("settingsError").hidden = false; }
   }
-  applyTheme(preferences.read("theme","system"));
+  $("settingsButton").onclick = () => openSettings();
+  let settingsSaveInflight = null;
+  function openSettingsConflict(err, message) {
+    if ($("settingsError")) { $("settingsError").textContent = message || "本区修改未提交，草稿已保留：" + (err?.message || "配置已在别处变化"); $("settingsError").hidden = false; }
+    showConflict(err || { status: 412, message: "配置已变化" }, { type: "settings", label: SETTINGS_SECTIONS.find(x => x.key === settingsSection)?.label || "设置" });
+  }
+  function onSettingsSubmit(e) {
+    if (e?.preventDefault) e.preventDefault();
+    if (settingsSaveInflight) return settingsSaveInflight; // Reentrancy guard: only ONE submit chain in flight
+    if (!settingsState || !settingsData || settingsState.busy || mutationBusy) return Promise.resolve();
+    if (settingsSection === "appearance") return Promise.resolve();
+    const p = doSettingsSubmit(settingsState, settingsSection);
+    settingsSaveInflight = p;
+    return p.finally(() => { if (settingsSaveInflight === p) settingsSaveInflight = null; });
+  }
+  async function doSettingsSubmit(openingState, targetSection) {
+    syncSectionDraftFromDOM(targetSection);
+    const patch = {}, savedPaths = [];
+    sectionPaths(targetSection).forEach(path => {
+      if (!settingsSectionDrafts.has(path)) return;
+      const rec = openingState.inputs.get(path), raw = settingsSectionDrafts.get(path);
+      putPath(patch, path, wireDraftValue(path, rec, raw)); savedPaths.push(path);
+    });
+    if (!savedPaths.length) { $("settingsResult").dataset.savedMsg = ""; $("settingsResult").textContent = "本区没有未保存的修改"; return; }
+
+    const ticket = sectionTicket(targetSection);
+    if (!ticket) {
+      // Never send a naked / blind PUT without a reliable initial version condition (server would write without If-Match).
+      $("settingsResult").dataset.savedMsg = "";
+      $("settingsError").textContent = "当前缺少可靠的初读配置版本号（后台版本过旧或未返回 revision）。为保护你的草稿不被其他窗口覆盖，本次未发送保存。";
+      $("settingsError").hidden = false;
+      showConflict({ status: 428, message: "缺少可靠的初读配置版本号" }, { type: "settings", label: SETTINGS_SECTIONS.find(x => x.key === targetSection)?.label || "设置" });
+      return;
+    }
+
+    openingState.busy = true; mutationBusy = true; $("settingsFields").inert = true; loading($("settingsSave"), true, "保存中"); $("settingsError").hidden = true; $("settingsError").textContent = "";
+    try {
+      const result = await json("/settings", "PUT", patch, ticket);
+      if (settingsState !== openingState || !settingsView) return; // User left settings while saving; keep committed state only in memory
+
+      const preRev = ticket; // Backend accepted If-Match: preRev -> pre-commit state was provably preRev.
+      const newRev = typeof result?.revision === "string" && result.revision ? result.revision : null;
+
+      // 1) Apply ONLY our own committed patch to local snapshot from this receipt (never graft a newer GET readback).
+      savedPaths.forEach(path => {
+        settingsSectionDrafts.delete(path);
+        const wire = atPath(patch, path);
+        putPath(settingsData.settings, path, wire);
+        const rec = openingState.inputs.get(path);
+        if (rec) {
+          const normSaved = rec.input.type === "checkbox" ? !!wire : rec.nullableBool ? (wire ? "true" : "false") : String(wire ?? "");
+          rec.serverInitial = normSaved; rec.initial = normSaved;
+          if (rec.effect === "restart") { const pending = Array.isArray(result?.pending_restart) && result.pending_restart.includes(path); rec.hint.textContent = pending ? "待重启" : "需重启"; rec.hint.className = "effect " + (pending ? "saved" : "restart"); rec.hint.title = pending ? "已保存 · 将在重启后生效" : "需重启 · 当前已与运行值一致"; }
+        }
+      });
+      if (Array.isArray(result?.pending_restart)) settingsData.pending_restart = result.pending_restart;
+      if (newRev) { settingsData.revision = newRev; openingState.baseRevision = newRev; }
+      else {
+        // Backend did not return a commit revision receipt: never mint an unknown ticket for later drafts.
+        settingsData.revision = null; openingState.baseRevision = null;
+        $("settingsResult").dataset.savedMsg = "";
+        if ($("settingsError")) { $("settingsError").textContent = "本次已提交，但后台未返回版本回执；其余分区草稿保持原版本保护，继续保存前请重新打开设置读取最新配置。"; $("settingsError").hidden = false; }
+      }
+
+      // 2) Update target section's baseline only for any (unlikely) remaining drafts in this same section.
+      if (sectionPaths(targetSection).some(p => settingsSectionDrafts.has(p)) && newRev) {
+        const m = new Map();
+        sectionPaths(targetSection).forEach(p => m.set(p, serverCanonKey(p, atPath(settingsData.settings, p))));
+        // Keep baseline canonical for non-saved fields (they are unchanged at newRev since our PUT was the only writer at preRev)
+        const oldM = settingsSectionOrig.get(targetSection);
+        sectionPaths(targetSection).forEach(p => { if (!savedPaths.includes(p) && oldM?.has(p)) m.set(p, oldM.get(p)); });
+        settingsSectionOrig.set(targetSection, m);
+        settingsDraftRevs.set(targetSection, newRev);
+      } else {
+        settingsSectionOrig.delete(targetSection); settingsDraftRevs.delete(targetSection);
+      }
+
+      // 3) Other sections' drafts roll to this receipt's revision ONLY IF their bound baseline equals preRev
+      //    (the exact pre-commit version proven by If-Match acceptance). Otherwise keep old ticket (safe 412) & draft.
+      for (const other of SECTION_KEYS) {
+        if (other === targetSection || other === "appearance") continue;
+        if (!sectionPaths(other).some(p => settingsSectionDrafts.has(p))) { settingsSectionOrig.delete(other); settingsDraftRevs.delete(other); continue; }
+        if (newRev && sectionTicket(other) === preRev) settingsDraftRevs.set(other, newRev);
+      }
+
+      configChanged();
+      openingState.lastSaveMsg = result?.message || "已保存本区设置";
+      if ($("settingsResult")) $("settingsResult").dataset.savedMsg = openingState.lastSaveMsg;
+    } catch (err) {
+      if ($("settingsResult")) $("settingsResult").dataset.savedMsg = "";
+      if (settingsState === openingState) {
+        if (err?.status === 412 || err?.status === 428) openSettingsConflict(err, "本区修改未提交，草稿已保留：" + err.message);
+        else if ($("settingsError")) { $("settingsError").textContent = err.message; $("settingsError").hidden = false; }
+      }
+    } finally {
+      if (settingsState === openingState) {
+        openingState.busy = false;
+        mutationBusy = false; $("settingsFields").inert = false;
+        if (!settingsView) return;
+        const errText = $("settingsError").textContent, errShown = !$("settingsError").hidden && !!errText;
+        const savedMsg = $("settingsResult").dataset.savedMsg || "";
+        renderSettingsSectionBody(settingsSection);
+        applySettingsFooterMode();
+        syncSettingsChrome();
+        if (errShown) { $("settingsError").textContent = errText; $("settingsError").hidden = false; $("settingsResult").textContent = "保存未完成，草稿已保留"; }
+        else if (savedMsg && !$("settingsResult").dataset.dirty || savedMsg && $("settingsResult").dataset.dirty === "0") { $("settingsResult").dataset.savedMsg = savedMsg; $("settingsResult").textContent = savedMsg; }
+        else if (sectionPaths(settingsSection).some(p => settingsSectionDrafts.has(p))) { $("settingsResult").textContent = "本区有未保存的修改"; }
+      } else { mutationBusy = false; }
+    }
+  }
+  function applyTheme(theme) {
+    if (!["system", "light", "dark"].includes(theme)) theme = "system";
+    preferences.write("theme", theme); document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme === "system" ? "light dark" : theme;
+    applyAccent(accentPref);
+  }
+  applyTheme(preferences.read("theme", "system"));
   // ---------- Advanced YAML ----------
   function setEditorHeader(note) { $("editorSubtitle").textContent = note || ""; }
   async function loadYAML() {
@@ -3221,7 +4252,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   $("yamlClose").append(icon("close"));
   $("openYaml").onclick = () => {
     if ($("yamlDialog").open || $("editor").open || $("uaDialog").open) return;
-    if (settingsDirty()) { notice("全局设置有未保存的修改，请先保存或取消，再编辑 YAML。", true); return; }
+    if (settingsDirty()) { notice("设置中有未保存的草稿，请先保存本区或点击「取消并返回」，再编辑整份 YAML。", true); return; }
     $("cfgerr").hidden = true; $("yamlDialog").showModal(); if (!cfgLoaded && !cfgDirty) loadYAML(); $("cfgtext").focus();
   };
   let yamlCommitting = false, yamlDiscardPending = false;
@@ -3337,7 +4368,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   }
   function openReloadDialog() {
     if (mutationBusy || cfgBusy) return;
-    if (settingsDirty()) { notice("全局设置有未保存的修改，请先保存或取消。", true); return; }
+    if (settingsDirty()) { notice("设置中有未保存的草稿，请先保存本区或还原后再操作。", true); return; }
     const notes = ["读取磁盘上的 config.yaml 并应用到当前运行的后台服务（不是刷新面板数据）。"];
     notes.push(hasConfiguredFlag() ? "磁盘上的设置会替换当前运行配置；同线路且目标未变的临时暂停会保留，改名、换目标或配置禁用的线路按新配置处理。保存为重启后生效的项需重启进程。" : "磁盘上的设置会替换当前运行配置；旧内核重载可能按文件设置恢复已临时暂停的线路。");
     if (cfgDirty) notes.push("注意：你有未保存的 YAML 草稿。重载不会替你保存或丢弃草稿；草稿内容会保留，但磁盘配置变化后旧版本草稿不能直接覆盖，需要先查看差异。");
