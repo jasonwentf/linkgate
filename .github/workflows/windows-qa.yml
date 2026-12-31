@@ -94,6 +94,13 @@ jobs:
           go test ./tools/genversion -run '^TestWindowsExecutables$' -count=1
           if ($LASTEXITCODE -ne 0) { throw 'Windows PE/resource verification failed.' }
 
+      - name: Check custom-root identity on a non-system volume (no install)
+        if: runner.environment == 'github-hosted' && runner.os == 'Windows'
+        timeout-minutes: 2
+        env:
+          LINKGATE_WINDOWS_DRIVE_QA: '1'
+        run: go test ./cmd/linkgate -v -count=1 -timeout=30s -run '^TestWindowsHostedCustomRoot$'
+
       - name: Check PowerShell syntax, helpers, transactions, and 5.1 diagnostics
         run: |
           pwsh -NoProfile -NonInteractive -File deploy/windows/scripts_test.ps1

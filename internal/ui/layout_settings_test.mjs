@@ -289,8 +289,10 @@ await test("布局与外观：主题/概览风格/少量强调色只写 localSto
   assert.equal(env.mutations.length, 0, "still zero mutating requests");
 });
 
-await test("隐藏内部键与生效边界：常规标签不显示英文 path，可显式开启；立即/下一轮/需重启标签保留", async () => {
-  const env = await bootPanel({ ...makeFixture(), indexFile: INDEX });
+await test("设置隐藏内部键与逐项立即标记；保留下一轮检查、需重启和待重启", async () => {
+  const f = makeFixture();
+  f.settings.pending_restart = ["log.file"];
+  const env = await bootPanel({ ...f, indexFile: INDEX });
   const doc = env.doc;
   await openSettings(env, "connect");
   const keys = Array.from(doc.querySelectorAll(".field-key"));
@@ -308,6 +310,7 @@ await test("隐藏内部键与生效边界：常规标签不显示英文 path，
   assert.ok(vtext(doc.getElementById("settingsFields")).includes("最多尝试次数"), "Chinese label visible");
   assert.ok(!vtext(doc.getElementById("settingsFields")).includes("retry.max_attempts"), "internal field path hidden from visible DOM by default");
   assert.ok(doc.getElementById("settingsFields").textContent.includes("连接建立后绝不重发"), "connection-established boundary stated");
+  assert.equal(doc.querySelectorAll(".effect").length, 0, "ordinary fields have no timing badges");
 
   click(env, doc.getElementById("settingsAdvancedToggle"));
   assert.ok(keys.every(k => !k.hidden), "toggling 字段键名 reveals paths");
@@ -315,10 +318,22 @@ await test("隐藏内部键与生效边界：常规标签不显示英文 path，
 
   await switchSettings(env, "health");
   assert.ok(Array.from(doc.querySelectorAll(".field-key")).every(k => !k.hidden), "show-key preference kept while navigating sections in session");
+  const timing = id => {
+    const desc = doc.getElementById(id).getAttribute("aria-describedby");
+    return desc ? doc.getElementById(desc)?.textContent : undefined;
+  };
+  assert.equal(timing("setting-health-interval"), "下一轮检查");
+  assert.equal(timing("setting-health-suppress_on_recent_success"), "下一轮检查");
+  assert.equal(timing("setting-health-enabled"), undefined);
+  const healthCopy = doc.getElementById("settingsFields").textContent;
+  assert.match(healthCopy, /启用线路：测试结果计入健康检查，可能影响后续选路/);
+  assert.match(healthCopy, /停用线路：测试仅供诊断，不更新线路健康/);
   await switchSettings(env, "logs");
-  const effTexts = Array.from(doc.querySelectorAll(".effect")).map(e => e.textContent);
-  assert.ok(effTexts.includes("立即"), "hot settings tagged 立即");
-  assert.ok(effTexts.includes("需重启"), "restart settings tagged 需重启");
+  assert.equal(timing("setting-log-level"), undefined);
+  assert.equal(timing("setting-log-format"), "需重启");
+  assert.equal(timing("setting-log-file"), "待重启");
+  assert.ok(Array.from(doc.querySelectorAll(".effect")).every(e => ["需重启", "待重启"].includes(e.textContent)));
+  assert.doesNotMatch(doc.getElementById("settingsFields").textContent, /立即/);
 
   await switchSettings(env, "config");
   assert.ok(doc.getElementById("settingsOpenYaml"), "config & migration section exposes whole-config YAML entry");
@@ -581,6 +596,63 @@ await test("焦点保持：概览行按钮/排序下拉、设置导航与输入�
   assert.equal(doc.activeElement?.textContent, segBtns[0].textContent, "probe window header button focus preserved across strip rebuild");
 });
 
+await test("面板连接不代表上游可用；处理中保留全局、服务及运行状况的统计口径", async () => {
+  const f = makeFixture({ statusExtra: { inflight: { global: 3, global_limit: 10, per_group: { alpha: 2 }, per_group_limit: 5 } } });
+  f.status.groups[0].upstreams.forEach(u => { u.status = "unhealthy"; });
+  const env = await bootPanel({ ...f, indexFile: INDEX });
+  const doc = env.doc, conn = doc.getElementById("conntext"), counter = doc.getElementById("inflight");
+  assert.equal(conn.textContent, "面板已连接后台");
+  assert.match(conn.title, /不代表上游线路可用/);
+  assert.equal(conn.parentNode.getAttribute("role"), "status");
+  assert.equal(doc.getElementById("conndot").getAttribute("aria-hidden"), "true");
+  assert.equal(counter.textContent, "处理中 3/10");
+  assert.match(counter.title, /不含排队请求/);
+  await openService(env, "alpha");
+  assert.equal(doc.querySelector("#serviceDetail .inflight")?.textContent, "处理中 2 / 5");
+  click(env, doc.getElementById("drawerToggle"));
+  click(env, doc.getElementById("drawerRuntimeTab"));
+  assert.match(doc.getElementById("runtimeInfo").textContent, /处理中的请求.*全局 3 \/ 10/);
+  const fetch = env.sandbox.fetch;
+  env.sandbox.fetch = (url, init) => String(url).endsWith("/status") ? Promise.reject(new Error("offline fixture")) : fetch(url, init);
+  await env.poll();
+  assert.equal(conn.textContent, "面板连不上后台");
+  env.sandbox.fetch = fetch;
+  await env.poll();
+  assert.equal(conn.textContent, "面板已连接后台");
+  assert.deepEqual(env.errors, []);
+});
+
+await test("同一手动测试按钮按启用、临时暂停、配置禁用说明作用，不改接口", async () => {
+  const f = makeFixture();
+  const active = f.status.groups[0].upstreams[0];
+  active.configured_enabled = true;
+  const paused = f.status.groups[0].upstreams[1];
+  paused.configured_enabled = true; paused.enabled = false;
+  f.status.groups[0].upstreams.push(upstream("disabled", { configured_enabled: false, enabled: false }));
+  const env = await bootPanel({ ...f, indexFile: INDEX });
+  const doc = env.doc, fetch = env.sandbox.fetch, probes = [];
+  env.sandbox.fetch = async (url, init) => {
+    if (!String(url).includes("/probe?")) return fetch(url, init);
+    probes.push({ url: String(url), method: init?.method });
+    return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, reach: true, class: "healthy", latency_ms: 12 }) };
+  };
+  await openService(env, "alpha");
+  for (const [name, enabled] of [[active.name, true], [paused.name, false], ["disabled", false]]) {
+    const btn = Array.from(doc.querySelectorAll(".route button")).find(b => b.getAttribute("aria-label") === "测试 " + name);
+    assert.ok(btn && !btn.disabled);
+    assert.match(btn.getAttribute("aria-description"), enabled ? /可能影响后续选路/ : /仅供诊断，不更新线路健康/);
+    click(env, btn);
+    const result = btn.parentNode.querySelector(".result");
+    await env.waitFor(() => /手动测试于/.test(result.textContent) && !btn.disabled, 2000);
+    assert.equal(result.textContent.includes("停用期间仅供诊断"), !enabled);
+    assert.equal(result.getAttribute("role"), "status");
+  }
+  assert.equal(probes.length, 3);
+  assert.ok(probes.every(p => p.method === "POST"));
+  assert.ok(probes.every((p, i) => new URL(p.url, "http://fixture.invalid").searchParams.get("upstream") === [active.name, paused.name, "disabled"][i]));
+  assert.deepEqual(env.errors, []);
+});
+
 await test("时间正常过期：手动操作结果超过 TTL 后清除、请求结果不从绿探针推断成功、跨分钟趋势正常滑动", async () => {
   // Verify attention "ago" / relative labels refresh when clock advances by >1 min even without status data changes
   const f = makeFixture();
@@ -687,13 +759,22 @@ await test("0.4.10 契约不回退：零服务概览无排序/无图/无汇总�
   assert.equal(detail.querySelector("#serviceSort"), null, "zero-service overview has no sort dropdown");
   assert.equal(detail.querySelector("#editSharedOrder"), null, "zero-service overview has no shared-order button");
   assert.equal(detail.querySelector(".flow-canvas"), null, "zero-service overview has no flow canvas");
-  assert.ok(!detail.textContent.includes("个服务") || detail.textContent.includes("添加"), "no zero-count summary");
+  assert.equal(detail.querySelector("#ovSummary"), null, "no zero-count summary");
   assert.ok(!detail.textContent.includes("0 个服务"), "no 0 个服务 text");
-  const addBtn = Array.from(detail.querySelectorAll("button")).find(b => b.textContent === "添加服务");
-  assert.ok(addBtn, "primary 添加服务 button present");
+  assert.match(detail.textContent, /先填工具原来用的地址/);
+  const addBtn = Array.from(detail.querySelectorAll("button")).find(b => b.textContent === "填写原服务地址");
+  assert.ok(addBtn, "the primary CTA starts with the original address");
+  assert.ok(Array.from(detail.querySelectorAll("button")).some(b => b.textContent === "从迁移文件导入"));
   click(env, addBtn);
   await env.settle(20);
-  assert.equal(doc.getElementById("quickServiceDialog").open, true, "main 添加服务 opens one-step main/backup dialog (主备一步)");
+  const dialog = doc.getElementById("quickServiceDialog"), mainInput = doc.getElementById("qsMainUrl");
+  assert.equal(dialog.open, true, "primary CTA opens one-step main/backup dialog");
+  assert.equal(doc.activeElement, mainInput);
+  assert.match(mainInput.getAttribute("aria-describedby"), /qsMainHint.*err-qsMainUrl/);
+  assert.match(doc.getElementById("qsMainHint").textContent, /原来填写的地址，不是 Linkgate 生成的本机地址/);
+  assert.match(doc.getElementById("qsPreviewBox").textContent, /创建后填回工具的地址：/);
+  assert.match(doc.getElementById("qsPreviewBox").textContent, /按示例将发往：/);
+  assert.equal(env.fetches.filter(r => r.method === "POST").length, 0, "opening the dialog never submits");
   click(env, doc.getElementById("qsCancel"));
   await env.settle(8);
   const localBtn = Array.from(detail.querySelectorAll("button")).find(b => b.textContent === "只创建本地入口");

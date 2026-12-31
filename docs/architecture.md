@@ -103,7 +103,7 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 - 主动探针：默认每 15s 对每条**运行时启用**（`enabled` 为 true，即配置启用且未临时暂停）的线路发一次探测（默认 `GET /health`，超时 3s 起按通道策略解析，连续 2 次失败判死，恢复需连续 2 次成功，冷却默认 20s）。周期探针在准入时跳过临时暂停和配置禁用的线路。
 - 通道 `kind` 参与探针与故障码策略解析（不只是标签）：未显式指定线路 `probe.timeout`、全局 `health.probe.timeout` 或非默认旧 `health.timeout` 时，`tcp_connect` 默认 3s；HTTP 探针下 `kind` 去空格且忽略大小写为 `cf` 时通道默认探针超时 8s，其余 HTTP 通道默认 3s。未显式设置 `failure_statuses`（`nil`）时 `cf` 默认 `[524]`；显式写 `failure_statuses: []` 表示显式关闭、任何状态码都不计为线路故障（`0`/非空数组则按给定列表替换）。解析结果在 `status` 的每条线路 `effective_policy` 中返回：`probe_timeout` 与 `probe_timeout_source`（`line_explicit` / `global` / `channel_default`）、`failure_statuses` 与 `failure_statuses_source`（`line_explicit` / `channel_default`）。
 - 流量节流（`health.suppress_on_recent_success` 或线路 `probe.suppress_on_recent_success`，线路显式 `false` 优先于全局）：只对当前 `healthy`、上次探针成功、最近一个探测间隔内有合格完整成功请求（`last_qualified_success_at`）且距上次探针不超过 `max(5m, 探测间隔)` 的线路跳过周期探针；降级线路仍走冷却逻辑探测，暂停/禁用线路本就不探。
-- 手动「测试」（`POST /probe`）是真实探针：对临时暂停或配置禁用的线路也会发起探测（面板提示结果只作诊断）。探针票（`probeTicket`）记录配置代际与启停代次（`enableRevision`）：若结果回来时配置代已替换则丢弃；若线路在暂停/启用间切换过或探测起点本就未启用，手动探针样本仍写入探针历史环供查看，但 `live=false`，**不改变运行健康状态、连续成败计数或选路资格**，手动探针事件照常记录结果。周期探针在结果失效时不写样本也不改状态。探针错误文本统一经 `redactURLText` 脱敏。
+- 手动「测试」（`POST /probe`）是真实探针：只在启用身份下计入健康检查、可能影响后续选路；对临时暂停或配置禁用的停用线路也会发起探测，仅供诊断（样本写入探针历史环，`live=false`，不改运行健康）。面板按钮提示按启用/停用身份区分说明，停用线路的结果行附「停用期间仅供诊断」。探针票（`probeTicket`）记录配置代际与启停代次（`enableRevision`）：若结果回来时配置代已替换则丢弃；若线路在暂停/启用间切换过或探测起点本就未启用，手动探针样本仍写入探针历史环供查看，但 `live=false`，**不改变运行健康状态、连续成败计数或选路资格**，手动探针事件照常记录结果。周期探针在结果失效时不写样本也不改状态。探针错误文本统一经 `redactURLText` 脱敏。
 - 被动失败：真实请求的传输层失败同样计入同一套阈值，但请求观察也受入站/选路时的启停代次约束，避免暂停前的在途失败覆盖恢复后的新状态。配置更新（同线路同名且身份指纹未变）继承探针环、分钟桶、计数与健康状态；身份指纹变化则按新线路重建。
 - 判死的线路不参与优先选择，但保留为兜底：三条全死时仍按顺序尝试，并把每条线路的失败原因写进返回体。
 - 5xx **不**计入线路故障（那是后端或更深层的问题，不是线路问题）；显式配置的 `failure_statuses`（含 `cf` 通道默认 524）除外，按配置计为线路故障。
@@ -124,7 +124,7 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 | POST | `/__linkgate/v1/config/preview` | 纯内存预览整份 YAML 变更，必须带 `If-Match`；返回 `{revision, affected_services, new_tls_skip_verify, pending_restart}`，不写盘、不改运行态 |
 | POST | `/__linkgate/v1/reload` | 重读磁盘配置并应用（不写盘、不产生 `.bak`）；失败按防覆盖条件恢复原配置 |
 | GET | `/__linkgate/v1/probes` | 读取内存探针历史环（支持 `after` 增量与 `window` 参数） |
-| POST | `/__linkgate/v1/probe?group=&upstream=` | 立即真实探测一条线路（暂停/配置禁用线路也可探测，但仅作诊断，不改运行健康） |
+| POST | `/__linkgate/v1/probe?group=&upstream=` | 立即真实探测一条线路（启用线路计入健康检查；暂停/配置禁用线路也可探测，仅供诊断，不改运行健康） |
 | POST | `/__linkgate/v1/toggle?group=&upstream=&enabled=false` | 运行时临时暂停/恢复使用（不写盘）；可带可选 `If-Match`；对配置禁用线路传 `enabled=true` 返回 409 `code: "configured_disabled"` |
 | POST / PUT | `/__linkgate/v1/groups` | 创建 / 按不可变 `name` 更新服务（`POST` 可在同一请求里携带 `upstreams` 数组与 `path_mode` 一次原子创建服务与线路；`PUT` 拒绝改 `upstreams`）；可选 `If-Match` |
 | PUT / DELETE | `/__linkgate/v1/groups/<name>/upstreams` | 更新 / 删除线路；可选 `If-Match` |
@@ -215,7 +215,7 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 服务级字段 `path_mode`（YAML/JSON 同名，`omitempty`）支持 `legacy` 与 `segments` 两种路径模式，路径策略在配置代编译时定稿（`compileRequestPath`），请求入站绑定代际后不再随中途配置切换改变。
 
 - **取值与默认：** 省略、`""` 或 `"legacy"` 都是旧行为（legacy），转发目标拼接与既有版本完全一致；`"segments"` 启用分段模式。其他任何字符串在配置校验时报 `path_mode 只支持 legacy 或 segments`。
-- **结构化接口与面板入口（`POST`/`PUT /__linkgate/v1/groups`）：** 接受字符串 `path_mode`；`null`、布尔值或非法字符串一律返回 400（`null` 报 `path_mode 必须为字符串`），且不替换运行快照或回显非法值。`PUT` 省略该字段保留原模式；显式传 `""` 回到缺省 legacy 别名。字段持久化到 YAML，非空时也在 `GET /config` 的结构化 `groups` 里返回。面板「添加服务」主备弹窗固定写入 `path_mode: "segments"`；进阶「只创建本地入口」省略该字段（legacy）；编辑已有服务表单不提供 `path_mode` 下拉、保持原值不变。直接修改 `path_mode` 本身走 YAML 或结构化接口。
+- **结构化接口与面板入口（`POST`/`PUT /__linkgate/v1/groups`）：** 接受字符串 `path_mode`；`null`、布尔值或非法字符串一律返回 400（`null` 报 `path_mode 必须为字符串`），且不替换运行快照或回显非法值。`PUT` 省略该字段保留原模式；显式传 `""` 回到缺省 legacy 别名。字段持久化到 YAML，非空时也在 `GET /config` 的结构化 `groups` 里返回。面板「接入服务」主备弹窗固定写入 `path_mode: "segments"`；进阶「只创建本地入口」省略该字段（legacy）；编辑已有服务表单不提供 `path_mode` 下拉、保持原值不变。直接修改 `path_mode` 本身走 YAML 或结构化接口。
 - **上游 URL 校验：**
   - legacy：沿用原有解析规则（拼接只用线路 `url` 的路径部分，客户端查询串透传、线路 URL 查询参数不合并，也不校验下面的严格编码限制）。
   - segments（`g.upstreamBase`）：线路 `url` 不允许携带 userinfo、查询串（含空 `?`）或 fragment（含空 `#`），报错统一为固定文案 `segments 模式的上游 url 不允许 userinfo、query 或 fragment`，不回显其中的敏感值；若解析出的 `RawPath` 非空且不等于规范 `EscapedPath()`（如路径中混有未编码空格与 `%2F`），拒绝并报 `segments 模式的上游 url 路径须正确使用百分号编码`。
@@ -298,9 +298,10 @@ JSON 沿用 `buildSchema` / `decodeObjectStrict` 的严格嵌套键校验，未�
 
 ## 12. 离线测试入口
 
-本地离线即可跑的验证入口（不需要外网、真实机器配置或浏览器）：
+本地离线即可跑的验证入口（不需要外网、真实机器配置或浏览器；Node 脚本请在仓库根目录下运行，macOS 上若从临时目录调用 flow 脚本请用真实路径或先 `cd` 过去）：
 
 - Go 全量测试：`make test`（即 `go test ./... -race -count=1`），覆盖配置、`path_mode` 路径模式与防自指、版本守卫、临时暂停、outcome 等后端用例。
 - 桑基行为回归（Node 内置模块 + DOM shim 执行真实内嵌 `<script>`）：`node scripts/flow-regression.mjs`——覆盖概览「全局流向」大图、「各服务」小图与详情页「调用方 → 线路」桑基及表格视图、图例、锁定/双击/光点、UA 图钉与 `outcomes` 结果分类。
-- 布局与二级设置回归：`node internal/ui/layout_settings_test.mjs`——复用 `flow-regression.mjs` 导出的 `bootPanel` 等测具（默认读 `internal/ui/assets/index.html`，可用环境变量 `LINKGATE_INDEX_FILE` 指定待测 HTML），验证默认列表/可选卡片概览、同一分栏详情及跨视图桑基跳转联动、二级设置分区导航/分区草稿/还原与保存、主题与强调色、轮询下焦点保持。脚本只读不写文件、不发网络请求。
+- 布局与二级设置回归：`node internal/ui/layout_settings_test.mjs`——复用 `flow-regression.mjs` 导出的 `bootPanel` 等测具（默认读 `internal/ui/assets/index.html`，可用环境变量 `LINKGATE_INDEX_FILE` 指定待测 HTML），验证默认列表/可选卡片概览、同一分栏详情及跨视图桑基跳转联动、二级设置分区导航/分区草稿/版本守卫与保存、手动测试启用/停用说明与面板后台连接文案、轮询下焦点保持。脚本只读不写文件、不发网络请求。
+- 服务迁移回归（迁移测试入口）：`node internal/ui/transfer_ui_test.cjs`——离线验证按服务导出（模板/本人模式与保留项开关）、迁移预览与补录、二次确认与版本守卫（412/409 不自动重试、保选择）、阻断项跳过与导出下载保护。同样只使用 Node 内置模块与 DOM 测具执行内嵌脚本，不启动后端、不开浏览器。
 - 首用与安全交互回归：`node internal/ui/panel_frontend_test.cjs`——覆盖主备一次创建、「只创建本地入口」、示例路径手动切换对照（不自动改写）、端口与防自指限制及既有安全契约。配套 `scripts/panel-safety-smoke.py` 需显式传 `--binary <新编译内核路径>` 才会在本机临时目录与回环端口运行，不属于纯 Node 无后端组。

@@ -632,7 +632,7 @@ export async function bootPanel(options = {}) {
   }
   // initial poll() was fired at the end of the script
   await env.settle(28);
-  await env.waitFor(() => doc.getElementById("conntext") && doc.getElementById("conntext").textContent === "已连接", 2500);
+  await env.waitFor(() => doc.getElementById("conndot")?.classList.contains("ok"), 2500);
   await env.settle(12);
   assert.deepEqual(env.errors, [], "async handler errors during boot: " + env.errors.map(e => e && e.stack || e).join(" | "));
   return env;

@@ -1026,7 +1026,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     </div>
   </main>
   <section id="globalDrawer" class="bottom-drawer" aria-label="全局面板" hidden><div class="drawer-handle" id="drawerHandle"></div><div class="drawer-toolbar"><div class="segmented" role="group" aria-label="全局面板页签"><button id="drawerEventsTab" type="button">全局事件</button><button id="drawerRuntimeTab" type="button">运行状况</button></div><select id="globalGroup" aria-label="全局事件服务"><option value="">全部服务</option></select><select id="globalFilter" aria-label="全局事件类型"><option value="state">重要</option><option value="failover">换线</option><option value="health">健康</option><option value="request">请求</option><option value="all">全部</option></select><input id="globalSearch" type="search" placeholder="搜索事件" aria-label="搜索全局事件"><label class="filter"><input id="globalFollow" type="checkbox" checked>跟随最新</label><span class="spacer"></span><div class="drawer-actions"><button id="drawerMax" class="icon quiet" type="button" aria-label="最大化全局面板" title="最大化全局面板"></button><button id="drawerClose" class="icon quiet" type="button" aria-label="关闭全局面板" title="关闭全局面板（Esc）"></button></div></div><div class="drawer-body" id="globalEventBody"><div class="event-list" id="globalEvents" tabindex="0" aria-label="全局事件流"></div></div><div class="drawer-body" id="runtimeBody" hidden><dl class="runtime-grid" id="runtimeInfo"></dl></div></section>
-  <footer class="statusbar" id="statusbar"><div class="drawer-handle" id="statusHandle"></div><span class="connection" role="status"><span id="conndot" class="dot"></span><span id="conntext">连接中</span></span><span id="version">—</span><span>运行 <span id="uptime">—</span></span><span id="inflight" class="inflight" hidden></span><button id="unread" type="button" class="unread" hidden></button><span class="spacer"></span><button id="drawerToggle" type="button" class="quiet" aria-expanded="false" aria-controls="globalDrawer" title="⌘J 切换全局面板"><span id="drawerToggleText">展开全局面板</span></button></footer>
+  <footer class="statusbar" id="statusbar"><div class="drawer-handle" id="statusHandle"></div><span class="connection" role="status"><span id="conndot" class="dot" aria-hidden="true"></span><span id="conntext" title="此状态只表示面板与后台的连接，不代表上游线路可用。">正在连接后台</span></span><span id="version">—</span><span>运行 <span id="uptime">—</span></span><span id="inflight" class="inflight" hidden></span><button id="unread" type="button" class="unread" hidden></button><span class="spacer"></span><button id="drawerToggle" type="button" class="quiet" aria-expanded="false" aria-controls="globalDrawer" title="⌘J 切换全局面板"><span id="drawerToggleText">展开全局面板</span></button></footer>
 </div>
 <dialog id="editor" aria-labelledby="editorTitle" aria-describedby="editorSubtitle">
   <form id="editorForm" novalidate>
@@ -1037,10 +1037,10 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
 </dialog>
 <dialog id="quickServiceDialog" aria-labelledby="qsTitle" aria-describedby="qsSub">
   <form id="quickServiceForm" novalidate>
-    <div class="dialog-head"><div><h2 id="qsTitle">添加服务</h2><p id="qsSub">先填你现在用的地址，再把生成的本机地址填回工具。</p></div><button class="icon quiet" id="qsClose" type="button" aria-label="关闭添加服务"></button></div>
+    <div class="dialog-head"><div><h2 id="qsTitle">接入服务</h2><p id="qsSub">创建后，把生成的本机地址填回工具。</p></div><button class="icon quiet" id="qsClose" type="button" aria-label="关闭接入服务表单"></button></div>
     <div class="form-body">
       <div class="fields">
-        <div class="field wide"><label for="qsMainUrl">原服务地址</label><input id="qsMainUrl" type="text" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1"><span class="field-hint">把工具里现在填的服务地址粘贴到这里。</span><span class="field-error" id="err-qsMainUrl" role="alert" hidden></span></div>
+        <div class="field wide"><label for="qsMainUrl">原服务地址</label><input id="qsMainUrl" type="text" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1" aria-describedby="qsMainHint err-qsMainUrl"><span class="field-hint" id="qsMainHint">粘贴工具里原来填写的地址，不是 Linkgate 生成的本机地址。</span><span class="field-error" id="err-qsMainUrl" role="alert" hidden></span></div>
         <div class="field wide"><label for="qsBackupUrl">备用地址（可选）</label><input id="qsBackupUrl" type="text" autocomplete="off" spellcheck="false" placeholder="可选：另一条备用地址"><span class="field-hint">主线连不上时按顺序尝试。</span><span class="field-error" id="err-qsBackupUrl" role="alert" hidden></span></div>
         <div class="field"><label for="qsName">服务名</label><input id="qsName" type="text" autocomplete="off" placeholder="例如 openai"><span class="field-hint">用于区分服务，创建后不可修改。</span><span class="field-error" id="err-qsName" role="alert" hidden></span></div>
         <div class="field"><label for="qsPort">本地监听端口</label><div style="display:flex;gap:6px;align-items:center"><input id="qsPort" type="number" min="1" max="65535" autocomplete="off" style="flex:1;min-width:0"><button id="qsPortResuggest" type="button" class="quiet small">换建议端口</button></div><span class="field-hint">仅此电脑可用。创建时会检查端口是否可用。</span><span class="field-error" id="err-qsPort" role="alert" hidden></span></div>
@@ -1053,10 +1053,10 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       </details>
       <div class="route-hint" id="qsPreviewBox" style="margin-top:14px;background:var(--field)" aria-live="off">
         <div><b>工具原来填的地址：</b><span class="mono" id="qsPrevOrig">—</span></div>
-        <div style="margin-top:4px"><b>现在改填本机地址：</b><span class="mono" id="qsPrevLocal">—</span></div>
+        <div style="margin-top:4px"><b>创建后填回工具的地址：</b><span class="mono" id="qsPrevLocal">—</span></div>
         <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><label for="qsSamplePath" style="font-size:13px;font-weight:500">示例请求路径（可切换对照）</label><div style="display:flex;align-items:center;gap:8px;flex:1 1 320px;min-width:0"><input id="qsSamplePath" type="text" value="/v1/messages" class="mono" style="flex:1;min-width:110px;max-width:280px;min-height:30px;border-radius:6px;border:0;padding:4px 8px;background:var(--surface);color:var(--text)" autocomplete="off" spellcheck="false"><span id="qsSampleBtns" class="segmented qs-sample-btns" role="group" aria-label="示例路径切换" style="flex-wrap:nowrap;white-space:nowrap;flex:none;gap:2px"><button type="button" id="qsSampleV1">/v1/messages</button><button type="button" id="qsSamplePlain">/messages</button></span></div></div>
-        <div style="margin-top:6px"><b>实际请求将发往：</b><span class="mono" id="qsPrevTarget" style="overflow-wrap:anywhere">—</span></div>
-        <div style="margin-top:4px" class="muted" id="qsPrevBackupLine" hidden><b>备用线路发往：</b><span class="mono" id="qsPrevBackup"></span></div>
+        <div style="margin-top:6px"><b>按示例将发往：</b><span class="mono" id="qsPrevTarget" style="overflow-wrap:anywhere">—</span></div>
+        <div style="margin-top:4px" class="muted" id="qsPrevBackupLine" hidden><b>按示例备用线路将发往：</b><span class="mono" id="qsPrevBackup"></span></div>
         <div class="field-hint" style="margin-top:6px">这里只是本地预览，不会向目标地址发请求；查询参数按工具实际请求原样带上。</div>
         <div class="route-error warn" id="qsDupWarn" role="status" hidden style="margin-top:8px"></div>
       </div>
@@ -1285,7 +1285,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   const hasTime = t => t && !String(t).startsWith("0001-");
   const ms = (v, t) => hasTime(t) ? `${v || 0} ms` : "—";
   function dateTime(t) { const d = new Date(t); if (isNaN(d)) return "—"; const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; }
-  function updateConnection(ok, message) { connected = ok; $("conndot").className = "dot " + (ok ? "ok" : "err"); $("conntext").textContent = message; $("reload").disabled = !ok || mutationBusy; $("openYaml").disabled = !ok; $("addService").disabled = !ok || mutationBusy; }
+  function updateConnection(ok, message) { connected = ok; $("conndot").className = "dot " + (ok ? "ok" : "err"); setText($("conntext"), message); $("reload").disabled = !ok || mutationBusy; $("openYaml").disabled = !ok; $("addService").disabled = !ok || mutationBusy; }
   $("brandMark").append(icon("network")); $("searchIcon").append(icon("search")); $("dashboardIcon").append(icon("dashboard")); $("addServiceIcon").append(icon("plus")); $("settingsIcon").append(icon("settings"));
   $("dashboardButton").onclick = () => selectView(null);
   const topnavButtons = new Map();
@@ -1378,7 +1378,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   function buildDetail(g) {
     parkSettings();
     let root = $("serviceDetail"); root.replaceChildren(); cards = new Map(); detailName = g?.name || null; svcMasterSig = "";
-    if (!g) { const e = make("div", "empty"); e.append(make("h2", null, "接入第一个服务"), make("p", null, "先填你现在用的地址，再把生成的本机地址填回工具。"), button("添加服务", "primary", () => openQuickService())); const legacyB = button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)); const detailImp = button("从迁移文件导入", "quiet small", () => transferUI.openImport()); detailImp.id = "detailImportBtn"; e.append(legacyB, detailImp); root.append(e); $("breadcrumb").textContent = "概览"; return; }
+    if (!g) { const e = make("div", "empty"); e.append(make("h2", null, "接入第一个服务"), make("p", null, "先填工具原来用的地址，再用生成的本机地址替换它。"), button("填写原服务地址", "primary", () => openQuickService())); const legacyB = button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)); const detailImp = button("从迁移文件导入", "quiet small", () => transferUI.openImport()); detailImp.id = "detailImportBtn"; e.append(legacyB, detailImp); root.append(e); $("breadcrumb").textContent = "概览"; return; }
     $("breadcrumb").textContent = g.name;
     // C shared master-detail shell: persistent service switcher on left, active service detail on right.
     const back = button("← 返回概览", "quiet small back-to-overview", () => selectView(null)); back.id = "backToOverview";
@@ -1496,6 +1496,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     table.append(tbody); wrap.append(table);
     if (hadFocus) edit.focus();
   }
+  const PROBE_ON_EFFECT = "启用线路：测试结果计入健康检查，可能影响后续选路。";
+  const PROBE_OFF_EFFECT = "停用线路：测试仅供诊断，不更新线路健康。";
   function buildCard(g, u) {
     const card = make("article", "route"); card.setAttribute("aria-label", "线路 " + u.name);
     const top = make("div", "route-top"), kind = make("span", "kind"), name = make("h3", "route-name", u.name), priority = make("span", "priority"), current = make("span", "current", "当前选中"), pill = make("span", "pill"), pins = make("span");
@@ -1615,7 +1617,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       // Only worth saying when it adds to the consecutive count, i.e. failures are intermittent.
       if (seen > (failing ? u.probe_failures || 0 : 0)) text += kernelWindow ? ` · 近 1 小时失败 ${seen} / ${u.probe_window.total} 次` : ` · 近 10 分钟不可达 ${seen} 次（面板打开期间所见）`;
       r.probe.textContent = `最近探针 · ${ago(probeAt)}：${text}`; r.probe.className = "route-probe" + (cls ? " " + cls : "");
-      r.probe.title = (title ? title + "\n" : "") + `探测时间 ${dateTime(probeAt)}。连续 ${failThreshold} 次失败才降级；单次超时不改变选路。`; r.probe.hidden = false;
+      r.probe.title = (title ? title + "\n" : "") + `探测时间 ${dateTime(probeAt)}。连续失败达到 ${failThreshold} 次会降级。`; r.probe.hidden = false;
     }
     // Last request error: current only while it belongs to the ongoing failure period.
     if (!u.last_request_error) { requestErrorSeen.delete(k); r.error.hidden = true; }
@@ -1670,6 +1672,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       r.result.textContent = (state.text || "") + (state.at ? (state.type === "probe" ? " · 手动测试于 " : " · ") + ago(state.at) : "");
       r.result.className = "result " + (fresh ? state.style || "" : "stale"); r.result.title = state.at ? dateTime(state.at) + (fresh ? "" : " · 结果已过时，以卡片下方的最近探针为准") : "";
       const cfgOn = isConfigEnabled(u), runOn = effectiveEnabled(u);
+      const probeEffect = runOn ? PROBE_ON_EFFECT : PROBE_OFF_EFFECT;
+      if (r.test.title !== probeEffect) { r.test.title = probeEffect; r.test.setAttribute("aria-description", probeEffect); }
       r.toggle.disabled = !connected || mutationBusy || !!state.busy;
       r.toggle.shownEnabled = u.enabled !== false;
       r.toggle.textContent = state.busy === "toggle" ? "更新中" : !cfgOn ? "编辑启用设置" : runOn ? "临时暂停" : "恢复使用";
@@ -1686,7 +1690,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (metricsEl.dataset.sig !== mSig) {
       metricsEl.dataset.sig = mSig; metricsEl.replaceChildren(`本次运行 · 请求 ${serviceStats?.total ?? "—"} · 成功 ${serviceStats?.success ?? "—"} · 失败 ${serviceStats?.failed ?? "—"} · 换线 ${serviceStats?.failover ?? "—"} · 取消 ${serviceStats?.canceled ?? 0}`);
       // In-flight = requests actually buffering or forwarding now (waiting for a slot is not counted).
-      const inf = lastStatus?.inflight; if (inf && typeof inf.per_group?.[g.name] === "number") { const el = make("span", "inflight"); el.append("在途 ", make("b", null, String(inf.per_group[g.name])), " / " + inf.per_group_limit); el.title = "正在缓冲或转发的请求；等待并发名额的不计入。上限为每服务的 buffer.max_concurrent"; metricsEl.append(el); }
+      const inf = lastStatus?.inflight; if (inf && typeof inf.per_group?.[g.name] === "number") { const el = make("span", "inflight"); el.append("处理中 ", make("b", null, String(inf.per_group[g.name])), " / " + inf.per_group_limit); el.title = "正在缓冲或转发的请求；不含排队请求。右侧数字是本服务的并发上限。"; metricsEl.append(el); }
       if (Array.isArray(g.request_buckets)) { const t = make("span", "metric-trend"), sp = spark(g.request_buckets, 30, "近 30 分钟"); t.append("近 30 分钟", sp.el); metricsEl.append(t); }
     }
     const onb = $("qsOnboarding");
@@ -1761,7 +1765,9 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     actions.set(k, { busy: type, text: "正在探测…" }); renderDetail();
     try {
       const d = await api(`/${type}?group=${encodeURIComponent(group)}&upstream=${encodeURIComponent(name)}`, { method: "POST" });
-      const hint = !isConfigEnabled(u) ? "手动探测结果：" + probeHint(d) + "（配置仍禁用，不参与转发）" : probeHint(d);
+      // The response does not report whether this sample updated health (the line may
+      // have changed during the test). Explain the policy, not the effect of this sample.
+      const hint = probeHint(d) + (effectiveEnabled(u) ? "" : " · 停用期间仅供诊断");
       actions.set(k, { type, at: Date.now(), text: hint, style: !d.reach ? "bad" : d.class === "healthy" ? "good" : "warn" });
     } catch (e) { actions.set(k, { type, at: Date.now(), text: e.message, style: "bad" }); }
     await poll(); renderDetail();
@@ -1960,7 +1966,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       return { label: "令牌无效", notice: `令牌无效。请从地址栏直接打开 http://127.0.0.1:${port}/__linkgate/ui。`, bad: true };
     }
     if (Number.isInteger(e.status)) return { label: "内核错误", notice: `内核返回 HTTP ${e.status}：${e.message}`, bad: true };
-    return { label: "无法连接", notice: `无法连接内核：${e.message}（每 2 秒重试）`, bad: true };
+    return { label: "面板连不上后台", notice: `无法连接内核：${e.message}（每 2 秒重试）`, bad: true };
   }
   // Important state events (failover, degradation, warnings) for the status-bar badge and
   // the dashboard's attention list. Incremental over the state ring, independent of the
@@ -2000,8 +2006,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const busy = Object.entries(inf.per_group || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
     const rk = `${inf.global}/${inf.global_limit}|${busy.map(([n, c]) => n + ":" + c).join(",")}`;
     if (rk === inflightRenderKey) return; inflightRenderKey = rk;
-    el.replaceChildren("在途 ", make("b", null, String(inf.global)), "/" + inf.global_limit); el.classList.toggle("full", inf.global_limit > 0 && inf.global >= inf.global_limit);
-    el.title = "正在缓冲或转发的请求（全局上限 buffer.global_max_concurrent）；等待名额的不计入，已删除但仍在排空的服务也算在内。" + (busy.length ? "\n" + busy.map(([n, c]) => `${n}：${c} / ${inf.per_group_limit}`).join("\n") : "");
+    el.replaceChildren("处理中 ", make("b", null, String(inf.global)), "/" + inf.global_limit); el.classList.toggle("full", inf.global_limit > 0 && inf.global >= inf.global_limit);
+    el.title = "正在缓冲或转发的请求；不含排队请求。右侧数字是全局并发上限。已删除服务尚未完成的请求也计入。" + (busy.length ? "\n" + busy.map(([n, c]) => `${n}：${c} / ${inf.per_group_limit}`).join("\n") : "");
   }
   let pollRound = 0, lastRuntimeMin = -1, flowFreshExpiryTimer = 0;
   function scheduleFlowFreshExpiry() {
@@ -2029,7 +2035,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         try { await pullStateEvents(st.last_seq || 0, restart); } catch (_) {}
         if (!groups().some(g => g.name === selected)) { selected = groups()[0]?.name || null; if (!selected && !settingsView) dashboard = true; }
         setText($("version"), st.version || "—"); setText($("uptime"), duration(st.uptime_seconds)); renderInflight(st.inflight);
-        updateConnection(true, "已连接");
+        updateConnection(true, "面板已连接后台");
         if (!configRevisionChecked || (!configSnapshot.revision && !revisionProbeInflight)) {
           configRevisionChecked = true; revisionProbeInflight = true;
           readConfig().then(() => { revisionProbeInflight = false; renderServices(); if (!settingsView) renderDetail(); }).catch(() => { revisionProbeInflight = false; });
@@ -2227,10 +2233,10 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       if (dashNodes.collection.dataset.emptySig !== emptySig) {
         dashNodes.collection.dataset.emptySig = emptySig;
         const empty = make("div", "empty flow-empty"); empty.id = "overviewEmpty";
-        const addQuick = button("添加服务", "primary", () => openQuickService()); addQuick.disabled = !connected || mutationBusy;
+        const addQuick = button("填写原服务地址", "primary", () => openQuickService()); addQuick.disabled = !connected || mutationBusy;
         const onlyLocal = button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)); onlyLocal.disabled = !connected || mutationBusy;
         const btnRow = make("div", "migration-actions"); btnRow.style.justifyContent = "center"; const ovImpBtn = button("从迁移文件导入", "quiet", () => transferUI.openImport()); ovImpBtn.id = "overviewImportBtn"; ovImpBtn.disabled = !connected; btnRow.append(addQuick, onlyLocal, ovImpBtn);
-        empty.append(make("h2", null, "接入第一个服务"), make("p", null, "先填你现在用的地址，再把生成的本机地址填回工具。"), btnRow);
+        empty.append(make("h2", null, "接入第一个服务"), make("p", null, "先填工具原来用的地址，再用生成的本机地址替换它。"), btnRow);
         replacePreservingFocus(dashNodes.collection, [empty]);
       }
       dashFlow?.section.remove();
@@ -2450,7 +2456,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const keyStr=JSON.stringify([lastStatus.version,lastStatus.started_at,lastStatus.config_path,lastStatus.pending_restart||[],lastStatus.inflight?.global,lastStatus.inflight?.per_group,rings?JSON.stringify([rings.state?.count,rings.request?.count]):null,Math.floor(Date.now()/60e3),JSON.stringify(lastStats?.storage||{}),JSON.stringify((lastStats?.groups||[]).length)]);
     if(!force&&keyStr===runtimeRenderKey&&root.children.length)return;
     runtimeRenderKey=keyStr;root.replaceChildren();
-    const rows=[["版本",lastStatus.version],["启动时间",dateTime(lastStatus.started_at)],["运行时长",duration(lastStatus.uptime_seconds)],["配置文件",lastStatus.config_path],["待重启项",(lastStatus.pending_restart||[]).join("、")||"无"],["在途请求",runtimeInflight()],["事件环",runtimeRings()],["存储足迹",runtimeStorage()]];
+    const rows=[["版本",lastStatus.version],["启动时间",dateTime(lastStatus.started_at)],["运行时长",duration(lastStatus.uptime_seconds)],["配置文件",lastStatus.config_path],["待重启项",(lastStatus.pending_restart||[]).join("、")||"无"],["处理中的请求",runtimeInflight()],["事件环",runtimeRings()],["存储足迹",runtimeStorage()]];
     rows.forEach(([k,v])=>{const dd=make("dd");dd.append(v??"—");root.append(make("dt","muted",k),dd)});
   }
   setDrawerTab(drawerTab);setDrawer(drawerOpen);
@@ -3161,7 +3167,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       const foMap = new Map(); marks.filter(m => m.t > b.from && m.t <= b.to).forEach(m => { const k2 = clock(m.t) + " · " + m.text; foMap.set(k2, (foMap.get(k2) || 0) + 1); });
       const fo = [...foMap].map(([k2, n]) => k2 + (n > 1 ? ` ×${n}` : ""));
       if (!b.items.length) return tipContent(clock(b.from).slice(0, 5) + " – " + clock(b.to).slice(0, 5), "此段没有探针", [], fo.join("\n"));
-      if (b.items.length === 1) { const p = b.items[0]; return tipContent(clock(p.t) + (p.source === "manual" ? " · 手动测试" : " · 定时探针"), p.ok ? `正常 · ${fmtMs(p.latency_ms)}` + (budgetMs && p.latency_ms > budgetMs / 2 ? "（偏慢，超过时限一半）" : "") + (p.http_status ? ` · HTTP ${p.http_status}` : "") : probeWhy(p, budgetText) + ` · ${fmtMs(p.latency_ms)}`, [], (fo.length ? fo.join("\n") + "\n" : "") + `连续 ${failThreshold} 次失败才降级；单次失败不改变选路`); }
+      if (b.items.length === 1) { const p = b.items[0]; return tipContent(clock(p.t) + (p.source === "manual" ? " · 手动测试" : " · 定时探针"), p.ok ? `正常 · ${fmtMs(p.latency_ms)}` + (budgetMs && p.latency_ms > budgetMs / 2 ? "（偏慢，超过时限一半）" : "") + (p.http_status ? ` · HTTP ${p.http_status}` : "") : probeWhy(p, budgetText) + ` · ${fmtMs(p.latency_ms)}`, [], (fo.length ? fo.join("\n") + "\n" : "") + `连续失败达到 ${failThreshold} 次会降级；仅计入启用期间的健康检查。`); }
       const s2 = latencyStats(b.items), why = [...new Set(b.items.filter(p => !p.ok).map(p => probeWhy(p, budgetText)))];
       return tipContent(clock(b.from).slice(0, 5) + " – " + clock(b.to).slice(0, 5), `${b.items.length} 次 · 失败 ${b.fails} · 中位 ${fmtMs(s2.p50)} · P95 ${fmtMs(s2.p95)}` + (b.items.some(p => p.source === "manual") ? " · 含手动测试" : ""), [], [why.length ? "失败原因：" + why.join("、") : "", ...fo].filter(Boolean).join("\n"));
     };
@@ -3977,8 +3983,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   const SETTINGS_SECTIONS = [
     { key: "appearance", label: "布局与外观", desc: "更改立即生效，仅影响此浏览器。" },
     { key: "connect", label: "连接与换线", desc: "连接超时与换线路策略。只在连接建立前换线路；连接建立后，绝不重发。" },
-    { key: "health", label: "健康检查", desc: "后台探针决定线路健康状态；探针结果不影响已建立的连接。开启节流后，仅合格的近期完整成功请求可跳过周期探针，且每条线路至少每 5 分钟实测一次。" },
-    { key: "logs", label: "日志与资源", desc: "日志、事件环、并发与本地存储边界。标「需重启」的项保存后在下一次重启生效。" },
+    { key: "health", label: "健康检查", desc: "探针检查线路健康，不影响已建立的连接。" },
+    { key: "logs", label: "日志与资源", desc: "设置日志、事件记录与并发上限。" },
     { key: "config", label: "配置与迁移", desc: "管理整份配置、监听与启动目录。整份保存或重载会影响所有服务与线路。" },
     { key: "about", label: "关于更新", desc: "当前版本、检查更新与后台运行信息。" }
   ];
@@ -4006,8 +4012,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "http.response_header_timeout": "从发出请求到收到上游响应头的最长等待，不是流式传输总时长。",
     "buffer.max_concurrent": "同时转发（缓冲或传输中）的请求上限；排队等待的请求不计入。",
     "log.ring_size": "只存在内存中，重启清零；换线、健康与配置事件保存在这里。",
-    "admin.listen": "需重启后生效。修改后请重启后台，并从托盘重新打开面板（当前窗口仍连旧地址）。",
-    "admin.token_file": "需重启后生效。指向管理接口令牌文件，不要在分享时外发该文件。"
+    "admin.listen": "重启后台后，请从托盘重新打开面板（当前窗口仍连旧地址）。",
+    "admin.token_file": "不要分享此令牌文件。"
   };
   const zeroDuration = v => !v || /^0+(?:\.0*)?(?:ns|us|µs|μs|ms|s|m|h)?$/.test(String(v).trim());
   function legacyProbeTimeout(ui) {
@@ -4027,7 +4033,10 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     };
     next?.input.addEventListener("input", render); render();
   }
-  const effectText = e => e === "restart" ? ["需重启", "可以先保存，重启后生效；当前连接不会变"] : e === "next_cycle" ? ["下一轮", "当前等待结束后生效"] : ["立即", "对新请求生效；在跑请求保持原规则"];
+  const SETTING_EFFECTS = {
+    restart: ["需重启", "保存后，重启后台才生效。"],
+    next_cycle: ["下一轮检查", "保存后，从下一轮健康检查起生效。"]
+  };
   function sectionOfField(f) {
     const p = f.path, root = p.split(".")[0];
     if (root === "retry" || root === "http") return "connect";
@@ -4248,10 +4257,15 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (input.type === "checkbox") input.checked = formatVal(effective);
     else input.value = formatVal(effective);
     input.autocomplete = "off";
-    const [effectShort, effectLong] = effectText(f.effect), hint = make("span", "effect" + (f.effect === "restart" ? " restart" : ""), effectShort);
-    hint.title = effectShort + " · " + effectLong;
-    if (data.pending_restart?.includes(f.path)) { hint.textContent = "待重启"; hint.className = "effect saved"; hint.title = "已保存 · 将在重启后生效"; }
-    const labelRow = make("div", "label-row"); labelRow.append(label, hint);
+    const pending = data.pending_restart?.includes(f.path), timing = pending ? ["待重启", "已保存，重启后台后生效。"] : f.effect === "restart" || f.effect === "next_cycle" ? SETTING_EFFECTS[f.effect] : null;
+    const labelRow = make("div", "label-row"); labelRow.append(label);
+    let hint = null;
+    if (timing) {
+      hint = make("span", "effect" + (pending ? " saved" : f.effect === "restart" ? " restart" : ""), timing[0]);
+      hint.id = id + "-timing"; hint.title = timing[1];
+      input.setAttribute("aria-describedby", hint.id);
+      labelRow.append(hint);
+    }
     if (input.type === "checkbox") { input.className = "switch"; input.setAttribute("role", "switch"); input.setAttribute("aria-label", SETTING_NAMES[f.path] || f.path); wrap.className = "field toggle"; wrap.append(labelRow, input); }
     else wrap.append(labelRow, input);
     const onEdit = () => {
@@ -4294,7 +4308,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       if (sectionKey === "config") return "restart";
       return r;
     };
-    const groupTitles = { retry: ["换线策略", "只有连接没建立（GotConn 未触发）才换到另一条线路；已连上或已写出请求后不重发。"], http: ["HTTP 与连接超时", "时长写法如 2s、90s、1m30s。留空或 0s 保存后按默认处理。"], health: ["健康探针", "探针决定线路是否可用与是否降级；手动测试不参与选路判断。CF 未显式指定时默认时限 8s、故障码 524。"], log: ["事件与日志", "日志级别与事件环立即生效；日志文件路径、格式与滚动大小需重启。"], buffer: ["并发资源", "控制同时转发的请求数量。"], restart: ["启动资源（需重启）", "这些项决定后台启动时占用的端口与文件，保存后在下次重启时生效。"] };
+    const groupTitles = { retry: ["换线策略", "仅在连接未建立时换线；已建立连接的请求不会重发。"], http: ["HTTP 与连接超时", "时长写法如 2s、90s、1m30s。留空或 0s 保存后按默认处理。"], health: ["健康探针", "手动测试：" + PROBE_ON_EFFECT + PROBE_OFF_EFFECT], log: ["事件与日志", ""], buffer: ["并发资源", "控制同时转发的请求数量。"], restart: ["启动资源", ""] };
     const fieldGroupOrder = sectionKey === "connect" ? ["retry", "http"] : sectionKey === "health" ? ["health", "legacy"] : sectionKey === "logs" ? ["log", "buffer", "other"] : sectionKey === "config" ? ["restart"] : [];
     sectionFields.forEach(f => { const g = groupOf(f); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(f); });
     // Stable task-oriented order inside groups (no alphabetical soup of unrelated toggles)
@@ -4457,7 +4471,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         if (rec) {
           const normSaved = rec.input.type === "checkbox" ? !!wire : rec.nullableBool ? (wire ? "true" : "false") : String(wire ?? "");
           rec.serverInitial = normSaved; rec.initial = normSaved;
-          if (rec.effect === "restart") { const pending = Array.isArray(result?.pending_restart) && result.pending_restart.includes(path); rec.hint.textContent = pending ? "待重启" : "需重启"; rec.hint.className = "effect " + (pending ? "saved" : "restart"); rec.hint.title = pending ? "已保存 · 将在重启后生效" : "需重启 · 当前已与运行值一致"; }
+          if (rec.effect === "restart") { const pending = Array.isArray(result?.pending_restart) && result.pending_restart.includes(path); rec.hint.textContent = pending ? "待重启" : "需重启"; rec.hint.className = "effect " + (pending ? "saved" : "restart"); rec.hint.title = pending ? "已保存，重启后台后生效。" : SETTING_EFFECTS.restart[1]; }
         }
       });
       if (Array.isArray(result?.pending_restart)) settingsData.pending_restart = result.pending_restart;

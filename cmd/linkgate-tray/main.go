@@ -497,6 +497,7 @@ type tray struct {
 	mRestoreInfo      *trayMenuRow
 	restoreNotice     string
 	mPanel            *trayMenuRow
+	panelTap          panelTap
 	mReload           *trayMenuRow
 	mConfig           *trayMenuRow
 	mUpdate           *trayMenuRow
@@ -678,6 +679,7 @@ func (t *tray) captureClicks(ctx context.Context) <-chan trayAction {
 func (t *tray) loop() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	defer t.panelTap.target.Store(nil)
 	tick := time.NewTicker(pollInterval)
 	defer tick.Stop()
 	clicks := t.captureClicks(ctx)
@@ -1003,6 +1005,7 @@ func (t *tray) refresh(allowBootstrap bool) {
 		}
 		t.mServices.Hide()
 		t.mRetry.Show()
+		t.panelTap.target.Store(nil)
 		t.mPanel.Disable()
 		t.mReload.Disable()
 		t.setIconTooltip(msg)
@@ -1022,6 +1025,9 @@ func (t *tray) refresh(allowBootstrap bool) {
 	t.mInfo.SetTooltip(st.ConfigPath)
 	t.mRetry.Hide()
 	t.mPanel.Enable()
+	if runtime.GOOS == "windows" {
+		t.panelTap.target.Store(t.mPanel.item)
+	}
 	t.mReload.Enable()
 
 	tips := []string{"Linkgate " + ver, servicesSummary(st.Groups)}
@@ -1137,5 +1143,9 @@ func main() {
 		return
 	}
 
+	if runtime.GOOS == "windows" {
+		// Register before the native message loop starts; leave right-click alone.
+		systray.SetOnTapped(func() { t.panelTap.click(time.Now()) })
+	}
 	systray.Run(t.onReady, func() {})
 }
