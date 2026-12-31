@@ -28,14 +28,15 @@ type Thresholds struct {
 
 // UpstreamState 是单条线路的实时状态与计数。字段均为只读快照语义。
 type UpstreamState struct {
-	Group    string       `json:"group"`
-	Name     string       `json:"name"`
-	URL      string       `json:"url"`
-	Priority int          `json:"priority"`
-	Status   HealthStatus `json:"status"`
-	Enabled  bool         `json:"enabled"`
-	Comment  string       `json:"comment,omitempty"`
-	Kind     string       `json:"kind,omitempty"`
+	Group             string       `json:"group"`
+	Name              string       `json:"name"`
+	URL               string       `json:"url"`
+	Priority          int          `json:"priority"`
+	Status            HealthStatus `json:"status"`
+	ConfiguredEnabled bool         `json:"configured_enabled"`
+	Enabled           bool         `json:"enabled"` // effective eligibility: configured and not paused
+	Comment           string       `json:"comment,omitempty"`
+	Kind              string       `json:"kind,omitempty"`
 
 	// TLSInsecureSkipVerify reports whether peer identity verification is disabled for this generation.
 	TLSInsecureSkipVerify bool `json:"tls_insecure_skip_verify"`
@@ -107,6 +108,7 @@ type upstreamRuntime struct {
 	UpstreamState
 	// identity 是“这条线路还是不是原来那条”的指纹，见 upstreamIdentity。
 	identity       string
+	enableRevision uint64 // advanced on effective enable changes within this generation
 	probes         probeRing
 	requestBuckets requestMinuteRing
 }
@@ -145,10 +147,8 @@ func NewStore(cfg *Config, th Thresholds) *Store {
 	return s
 }
 
-// Load 重建状态表。reload 非 nil 时保留同名线路的累计计数。
-//
-// 注意：热重载时调用方通常传的就是 s 自己，所以必须先读旧表、再整体替换；
-// 原地清空会让“保留累计计数”读到自己刚清出来的空表。
+// Load builds a new table before publishing it, inheriting counters and pauses
+// for unchanged lines. ConfigManager calls it under the shared publication gate.
 func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -176,6 +176,7 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 				Name:                  u.Name,
 				URL:                   u.URL,
 				Priority:              u.PriorityValue(),
+				ConfiguredEnabled:     u.IsEnabled(),
 				Enabled:               u.IsEnabled(),
 				Comment:               u.Comment,
 				Kind:                  u.Kind,
@@ -190,6 +191,12 @@ func (s *Store) Load(cfg *Config, th Thresholds, reload *Store) {
 			runtime := &upstreamRuntime{identity: identity}
 			if old != nil {
 				if old := old.line(g.Name, u.Name); old != nil && old.identity == identity {
+					// Group/name and identity in adjacent generations define equivalence.
+					// A removed line cannot leave a pause behind for a later re-add.
+					if st.ConfiguredEnabled && old.ConfiguredEnabled && !old.Enabled {
+						st.Enabled = false
+						st.Status = StatusDisabled
+					}
 					runtime.probes = old.probes
 					runtime.requestBuckets = old.requestBuckets
 					st.RequestsOK = old.RequestsOK
@@ -419,19 +426,26 @@ func (s *Store) RecordSelected(gen *Config, group, name string, backup bool) {
 }
 
 func (s *Store) RecordSuccess(gen *Config, group, name string, latency time.Duration) {
+	s.recordSuccess(gen, group, name, latency, nil)
+}
+
+func (s *Store) recordSuccess(gen *Config, group, name string, latency time.Duration, revision *uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cfg != gen {
 		return
 	}
 	rt := s.get(group, name)
-	if rt == nil || !rt.Enabled {
+	if rt == nil || (!rt.Enabled && revision == nil) {
 		return
 	}
 	rt.RequestsOK++
 	rt.LastRequestAt = rt.observationTime()
 	rt.requestBuckets.record(rt.LastRequestAt, true)
 	rt.LastRequestLatency = latency.Milliseconds()
+	if !rt.observationIsLive(revision) {
+		return
+	}
 	rt.ConsecutiveFailures = 0
 
 	rt.ConsecutiveSuccesses++
@@ -441,17 +455,29 @@ func (s *Store) RecordSuccess(gen *Config, group, name string, latency time.Dura
 }
 
 func (s *Store) RecordQualifiedSuccess(gen *Config, group, name string) {
+	s.recordQualifiedSuccess(gen, group, name, nil)
+}
+
+func (s *Store) recordQualifiedSuccess(gen *Config, group, name string, revision *uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cfg != gen {
 		return
 	}
-	if rt := s.get(group, name); rt != nil && rt.Enabled {
+	if rt := s.get(group, name); rt != nil && rt.observationIsLive(revision) {
 		rt.LastQualifiedSuccessAt = time.Now()
 	}
 }
 
+func (rt *upstreamRuntime) observationIsLive(revision *uint64) bool {
+	return rt.Enabled && (revision == nil || rt.enableRevision == *revision)
+}
+
 func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, latency time.Duration, reasons ...string) {
+	s.recordFailure(gen, group, name, errMsg, latency, nil, reasons...)
+}
+
+func (s *Store) recordFailure(gen *Config, group, name string, errMsg string, latency time.Duration, revision *uint64, reasons ...string) {
 	reason := ""
 	if len(reasons) > 0 {
 		reason = reasons[0]
@@ -465,13 +491,16 @@ func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, la
 		return
 	}
 	rt := s.get(group, name)
-	if rt == nil || !rt.Enabled {
+	if rt == nil || (!rt.Enabled && revision == nil) {
 		return
 	}
 	rt.RequestsFailed++
 	rt.LastRequestAt = rt.observationTime()
 	rt.requestBuckets.record(rt.LastRequestAt, false)
 	rt.LastRequestLatency = latency.Milliseconds()
+	if !rt.observationIsLive(revision) {
+		return
+	}
 	rt.LastRequestError = errMsg
 	rt.LastRequestErrorAt = rt.LastRequestAt
 	rt.LastRequestReason = reason
@@ -488,13 +517,17 @@ func (s *Store) RecordFailure(gen *Config, group, name string, errMsg string, la
 // RecordHTTPError 记录“请求拿到了响应，但结果是失败的”（典型是上游 5xx）。
 // 只增加失败计数，不影响健康状态：这类错误多半来自 AxonHub 或更深层，不该算到线路上。
 func (s *Store) RecordHTTPError(gen *Config, group, name string, latency time.Duration) {
+	s.recordHTTPError(gen, group, name, latency, false)
+}
+
+func (s *Store) recordHTTPError(gen *Config, group, name string, latency time.Duration, selected bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cfg != gen {
 		return
 	}
 	rt := s.get(group, name)
-	if rt == nil || !rt.Enabled {
+	if rt == nil || (!rt.Enabled && !selected) {
 		return
 	}
 	rt.RequestsFailed++
@@ -531,11 +564,15 @@ func (s *Store) RecordProbeResult(group, name string, result ProbeResult, manual
 	if rt == nil {
 		return
 	}
+	s.recordProbeLocked(rt, result, manual, rt.Enabled)
+}
+
+func (s *Store) recordProbeLocked(rt *upstreamRuntime, result ProbeResult, manual, live bool) {
 	at := rt.observationTime()
 	s.probeSeq++
 	rt.probes.add(s.probeSeq, at, result, manual)
-	if !rt.Enabled {
-		return // A probe must not change the live health state of a disabled line.
+	if !live {
+		return // Diagnostic-only samples must not change live health.
 	}
 	rt.LastProbeOK = result.OK
 	rt.Reach, rt.Class, rt.HTTPStatus = result.Reach, result.Class, result.HTTPStatus
@@ -617,24 +654,6 @@ func (s *Store) markDownLocked(rt *upstreamRuntime) {
 		// Successes from before the downgrade cannot count toward recovery.
 		rt.ConsecutiveSuccesses = 0
 		rt.ProbeSuccesses = 0
-	}
-}
-
-// SetEnabled 运行时启用/停用（不写回配置文件）。
-func (s *Store) SetEnabled(group, name string, enabled bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	rt := s.get(group, name)
-	if rt == nil {
-		return
-	}
-	rt.Enabled = enabled
-	if enabled {
-		rt.Status = StatusUnknown
-		rt.ConsecutiveFailures = 0
-		rt.ConsecutiveSuccesses = 0
-	} else {
-		rt.Status = StatusDisabled
 	}
 }
 

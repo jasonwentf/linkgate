@@ -29,22 +29,38 @@ internal/ui           内嵌单页面板（原生 JS，无框架）
 ```
 client → linkgate:8765
   ├─ 读完整请求体（<8MiB 用内存，否则落临时文件；上限默认 128MiB）
+  │    · 超限、本地读失败、无符合候选线路 → 本地拒绝（outcome=local_rejected），不发往上游
   ├─ 候选排序：可用线路（按 priority）→ 不可用线路（按 priority，兜底）
-  │    · 运行时停用的线路、请求体超过该线路 max_body_bytes 的线路直接排除
-  ├─ 尝试 1：connect(2s) → TLS → 发请求 → 等响应头(900s)
-  │    ├─ 成功 → 立刻回写状态行/头，逐块 flush 流式转发
-  │    └─ 失败 → 用 httptrace 判断“请求发出去了没有”
-  │         ├─ 从未拿到连接（GotConn 没触发）→ 换下一条线路重试（安全）
-  │         └─ 拿到过连接（含部分请求头/等响应头超时/流中断）→ 不重发；未输出响应时返回 502
-  └─ 记录：选了哪条、试了几次、建连耗时、总耗时、状态码
+  │    · 配置禁用或运行时临时暂停的线路、请求体超过该线路 max_body_bytes 的线路直接排除
+  │    · UA 规则命中且目标仍具备候选资格时移到最前（见 UA pinning）
+  ├─ 尝试：connect(2s) → TLS → 发请求 → 等响应头（内置默认 600s，组可覆盖；-init 与示例 YAML 写 900s）
+  │    ├─ 拿到响应头 → 立刻回写状态行/头，逐块 flush 流式转发（outcome=response_received；流中途断为 response_interrupted）
+  │    └─ 失败 → 用 httptrace 区分「连接建没建成」（换线许可）与「是否收到响应」（outcome 分类）
+  │         ├─ GotConn 未触发（connect_failed）→ 可换下一条线路重试（安全）
+  │         └─ GotConn 已触发（含部分写出/等响应头超时/流前中断）→ 不重发，outcome=result_unknown；
+  │              尚未向客户端写出响应头时返回 502 结构化错误
+  └─ 记录：选了哪条、试了几次、建连耗时、总耗时、状态码、outcome 与归一 UA 类别；不记请求路径/查询串或原始 UA
 ```
+
+请求终态用 `RequestOutcome`（定义见 `internal/app/outcome.go`）表达传输层证据，与业务成败分开：
+
+| `outcome` | 含义 | 是否换路 | 计数与展示边界 |
+|---|---|---|---|
+| `local_rejected` | 本地拒绝（如请求体超上限 413、读体失败 400、无候选线路 503），未发往上游 | 不换路（503 无候选即终态） | 计入线路无关的服务请求失败事件；`ua_lines` 空线路单元的候选类别之一 |
+| `connect_failed` | 到上游连接未建立（`GotConn` 未触发），未收到上游响应 | 可换路（受 `retry.mode` / `max_attempts` 限制） | 可换线失败记尝试与换线；空线路单元标「连接未建立」 |
+| `result_unknown` | 拿到连接或已写请求头，但未收到上游响应头；上游可能已处理 | 绝不换路 | 返回 502 `linkgate_upstream_result_unknown`；空线路单元标「结果未知」并提示勿盲目重发 |
+| `response_interrupted` | 收到响应头后传输中断：流空闲超时、响应被截断，或客户端仍在线时向客户端写出失败 | 绝不换路 | 计入线路失败与 `outcomes`；响应头已发出时只能中止流（`http.ErrAbortHandler`），不能再承诺返回 HTTP 502 |
+| `response_received` | 收到完整上游响应（包括 4xx、5xx 或命中 `failure_statuses` 的响应） | 绝不因状态码换路 | 记在真实线路落点；5xx 或 `failure_statuses` 仍按原规则计 `requests_failed` 与线路故障，但不改变 `outcome=response_received` |
+| `client_canceled` | 客户端主动取消（请求 context 在收尾时已取消，含流中途客户端断开） | 不换路 | 只用于事件：服务 `total` 与 `canceled` 各加一，不进 `ua_lines` 与 `outcomes` 统计，不算线路故障 |
+
+「无落点」不等于「未送达」：`ua_lines` 里 `line == ""` 表示没有可归入真实线路的上游响应记录。内核为单元维护 `outcomes` 五类计数（缺省为 0、不序列化零值）；面板只有在单一已知类别精确占满单元 `count` 且无未知字段时才显示对应细分标签（本地拒绝 / 连接未建立 / 结果未知 / 应答后中断 / 有上游响应记录），其余（含旧内核无 `outcomes`、混合类别）一律回落为「未取得上游响应记录」，避免把已发出的 POST 误称「未送达」。发给客户端的 502 JSON 形如 `{"error":{"type":"linkgate_local_rejected|linkgate_upstream_unreachable|linkgate_upstream_result_unknown","group":...,"upstream":...,"message":...,"outcome":...}}`。
 
 ## 4. 为什么只在「连接未建立」时换线路
 
-- 连接没建立 = 请求体一个字节都没发出去，上游不可能处理，重发不会重复计费。
-- 连接建立后，即使立刻失败，也无法证明上游没收到或没开始处理；重发有重复计费风险。
-- 流已经开始输出后中断，任何代理都无法在另一条连接上续写；必须由 harness 自己重试。
-  这是权责边界，不是缺陷。
+- 连接没建立（`GotConn` 未触发）= 不会把完整请求交给上游处理，重发不会重复计费，此时失败分类为 `connect_failed`。
+- 拿到连接（`GotConn` 已触发）后，即使一个字节都没收到响应，也无法证明上游没收到请求体或已开始处理；这类无响应失败分类为 `result_unknown`，宁可返回 502 交给调用方核实也不重发。
+- 流已经开始输出后中断（`response_interrupted`），任何代理都无法在另一条连接上续写；必须由调用方自己处理重试。上游已经返回的 4xx/5xx 是 `response_received`，同样不换线。
+  这是权责边界，不是缺陷。`outcome` 只用于观测与错误说明，换路许可本身仍只看 `GotConn`。
 
 判定不用错误类型、更不用错误字符串——评审实测过两次：
 
@@ -72,8 +88,8 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 | 建连 | 2s | 线路不通要快速失败，不能拖住请求 |
 | TLS 握手 | 5s | |
 | 上传无进展 | 60s | 对端接受连接却不读时，请求体不能无限期阻塞；看的是“有没有进展”，不是总时长；直到 `WroteRequest` 才停表 |
-| 等响应头 | 900s（组可覆盖） | 模型思考很久是正常现象，不能当故障 |
-| 流空闲 | 900s | 流中途这么久没有任何数据才判定卡死 |
+| 等响应头 | 600s（组可覆盖；`-init` 生成模板与 `configs/linkgate.example.yaml` 显式写 900s） | 模型思考很久是正常现象，不能当故障 |
+| 流空闲 | 600s（同上的默认/示例区分） | 流中途这么久没有任何数据才判定卡死并中断（`response_interrupted`） |
 | 空闲连接 | 90s | 连接池回收 |
 | 慢速预警 | 120s 未出首字节 | 只记事件，不判定失败 |
 
@@ -81,12 +97,15 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 
 上游如果把请求体读完了却迟迟不给响应头，上传计时会自动切换成响应头超时，覆盖“最后一块已发完但仍阻塞在 socket 写”的窗口。
 
-## 6. 健康状态
+## 6. 健康状态与探针策略
 
-- 主动探针：默认每 15s 对每条可用线路发一次 `GET /health`（超时 3s，连续 2 次失败判死，恢复需连续 2 次成功）。
-- 被动失败：真实请求的传输层失败同样计入同一套阈值。
+- 主动探针：默认每 15s 对每条**运行时启用**（`enabled` 为 true，即配置启用且未临时暂停）的线路发一次探测（默认 `GET /health`，超时 3s 起按通道策略解析，连续 2 次失败判死，恢复需连续 2 次成功，冷却默认 20s）。周期探针在准入时跳过临时暂停和配置禁用的线路。
+- 通道 `kind` 参与探针与故障码策略解析（不只是标签）：未显式指定线路 `probe.timeout`、全局 `health.probe.timeout` 或非默认旧 `health.timeout` 时，`tcp_connect` 默认 3s；HTTP 探针下 `kind` 去空格且忽略大小写为 `cf` 时通道默认探针超时 8s，其余 HTTP 通道默认 3s。未显式设置 `failure_statuses`（`nil`）时 `cf` 默认 `[524]`；显式写 `failure_statuses: []` 表示显式关闭、任何状态码都不计为线路故障（`0`/非空数组则按给定列表替换）。解析结果在 `status` 的每条线路 `effective_policy` 中返回：`probe_timeout` 与 `probe_timeout_source`（`line_explicit` / `global` / `channel_default`）、`failure_statuses` 与 `failure_statuses_source`（`line_explicit` / `channel_default`）。
+- 流量节流（`health.suppress_on_recent_success` 或线路 `probe.suppress_on_recent_success`，线路显式 `false` 优先于全局）：只对当前 `healthy`、上次探针成功、最近一个探测间隔内有合格完整成功请求（`last_qualified_success_at`）且距上次探针不超过 `max(5m, 探测间隔)` 的线路跳过周期探针；降级线路仍走冷却逻辑探测，暂停/禁用线路本就不探。
+- 手动「测试」（`POST /probe`）是真实探针：对临时暂停或配置禁用的线路也会发起探测（面板提示结果只作诊断）。探针票（`probeTicket`）记录配置代际与启停代次（`enableRevision`）：若结果回来时配置代已替换则丢弃；若线路在暂停/启用间切换过或探测起点本就未启用，手动探针样本仍写入探针历史环供查看，但 `live=false`，**不改变运行健康状态、连续成败计数或选路资格**，手动探针事件照常记录结果。周期探针在结果失效时不写样本也不改状态。探针错误文本统一经 `redactURLText` 脱敏。
+- 被动失败：真实请求的传输层失败同样计入同一套阈值，但请求观察也受入站/选路时的启停代次约束，避免暂停前的在途失败覆盖恢复后的新状态。配置更新（同线路同名且身份指纹未变）继承探针环、分钟桶、计数与健康状态；身份指纹变化则按新线路重建。
 - 判死的线路不参与优先选择，但保留为兜底：三条全死时仍按顺序尝试，并把每条线路的失败原因写进返回体。
-- 5xx **不**计入线路故障（那是 AxonHub 或更深层的问题，不是线路问题）。
+- 5xx **不**计入线路故障（那是后端或更深层的问题，不是线路问题）；显式配置的 `failure_statuses`（含 `cf` 通道默认 524）除外，按配置计为线路故障。
 
 ## 7. 管理 API（仅回环地址）
 
@@ -96,19 +115,29 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/__linkgate/v1/health` | 存活检查（不需令牌） |
-| GET | `/__linkgate/v1/status` | 版本、运行时长、每组每条线路的状态与计数 |
-| GET | `/__linkgate/v1/events?after=N&limit=200` | 增量事件 |
-| GET | `/__linkgate/v1/config` | `{path, yaml}` |
-| PUT | `/__linkgate/v1/config` | 请求体是 YAML 文本，校验通过后写盘并热加载 |
-| POST | `/__linkgate/v1/probe?group=&upstream=` | 立即探测一条线路 |
-| POST | `/__linkgate/v1/toggle?group=&upstream=&enabled=false` | 运行时启用/停用（不写盘） |
+| GET | `/__linkgate/v1/status` | 版本、`revision`、运行时长、待重启项、每组每条线路的状态与计数（含 `configured_enabled`、`enabled`、`effective_policy`、`ua_rules`） |
+| GET | `/__linkgate/v1/events?after=N&limit=200` | 增量事件（带 `outcome`、`request_class` 等字段） |
+| GET | `/__linkgate/v1/stats` | 服务级统计、UA 规则与 `ua_lines` 聚合（含每单元 `outcomes`） |
+| GET | `/__linkgate/v1/config` | `{path, yaml, groups, revision}`；带强 `ETag` 响应头（值等于 `revision`）与 `Cache-Control: no-store` |
+| PUT / POST | `/__linkgate/v1/config` | 整写 YAML，必须带 `If-Match`；校验、预检、原子写盘后热加载，成功返回 `{ok: true}` |
+| POST | `/__linkgate/v1/config/preview` | 纯内存预览整份 YAML 变更，必须带 `If-Match`；返回 `{revision, affected_services, new_tls_skip_verify, pending_restart}`，不写盘、不改运行态 |
+| POST | `/__linkgate/v1/reload` | 重读磁盘配置并应用（不写盘、不产生 `.bak`）；失败按防覆盖条件恢复原配置 |
+| GET | `/__linkgate/v1/probes` | 读取内存探针历史环（支持 `after` 增量与 `window` 参数） |
+| POST | `/__linkgate/v1/probe?group=&upstream=` | 立即真实探测一条线路（暂停/配置禁用线路也可探测，但仅作诊断，不改运行健康） |
+| POST | `/__linkgate/v1/toggle?group=&upstream=&enabled=false` | 运行时临时暂停/恢复使用（不写盘）；可带可选 `If-Match`；对配置禁用线路传 `enabled=true` 返回 409 `code: "configured_disabled"` |
+| POST / PUT | `/__linkgate/v1/groups` | 创建 / 按不可变 `name` 更新服务（含 `ua_rules`）；可选 `If-Match` |
+| PUT / DELETE | `/__linkgate/v1/groups/<name>/upstreams` | 更新 / 删除线路；可选 `If-Match` |
+| PUT | `/__linkgate/v1/groups/<name>/upstreams/order` | 原子保存整组线路顺序并重排优先级；可选 `If-Match` |
+| GET / PUT | `/__linkgate/v1/settings` | 读取全局设置字段与元数据 / 补丁更新设置；`PUT` 可选 `If-Match` |
+| PUT | `/__linkgate/v1/ui/order` | 保存共享服务顺序与 `sort_mode`（必须带 `If-Match`；带 `service_order` 时必须恰好列全现有服务且不重复，并同步重排配置里的 `groups` 顺序） |
 | GET | `/__linkgate/ui` | 面板 |
 
 `status` 返回结构：
 
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.4.9",
+  "revision": "\"<instance>-12\"",
   "started_at": "2026-10-27T00:00:00Z",
   "uptime_seconds": 1234,
   "config_path": "/Users/x/.linkgate/config.yaml",
@@ -121,14 +150,18 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
       "upstreams": [
         {
           "group": "axonhub", "name": "relay", "url": "https://<CF_HOST>",
-          "priority": 10, "status": "healthy", "enabled": true,
+          "priority": 10, "status": "healthy", "configured_enabled": true, "enabled": true,
           "consecutive_failures": 0, "consecutive_successes": 3,
           "last_probe_at": "...", "last_probe_latency_ms": 45,
           "last_probe_error": "",
           "last_request_at": "...", "last_request_latency_ms": 812,
           "last_request_error": "",
           "requests_ok": 120, "requests_failed": 1,
-          "failovers_out": 1, "selected_total": 118, "selected_as_backup": 2
+          "failovers_out": 1, "selected_total": 118, "selected_as_backup": 2,
+          "effective_policy": {
+            "probe_timeout": "8s", "probe_timeout_source": "channel_default",
+            "failure_statuses": [524], "failure_statuses_source": "channel_default"
+          }
         }
       ]
     }
@@ -136,35 +169,64 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 }
 ```
 
-`status` 取值：`healthy` / `unhealthy` / `unknown` / `disabled`。
+`status` 取值：`healthy` / `unhealthy` / `unknown` / `disabled`。其中 `configured_enabled` 是配置文件里的启用值（`enabled` 省略时默认 true），`enabled` 是运行时实际生效资格（配置启用且未临时暂停）：`configured_enabled=true, enabled=false` 表示「临时暂停」，`configured_enabled=false` 表示「配置禁用」，两者在运行态快照里都可对应 `status=disabled`，但恢复途径不同（临时暂停走 `toggle` 恢复，配置禁用必须改配置保存）。
 
-事件 `kind`：`start` / `request` / `failover` / `health` / `probe` / `config`。
+事件 `kind`：`start` / `request` / `failover` / `health` / `probe` / `config`。请求与换线事件可带 `outcome`（上表六种，含仅事件的 `client_canceled`）、归一后的 `request_class` 与 `status`；事件与统计只保留归一 UA 类别，不存原始 UA 字符串或 UA 规则命中值。
+
+### 强 ETag / `If-Match` 契约
+
+配置版本号 `revision` 是形如 `"<instance>-<generation>"` 的强 ETag（带双引号；`instance` 为进程内随机标识，`generation` 每次成功发布配置代递增，进程重启后变化）。`GET /config` 在响应头返回 `ETag` 并设 `Cache-Control: no-store`，JSON 中的 `revision` 与之相同；`/status` 的 `revision` 也来自同一计数器。
+
+- 解析（`configIfMatch`）：要求**单个、非空**的 `If-Match` 值，且必须与当前 `revision` 字符串完全相等；通配符 `*`、弱标签 `W/"..."` 或多值列表都不会匹配当前版本，多个 `If-Match` 头直接判 412。
+- 强制接口：`PUT`/`POST /config`、`POST /config/preview`、`PUT /ui/order` 缺 `If-Match` 返回 **428 Precondition Required**（`请先读取配置，并在 If-Match 中提交编辑基线版本`）；版本不匹配或格式非法返回 **412 Precondition Failed**（版本过期提示保留草稿、重新读取审阅差异）。
+- 可选接口：`/groups` CRUD、`/groups/<name>/upstreams` CRUD、`/groups/<name>/upstreams/order`、`PUT /settings` 与 `POST /toggle` 接受可选 `If-Match`：带则先核对（过期 412），不带则沿用串行写事务。外部脚本与面板编辑操作都应带上初读 ETag。
+- 磁盘并发守卫：HTTP 写事务在入口（持写锁）和原子 rename 前都比对磁盘配置文件字节仍等于本管理器已接受的 `raw`；若文件被外部编辑器改动、删除或变成非普通文件，返回 **412**（`磁盘配置已变更；请先审阅并重载，再重新提交草稿`），运行态不变、不写盘。同目录 staged 临时文件 rename 失败或提交前二次核对失败时恢复原 `.bak`。这是事务级字节比对，不承诺外部编辑器与进程在同一瞬间无竞态写入。
+
+### 整写（commit）与纯预览（preview）
+
+`PUT`/`POST /config`（整写）与 `POST /config/preview`（预览）共用 `wholeConfigLive` 的生效视图计算：若已有 staged 待重启项，则对候选逐项携带待重启字段（`carryPending`，可单独更新或取消待重启值），其余启动资源字段（log 文件/格式/轮转参数、`data_dir`、`admin.token_file`）若与运行值不一致仍报 **409**。
+
+- 预览（`internal/app/config_preview.go`）：用 `decodeConfig` 严格解析、应用默认值后调用 `validate(false)`（只做内存语法与结构校验，**不打开 `tls_ca_file` 等本地 CA 文件**），随后套用 `wholeConfigLive` 复核合并后的生效配置。预览短暂持 `m.mu` 核对 `revision` 并取不可变配置快照后即释放，不执行提交发布；不写 `config.yaml` 或 `.bak`、不创建任何文件、不预绑新监听端口、不联系上游、不改 `m.raw`/`revision`/ETag，响应带 `no-store`。返回：
+  - `revision`：本次预览所基于的基线版本；
+  - `affected_services`：`[{group, change: "added"|"changed"|"removed"}]`（全局 `retry` / `buffer` / `health` 变化会使各服务按组定义或 HTTP 生效配置差异标 `changed`，纯管理/UI 偏好不算）；
+  - `new_tls_skip_verify`：`[{group, upstream}]`，列出 HTTPS 线路中本次新增开启 `tls_insecure_skip_verify`、目标指纹（URL/Host/ServerName/keep_client_host）变更或原本禁用改为启用的线路对象（`keep_client_host` 为 true 时 Host 覆盖不计入目标）；
+  - `pending_restart`：预览生效后仍待重启的字段列表。
+- 整写（`saveAtRevision`）：先用 `Parse` 完整解析与 `Validate`（含真实加载 `tls_ca_file` 证书材料、检查监听冲突），在写锁内预建 HTTP transports、编译路由与预建监听 plan，失败不改变运行态或磁盘；通过后走 `.bak` 备份与同目录 `0600` 原子替换，并在 `gate` 写锁内一次性发布 store、engine、admin、monitor、事件容量与监听，递增 `generation` 并刷新 `revision`。成功只对新请求与后续探针生效，在飞请求继续使用入站时的配置代与 UA 规则快照。
+- 重载（`Reload`）：从磁盘读取并走同一 `commit`（`save=false`，不写 `.bak`）；若失败且磁盘内容仍逐字节等于本次失败的草稿（`restoreConfigFile` 先校验再 rename），才把 `m.raw` 恢复到磁盘；若失败原因是版本过期 412 或外部已再次修改文件，则不覆盖磁盘上的新内容。进程启动创建 `ConfigManager` 时也会核对启动加载的原始字节与当前磁盘字节一致，避免把启动后才写入磁盘的草稿误当作当前运行基线。
+
+### 路径与隐私脱敏
+
+- 业务转发仍按原设计透传路径与查询（除配置的路径前缀拼接/剥离规则外），但成功请求事件只写固定文案「上游返回 `<code>`」，其他请求事件只写「响应流异常结束（可能被截断）: <固定详情>」「客户端取消请求」「切换线路；<固定摘要>」等，不含 `orig.URL.Path` 或原始查询串；`/events`、`/status`、`/stats` 不回显请求路径与查询参数。
+- 上游请求错误经 `requestErrorDetail`（`internal/app/outcome.go`）收敛为有限诊断集合（证书类别摘要、网络类别摘要、`EOF`、`unexpected EOF`、`upload made no progress`、`context canceled`、`timeout awaiting response headers`、`TLS handshake timeout`、`i/o timeout`，兜底 `request transport error`），防止底层错误字符串把请求 URI、响应片段或自定义请求头名带进日志和接口。
+- 探针错误、API 校验与保存错误返回前统一过 `redactURLText`（`internal/app/redact.go`），把文本中出现的 URL 压成 `scheme://host`（协议相对为 `//host`），剥掉路径、查询和 userinfo 凭据。
 
 ## 8. 配置
 
-见 `configs/linkgate.example.yaml`。真实地址只写在用户自己的 `~/.linkgate/config.yaml`，不进仓库、不进示例。
+见 [configs/linkgate.example.yaml](../configs/linkgate.example.yaml)。真实地址只写在用户自己的 `~/.linkgate/config.yaml`，不进仓库、不进示例。
 
-优先级用整数表示，越小越优先；同优先级保持书写顺序。线路可单独设置 `host`、`headers`（CF Access 的 Service Token 放这里）、`tls_insecure_skip_verify`、独立的建连/响应头超时。
+优先级用整数表示，越小越优先；同优先级保持书写顺序。线路 `enabled`（布尔指针，省略为 true）是配置启用开关；运行时临时暂停不写回该字段，通过 `configured_enabled` 与 `enabled` 区分返回。线路可单独设置 `host`、`headers`（CF Access 的 Service Token 放这里）、`tls_insecure_skip_verify`、`failure_statuses`（`null`/省略 = 跟随通道默认，`[]` = 显式关闭）、`probe.timeout` / `probe.suppress_on_recent_success`、独立的建连/响应头超时。`ui.service_order` 与 `ui.sort_mode` 保存共享服务顺序；面板「配置顺序 / 最近调用 / 请求量」查看排序本身只存浏览器 `localStorage`，不写 `ui` 配置。
 
 ## 9. 配置事务与协议边界
 
-`ConfigManager` 是 YAML 保存、JSON CRUD、SIGHUP/API reload 的唯一写入口，串行处理更新。它先严格解析并全量校验，预建 HTTP transports 和监听 plan；任何准备失败都不改变运行态。写盘采用同目录 0600 临时文件、Sync、Rename，成功保存保留上一份已接受 YAML 到 `.bak`。短 gate 锁内提交 store、engine、admin、monitor、事件容量和监听，提交阶段没有可失败操作。外部 reload 成功不创建 `.bak`；失败恢复上次接受的 YAML，恢复失败会明确报错。进程崩溃/断电与外部编辑器并发写入不在跨文件事务保证内。
+`ConfigManager` 是 YAML 保存、JSON CRUD、SIGHUP/API reload 的唯一写入口，串行处理更新（写锁 `m.mu` 与发布门 `gate` 顺序固定：先 `m.mu` 后 `gate`）。HTTP 写接口在锁内先核对 `If-Match` 基线与磁盘文件字节（见上节），再从上次已接受的 `saved` 克隆变更，保证 staged 的待重启字段在无关 CRUD 中不丢失。事务先严格解析并全量校验，预建 HTTP transports、路由与监听 plan；任何准备失败都不改变运行态。写盘采用同目录 `0600` 临时文件、Sync、rename，提交前后各做一次磁盘字节核对，成功保存保留上一份已接受 YAML 到 `.bak`；rename 或核对失败时恢复原 `.bak`（若连恢复也失败则明确报错）。提交阶段（短 `gate` 写锁内）发布新状态表 `store.Load`、engine 代际、admin、monitor、事件容量与监听并递增 `generation`，没有可失败操作。临时暂停只在相邻两代「同服务名 + 同线路名 + 身份指纹（URL、Host、keep_client_host、TLS 校验开关、ServerName、CA 指纹与合并请求头）相同 + 新旧配置均启用 + 旧运行态处于暂停」时继承；身份相同也继承探针环、分钟桶和累计计数，被删后重建或身份变化不继承。外部 reload 成功不创建 `.bak`；失败仅在磁盘仍等于本次失败草稿时恢复上次接受的 YAML，恢复失败会明确报错且不覆盖外部新写入。进程崩溃/断电与外部编辑器在最后一次字节核对之后同一瞬间写入不在跨文件事务保证内。
 
 `ListenerManager` 只负责地址到 `ListenerHandler` 的 socket 生命周期，不含 HTTP 路由。`ListenerHandler` 提供 Serve/Update/Shutdown。当前适配器为 `HTTPListener`，未来 TCP 引擎可提供自己的 serving loop。相同地址复用 socket，新的 handler 通过原子指针替换，keep-alive 下次请求也用新 handler；移除监听立即关闭端口，已有请求最多 5s drain。
 
-组 `protocol` 默认 http，tcp 暂未支持；线路 `kind` 仅元数据。健康探针通过 `healthProbe` 按 `probe.type` 分派，当前提供 HTTP 和纯 dial 的 tcp_connect。探针包含 URL path 前缀、组级头及 timeout_overrides，不依赖转发引擎实现。全局并发 budget 在 reload 前后共享，默认所有组合计 64；每组上限仍为 64。
+组 `protocol` 默认 http，tcp forward 暂未支持；线路 `kind` 影响默认探针时限与默认 `failure_statuses` 策略（见「健康状态与探针策略」节），但不改变 `priority` 顺序或转发字节。健康探针通过 `healthProbe` 按 `probe.type` 分派，当前提供 HTTP 和纯 dial 的 `tcp_connect`。探针包含 URL path 前缀、组级头及 timeout_overrides，不依赖转发引擎实现。全局并发 budget 在 reload 前后共享，默认所有组合计 64；每组上限仍为 64。
 
-结构化 API 的完整方法、字段、合并语义和错误码见 README 的“结构化配置 API”。PUT 按 name 更新已给字段；maps/lists 整体替换；CRUD 会重新序列化 YAML，原注释在 `.bak` 中保留，当前文件注释不保留。日志文件/格式/级别/轮转参数、data_dir、admin.token_file 为启动资源，热更新返回 409；log.ring_size 可热更新。
+结构化 API 的完整方法、字段、合并语义和错误码见 README 的“结构化配置 API”。PUT 按 name 更新已给字段；maps/lists 整体替换；CRUD 会重新序列化 YAML，原注释在 `.bak` 中保留，当前文件注释不保留。日志文件/格式/级别/轮转参数（level、ring_size 除外；`log.ring_size` 与 `log.level` 可热更新）、`data_dir`、`admin.token_file` 为启动资源，整写直接改值返回 409，经 `PUT /settings` 保存则记为 `pending_restart` 并在重启后生效；`PUT /ui/order` 必须携带强 `If-Match` 才能写共享服务顺序，避免并发窗口互相覆盖整份顺序。
 
 ## 10. 关键不变量
 
 1. 不修改请求体、Authorization、模型字段、任何业务头。
-2. 不在连接建立后重发。
-3. 不因上游 5xx 切换线路。
-4. 面板与托盘都不统计 Token；只统计请求数、失败数、换线路次数、延迟。
+2. 不在连接建立后（`GotConn` 已触发）重发。
+3. 不因上游 5xx 切换线路（配置 `failure_statuses` 只影响健康与故障计数，也不触发换路）。
+4. 面板与托盘都不统计 Token；只统计请求数、失败数、取消数、换线路次数、延迟与传输结果分类。
 5. 内核不读系统代理设置（`Proxy: nil`），避免绕进 Clash 造成二次故障。
 6. 不支持 HTTP trailers：请求与响应的 trailer 会被丢弃。LLM API 不依赖 trailer；
    如果将来要代理依赖 trailer 的协议，需要显式实现，不能假定透明。
+7. 不把「无上游响应记录」写成「未送达」：`result_unknown` 与 `response_interrupted` 明确提示结果未知/处理结果需确认、不要直接重发；`client_canceled` 不归咎线路。
+8. 运行状态与配置写入分层：临时暂停不写盘，配置禁用不能被运行时开关绕过；旧版本草稿或过期的 `If-Match` 不能静默覆盖新配置，纯预览不得触碰磁盘、监听端口或上游。
 
 ## 11. 按 User-Agent 优先选路（UA pinning）
 

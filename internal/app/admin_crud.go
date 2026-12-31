@@ -277,7 +277,12 @@ func (a *AdminServer) handleGroups(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	err = a.manager.Mutate(func(cfg *Config) error {
+	revision, err := configIfMatch(r, false)
+	if err != nil {
+		a.mutationResult(w, r.Method, err)
+		return
+	}
+	err = a.manager.mutateAtRevision(revision, func(cfg *Config) error {
 		g := cfg.Group(input.Name)
 		switch r.Method {
 		case http.MethodPost:
@@ -350,7 +355,12 @@ func (a *AdminServer) handleGroupUpstreams(w http.ResponseWriter, r *http.Reques
 		a.mutationResult(w, r.Method, &APIError{400, "DELETE 只接受 name"})
 		return
 	}
-	err = a.manager.Mutate(func(cfg *Config) error {
+	revision, err := configIfMatch(r, false)
+	if err != nil {
+		a.mutationResult(w, r.Method, err)
+		return
+	}
+	err = a.manager.mutateAtRevision(revision, func(cfg *Config) error {
 		g := cfg.Group(parts[0])
 		if g == nil {
 			return &APIError{404, "未知线路组: " + parts[0]}

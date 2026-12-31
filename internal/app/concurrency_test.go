@@ -74,16 +74,30 @@ func TestAdminListenMoveAndImmutableStartupFields(t *testing.T) {
 
 func TestFinalRenameFailureRestoresExistingBackup(t *testing.T) {
 	dir := t.TempDir()
-	// Destination directory forces failure at the final config rename, after .bak staging.
+	// Inject failure at the last rename, after .bak staging. A directory
+	// destination is now rejected by the earlier disk comparison.
 	path := filepath.Join(dir, "config.yaml")
-	if err := os.Mkdir(path, 0o700); err != nil {
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path+".bak", []byte("original backup"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveConfigFile(path, []byte("new"), []byte("old")); err == nil {
-		t.Fatal("rename should fail")
+	called := false
+	err := saveConfigFileWithRename(path, []byte("new"), []byte("old"), func(_, _ string) error {
+		called = true
+		b, err := os.ReadFile(path + ".bak")
+		if err != nil || string(b) != "old" {
+			t.Fatalf("final rename reached without staging backup: %q %v", b, err)
+		}
+		return os.ErrPermission
+	})
+	if !called || err == nil {
+		t.Fatal("final rename should fail")
+	}
+	current, err := os.ReadFile(path)
+	if err != nil || string(current) != "old" {
+		t.Fatalf("configuration rollback %s %v", current, err)
 	}
 	b, err := os.ReadFile(path + ".bak")
 	if err != nil || string(b) != "original backup" {

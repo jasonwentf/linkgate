@@ -60,8 +60,18 @@ func managerFixture(t *testing.T) (*ConfigManager, *AdminServer, *Config) {
 }
 
 func adminRequest(a *AdminServer, method, path, body string) *httptest.ResponseRecorder {
+	return configAPIRequest(a, method, path, body, "", "")
+}
+
+func configAPIRequest(a *AdminServer, method, path, body, contentType, revision string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r.Header.Set("X-Linkgate-Token", a.Token())
+	if contentType != "" {
+		r.Header.Set("Content-Type", contentType)
+	}
+	if revision != "" {
+		r.Header.Set("If-Match", revision)
+	}
 	w := httptest.NewRecorder()
 	a.Handler().ServeHTTP(w, r)
 	return w
@@ -181,7 +191,7 @@ func TestFailedApplyRollsBackAllResources(t *testing.T) {
 	next, _ := Parse(raw)
 	next.Groups = append(next.Groups, GroupConfig{Name: "prepared", Listen: newAddr}, GroupConfig{Name: "conflict", Listen: occupied.Addr().String()})
 	raw, _ = next.Marshal()
-	w := adminRequest(a, "PUT", "/__linkgate/v1/config", string(raw))
+	w := configAPIRequest(a, "PUT", "/__linkgate/v1/config", string(raw), "application/yaml", getRevisionSnapshot(t, a).Revision)
 	expectCode(t, w, 409)
 	current, _ := os.ReadFile(m.path)
 	backup, _ := os.ReadFile(bakPath)

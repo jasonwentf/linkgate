@@ -460,14 +460,31 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 	start := time.Now()
 	e.store.RecordRequestStart(cfg, groupName, start)
 	var completedOK, usedBackup bool
-	var completedLine string
+	var completedLine, attemptName string
+	var completedOutcome RequestOutcome
+	var responseStatus int
+	// terminal is committed once a request has its final outcome. A later
+	// client cancellation during response writeback or cleanup must not replace
+	// that decision with a second cancel event/statistic.
+	terminal := false
 	defer func() {
-		if r.Context().Err() != nil {
+		if !terminal && r.Context().Err() != nil {
 			e.store.RecordRequestCanceled(cfg, groupName)
+			e.events.Add(Event{Level: "debug", Kind: "request", Group: groupName, Upstream: attemptName,
+				Outcome: outcomeClientCanceled, RequestClass: uaClass(r.UserAgent()), Status: responseStatus,
+				DurationMS: time.Since(start).Milliseconds(), Message: "客户端取消请求"})
 			return
 		}
-		e.store.RecordRequestEnd(cfg, groupName, r.UserAgent(), completedLine, completedOK, usedBackup)
+		e.store.recordRequestOutcome(cfg, groupName, r.UserAgent(), completedLine, completedOK, usedBackup, completedOutcome)
 	}()
+	localRejection := func(status int, clientMessage, eventMessage string) {
+		terminal = true
+		completedOutcome = outcomeLocalRejected
+		http.Error(w, clientMessage, status)
+		e.events.Add(Event{Level: "warn", Kind: "request", Group: groupName, Status: status,
+			Outcome: completedOutcome, RequestClass: uaClass(r.UserAgent()),
+			DurationMS: time.Since(start).Milliseconds(), Message: eventMessage})
+	}
 
 	// Limits cover buffering and forwarding; reload does not reset active slots.
 	if !g.sem.acquire(r.Context(), "") {
@@ -485,19 +502,27 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 	body, err := bufferRequestBody(r.Context(), r, cfg.Buffer)
 	_ = rcIn.SetReadDeadline(time.Time{})
 	if err != nil {
-		if errors.Is(err, ErrBodyTooLarge) {
-			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
-			e.events.Add(Event{Level: "warn", Kind: "request", Group: groupName, Message: fmt.Sprintf("请求体超过上限（%d 字节）", cfg.Buffer.MaxRequestBytes)})
+		if errors.Is(err, ErrBodyTooLarge) && r.Context().Err() == nil {
+			localRejection(http.StatusRequestEntityTooLarge, "request body too large", fmt.Sprintf("请求体超过上限（%d 字节）", cfg.Buffer.MaxRequestBytes))
 			return
 		}
-		http.Error(w, "failed to read request body", http.StatusBadRequest)
+		if r.Context().Err() == nil {
+			localRejection(http.StatusBadRequest, "failed to read request body", "无法在本地读取请求体")
+		} else {
+			http.Error(w, "failed to read request body", http.StatusBadRequest)
+		}
 		return
 	}
 	defer body.Close()
 
-	order := e.candidates(g, frozen, body.size, pinned)
+	order, eligibility := e.selectCandidates(g, frozen, body.size, pinned)
 	if len(order) == 0 {
-		http.Error(w, "no upstream configured", http.StatusServiceUnavailable)
+		if r.Context().Err() != nil {
+			// A request already canceled on entry stays a cancellation, even when
+			// no line is eligible; do not record a local rejection/event for it.
+			return
+		}
+		localRejection(http.StatusServiceUnavailable, "no upstream configured", "没有符合条件的上游线路")
 		return
 	}
 	maxAttempts := cfg.Retry.MaxAttempts
@@ -518,48 +543,57 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 	if pinned != "" {
 		primaryName = pinned
 	}
-	var (
-		lastErr  error
-		lastName string
-	)
+	var lastOutcome RequestOutcome
+	var lastDetail string
 	for i := 0; i < maxAttempts; i++ {
 		up := order[i]
 		name := up.cfg.Name
+		selected := eligibility[name]
+		revision := &selected.revision
+		attemptName = name
 		usedBackup = usedBackup || i > 0 || name != primaryName
 		attemptStart := time.Now()
 		resp, err, at := e.doAttempt(r, g, up, body)
 		if err == nil {
-			completedLine = name
+			completedLine, responseStatus = name, resp.StatusCode
+			// A stream abort unwinds through the stats defer without returning.
+			completedOutcome = outcomeResponseInterrupted
+			// Keep terminal committed if stream panics after recording its final
+			// outcome; a normal early-cancel return clears it below.
+			terminal = true
 			// 注意：不能在这里关闭缓冲副本。收到响应头不代表上传已经结束
 			// （HTTP/2 双向流、服务端提前响应都会继续读请求体），提前关文件会
 			// 把还在上传的请求截断。统一由 defer body.Close() 在流结束后释放。
 			e.store.RecordSelected(cfg, groupName, name, i > 0 || name != primaryName)
-			completedOK = e.stream(w, r, resp, g, up, name, time.Since(attemptStart), start)
+			completedOK, completedOutcome, terminal = e.stream(w, r, resp, g, up, name, time.Since(attemptStart), start, selected.revision)
 			return
 		}
 
+		detail := requestErrorDetail(err)
 		if r.Context().Err() != nil {
-			e.log.Debug("client canceled before response headers", "group", groupName, "upstream", name, "err", errString(err))
-			e.events.Add(Event{Level: "debug", Kind: "request", Group: groupName, Upstream: name, Message: "客户端主动取消请求"})
+			e.log.Debug("client canceled before response headers", "group", groupName, "upstream", name, "err", detail)
 			return
 		}
 
-		// 只有“请求头一个字节都没写出去”才允许换线路：此时上游不可能收到请求，
-		// 重发不会重复计费。判断依据来自 httptrace，不看错误类型或错误字符串。
-		if !at.failoverSafe() {
-			e.store.RecordFailure(cfg, groupName, name, at.reason(err), time.Since(start), certificateErrorReason(err))
+		// 换线许可保持不变：只由 GotConn 决定，不看错误内容或展示分类。
+		safeToFailover := at.failoverSafe()
+		outcome := at.failureOutcome()
+		reason := attemptFailureMessage(outcome, detail)
+		e.store.recordFailure(cfg, groupName, name, reason, time.Since(start), revision, certificateErrorReason(err))
+		if !safeToFailover {
+			completedOutcome = outcome
+			terminal = true
 			e.events.Add(Event{
 				Level: "error", Kind: "request", Group: groupName, Upstream: name,
-				DurationMS: time.Since(start).Milliseconds(),
-				Message:    at.reason(err),
+				Outcome: outcome, RequestClass: uaClass(r.UserAgent()),
+				DurationMS: time.Since(start).Milliseconds(), Message: reason,
 			})
-			e.log.Error("upstream request failed", "group", groupName, "upstream", name, "reason", at.reason(err), "err", errString(err))
-			writeProxyError(w, groupName, name, err)
+			e.log.Error("upstream request failed", "group", groupName, "upstream", name, "reason", reason, "err", detail)
+			writeProxyError(w, groupName, name, outcome, detail)
 			return
 		}
 
-		lastErr, lastName = err, name
-		e.store.RecordFailure(cfg, groupName, name, at.reason(err), time.Since(start), certificateErrorReason(err))
+		lastOutcome, lastDetail = outcome, detail
 		if i+1 >= maxAttempts {
 			break
 		}
@@ -567,10 +601,10 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 		next := order[i+1].cfg.Name
 		e.events.Add(Event{
 			Level: "warn", Kind: "failover", Group: groupName, Upstream: name, From: name, To: next,
-			DurationMS: time.Since(attemptStart).Milliseconds(),
-			Message:    "连接未建立，切换线路: " + shorten(errString(err), 200),
+			Outcome: outcome, RequestClass: uaClass(r.UserAgent()),
+			DurationMS: time.Since(attemptStart).Milliseconds(), Message: "切换线路；" + reason,
 		})
-		e.log.Warn("failover", "group", groupName, "from", name, "to", next, "err", errString(err))
+		e.log.Warn("failover", "group", groupName, "from", name, "to", next, "err", detail)
 		if cfg.Retry.Backoff.Duration > 0 && i+1 < maxAttempts {
 			select {
 			case <-time.After(cfg.Retry.Backoff.Duration):
@@ -580,12 +614,15 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 		}
 	}
 
+	completedOutcome = lastOutcome
+	terminal = true
 	e.events.Add(Event{
-		Level: "error", Kind: "request", Group: groupName, Upstream: lastName,
+		Level: "error", Kind: "request", Group: groupName, Upstream: attemptName,
+		Outcome: lastOutcome, RequestClass: uaClass(r.UserAgent()),
 		DurationMS: time.Since(start).Milliseconds(),
-		Message:    "所有线路均连接失败: " + shorten(errString(lastErr), 300),
+		Message:    "未收到已尝试线路的响应；最后一次尝试：" + attemptFailureMessage(lastOutcome, lastDetail),
 	})
-	writeProxyError(w, groupName, lastName, lastErr)
+	writeProxyError(w, groupName, attemptName, lastOutcome, lastDetail)
 }
 
 func errString(err error) string {
@@ -594,34 +631,15 @@ func errString(err error) string {
 
 // lineSnapshot 是请求入站时一条线路的运行时可用性快照。
 type lineSnapshot struct {
-	enabled bool
-	usable  bool // 运行时启用且健康状态不是 unhealthy
+	enabled  bool
+	usable   bool // 运行时启用且健康状态不是 unhealthy
+	revision uint64
 }
 
-// freezeLines 在请求入口冻结每条线路的可用性。数据源是 g.state：
-// 请求自己持有那一代的状态表，不按代际回查 Store、也不依赖任何“保留几代”
-// 的缓存，因此连续多次提交不会让在飞请求丢失自己那代的停用/健康信息。
+// freezeLines captures all line eligibility for this dispatch generation at once.
 func (e *Engine) freezeLines(g *groupRuntime) map[string]lineSnapshot {
-	out := make(map[string]lineSnapshot, len(g.upstreams))
-	for _, u := range g.upstreams {
-		enabled, usable := e.lineAvailability(g, u)
-		out[u.cfg.Name] = lineSnapshot{enabled: enabled, usable: usable}
-	}
-	return out
-}
-
-// lineAvailability 从 groupRuntime 自带的状态表引用读取线路可用性。
-// 引用生命周期随 groupRuntime（及其 handler / 在飞请求），与 Store 已经提交
-// 了几代无关：换代表在提交后停止写入，读到的就是请求那一代的最终状态；
-// 仍是当前代时读到的是实时状态（健康变化、运行时开关）。
-func (e *Engine) lineAvailability(g *groupRuntime, u *upstreamRuntimeCfg) (enabled, usable bool) {
-	enabled = u.cfg.IsEnabled()
-	usable = enabled
-	if rtEnabled, status, ok := e.store.LineState(g.state, g.name, u.cfg.Name); ok {
-		enabled = rtEnabled
-		usable = rtEnabled && status != StatusUnhealthy
-	}
-	return enabled, usable
+	lines, _ := e.store.groupEligibility(g, true)
+	return lines
 }
 
 // candidates 返回按优先级排序的线路：先可用线路，再接上不可用线路作为兜底。
@@ -638,35 +656,26 @@ func (e *Engine) lineAvailability(g *groupRuntime, u *upstreamRuntimeCfg) (enabl
 // UA pinning 只排序已有候选：目标排最前，其余保持原健康/优先级顺序；
 // 不绕过停用、体积或代际资格过滤，也不改变 failoverSafe 的换线许可。
 func (e *Engine) candidates(g *groupRuntime, frozen map[string]lineSnapshot, bodySize int64, pinned string) []*upstreamRuntimeCfg {
+	order, _ := e.selectCandidates(g, frozen, bodySize, pinned)
+	return order
+}
+
+func (e *Engine) selectCandidates(g *groupRuntime, frozen map[string]lineSnapshot, bodySize int64, pinned string) ([]*upstreamRuntimeCfg, map[string]lineSnapshot) {
 	healthy := make([]*upstreamRuntimeCfg, 0, len(g.upstreams))
 	unhealthy := make([]*upstreamRuntimeCfg, 0, len(g.upstreams))
-	// 本代仍是当前代时，健康/运行时开关可以继续变化，按实时值选路；
-	// 一旦换代，本代状态表已冻结，只认请求入站时冻结的可用线路。
-	live := e.store.Config() == g.cfg
+	lines, live := e.store.groupEligibility(g, false)
+	if !live {
+		lines = frozen
+	}
 	for _, u := range g.upstreams {
-		if !live {
-			// 换代后纯用入站快照，不再经过旧状态表/旧配置的 enabled 过滤。
-			snap, ok := frozen[u.cfg.Name]
-			if !ok || !snap.enabled || !snap.usable {
-				continue
-			}
-			if u.cfg.MaxBodyBytes > 0 && bodySize > u.cfg.MaxBodyBytes {
-				continue
-			}
-			healthy = append(healthy, u)
-			continue
-		}
-		if !u.cfg.IsEnabled() {
-			continue
-		}
-		enabled, usable := e.lineAvailability(g, u)
-		if !enabled {
+		snap := lines[u.cfg.Name]
+		if !snap.enabled || (!live && !snap.usable) {
 			continue
 		}
 		if u.cfg.MaxBodyBytes > 0 && bodySize > u.cfg.MaxBodyBytes {
 			continue
 		}
-		if usable {
+		if snap.usable {
 			healthy = append(healthy, u)
 		} else {
 			unhealthy = append(unhealthy, u)
@@ -680,21 +689,15 @@ func (e *Engine) candidates(g *groupRuntime, frozen map[string]lineSnapshot, bod
 			break
 		}
 	}
-	return order
+	return order, lines
 }
 
-// attemptTrace 精确回答“这次尝试到底有没有把请求发出去”。
-//
-// 判断换路绝不能靠错误字符串：TLS 层可能在服务端已经读完 POST 之后
-// 才返回畸形记录，按错误类型猜会误判成“连接没建立”从而重发。
-// 唯一可靠的信号是 httptrace 的两个回调：
-//   - ConnectDone(err) 非空 = 这条线路的新连接没建成（TCP 或 TLS 都没完成）；
-//   - WroteHeaders 被调用 = 请求头已经写到线路上，对端有可能已经收到。
-//
-// 只有「连接失败 且 没写过任何请求头」才允许换线路重发。
+// attemptTrace separates connection evidence from response evidence. Taking a
+// connection does not prove that the upstream processed any part of the request.
 type attemptTrace struct {
 	mu           sync.Mutex
 	gotConn      bool
+	gettingConn  bool
 	connectErr   error
 	wroteHeaders bool
 	onWrote      func()
@@ -702,6 +705,11 @@ type attemptTrace struct {
 
 func (t *attemptTrace) clientTrace() *httptrace.ClientTrace {
 	return &httptrace.ClientTrace{
+		GetConn: func(string) {
+			t.mu.Lock()
+			t.gettingConn = true
+			t.mu.Unlock()
+		},
 		GotConn: func(httptrace.GotConnInfo) {
 			t.mu.Lock()
 			t.gotConn = true
@@ -749,16 +757,19 @@ func (t *attemptTrace) failoverSafe() bool {
 	return !t.gotConn
 }
 
-func (t *attemptTrace) reason(err error) string {
+// failureOutcome is for observations only. A losing parallel dial must not
+// override a connection acquired on another address (or from the pool).
+func (t *attemptTrace) failureOutcome() RequestOutcome {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.wroteHeaders {
-		return "请求已发出（已写请求头），不重发: " + errString(err)
+	switch {
+	case t.gotConn || t.wroteHeaders:
+		return outcomeResultUnknown
+	case t.gettingConn || t.connectErr != nil:
+		return outcomeConnectFailed
+	default:
+		return outcomeLocalRejected
 	}
-	if t.connectErr != nil {
-		return "连接未建立: " + errString(t.connectErr)
-	}
-	return "未发出请求: " + errString(err)
 }
 
 // doAttempt 发起一次上游请求。err 非空表示这次尝试失败。
@@ -831,7 +842,8 @@ func (e *Engine) doAttempt(orig *http.Request, g *groupRuntime, up *upstreamRunt
 			}
 			e.log.Warn("waiting for response headers", "group", g.name, "upstream", up.cfg.Name, "after", warn)
 			e.events.Add(Event{Level: "warn", Kind: "request", Group: g.name, Upstream: up.cfg.Name,
-				Message: fmt.Sprintf("超过 %s 仍未收到响应头（仅预警，不重发）", warn)})
+				RequestClass: uaClass(orig.UserAgent()),
+				Message:      fmt.Sprintf("超过 %s 仍未收到响应头（仅预警，不重发）", warn)})
 		})
 	}
 	resp, err := up.transport.RoundTrip(req)
@@ -843,7 +855,7 @@ func (e *Engine) doAttempt(orig *http.Request, g *groupRuntime, up *upstreamRunt
 		guard.Close()
 		cancel()
 		if guard.fired.Load() {
-			return nil, fmt.Errorf("上传请求体超过 %s 无进展（对端未读取）: %w", uploadIdle, err), at
+			return nil, fmt.Errorf("%w after %s: %w", errUploadIdle, uploadIdle, err), at
 		}
 		return nil, err, at
 	}
@@ -931,8 +943,21 @@ func (g *uploadGuard) Close() error {
 //   - 空闲超时：上游卡死，主动打断；
 //   - 其他读错误（含 chunked 缺少终止块）：响应被截断，必须让客户端也能看出来，
 //     不能悄悄补一个正常的结束标记，否则 harness 会以为流是完整的。
-func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Response, g *groupRuntime, up *upstreamRuntimeCfg, upstream string, headerLatency time.Duration, start time.Time) (success bool) {
+func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Response, g *groupRuntime, up *upstreamRuntimeCfg, upstream string, headerLatency time.Duration, start time.Time, selectedRevision ...uint64) (bool, RequestOutcome, bool) {
+	var revision *uint64
+	if len(selectedRevision) != 0 {
+		revision = &selectedRevision[0]
+	}
 	defer resp.Body.Close()
+	terminal := false
+	requestEvent := func(level, kind string, outcome RequestOutcome, message string) {
+		// The final outcome is committed before emitting its event (and before a
+		// later panic unwinds through serveGroup's stats defer).
+		terminal = true
+		e.events.Add(Event{Level: level, Kind: kind, Group: g.name, Upstream: upstream,
+			Outcome: outcome, RequestClass: uaClass(orig.UserAgent()),
+			Status: resp.StatusCode, DurationMS: time.Since(start).Milliseconds(), Message: message})
+	}
 
 	dst := w.Header()
 	copyHeader(dst, resp.Header)
@@ -948,15 +973,16 @@ func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Re
 	setDeadline()
 	w.WriteHeader(resp.StatusCode)
 	if err := rc.Flush(); err != nil {
-		e.log.Debug("client flush failed", "group", g.name, "upstream", upstream, "err", errString(err))
-		return
+		e.log.Debug("client flush failed", "group", g.name, "upstream", upstream, "err", requestErrorDetail(err))
+		if orig.Context().Err() == nil {
+			requestEvent("debug", "request", outcomeResponseInterrupted, "响应已收到，向客户端写入时中断")
+		}
+		return false, outcomeResponseInterrupted, terminal
 	}
 
 	var idleFired atomic.Bool
 	timer := time.AfterFunc(idle, func() {
 		idleFired.Store(true)
-		e.events.Add(Event{Level: "warn", Kind: "request", Group: g.name, Upstream: upstream,
-			Message: fmt.Sprintf("流式响应超过 %s 无数据，判定为卡死并断开", idle)})
 		// 关闭上游响应体，读循环会立刻返回
 		resp.Body.Close()
 	})
@@ -991,8 +1017,11 @@ func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Re
 
 	if clientGone {
 		// 客户端自己断开，不归因于线路；上游请求会随 context 取消。
-		e.log.Debug("client went away", "group", g.name, "upstream", upstream, "err", errString(readErr), "bytes", total)
-		return
+		e.log.Debug("client went away", "group", g.name, "upstream", upstream, "err", requestErrorDetail(readErr), "bytes", total)
+		if orig.Context().Err() == nil {
+			requestEvent("debug", "request", outcomeResponseInterrupted, "响应已收到，向客户端写入时中断")
+		}
+		return false, outcomeResponseInterrupted, terminal
 	}
 
 	statusFailed := false
@@ -1009,62 +1038,40 @@ func (e *Engine) stream(w http.ResponseWriter, orig *http.Request, resp *http.Re
 	// resp.Body.Read 返回 context canceled——这不是截断，不能记成线路失败。
 	if orig.Context().Err() != nil {
 		e.log.Debug("client canceled during stream", "group", g.name, "upstream", upstream,
-			"err", errString(readErr), "bytes", total)
-		return
+			"err", requestErrorDetail(readErr), "bytes", total)
+		return false, outcomeClientCanceled, false
 	}
 
 	// 一次尝试只提交一个终态，避免同一请求既算成功又算失败。
 	switch {
 	case idleFired.Load():
-		e.store.RecordFailure(g.cfg, g.name, upstream, "stream idle timeout", time.Since(start))
+		e.store.recordFailure(g.cfg, g.name, upstream, "stream idle timeout", time.Since(start), revision)
+		requestEvent("warn", "request", outcomeResponseInterrupted, fmt.Sprintf("流式响应超过 %s 无数据，已中断", idle))
 		panic(http.ErrAbortHandler)
 	case truncated:
-		msg := errString(readErr)
-		e.store.RecordFailure(g.cfg, g.name, upstream, "stream truncated: "+msg, time.Since(start))
-		e.events.Add(Event{Level: "error", Kind: "request", Group: g.name, Upstream: upstream,
-			Status: resp.StatusCode, DurationMS: time.Since(start).Milliseconds(),
-			Message: "响应流异常结束（可能被截断）: " + shorten(msg, 200)})
+		msg := requestErrorDetail(readErr)
+		e.store.recordFailure(g.cfg, g.name, upstream, "stream truncated: "+msg, time.Since(start), revision)
+		requestEvent("error", "request", outcomeResponseInterrupted, "响应流异常结束（可能被截断）: "+msg)
 		panic(http.ErrAbortHandler)
 	case statusFailed:
-		e.store.RecordFailure(g.cfg, g.name, upstream, fmt.Sprintf("HTTP %d 被该线路配置计为故障", resp.StatusCode), time.Since(start))
-		e.events.Add(Event{Level: "warn", Kind: "health", Group: g.name, Upstream: upstream,
-			Status: resp.StatusCode, DurationMS: time.Since(start).Milliseconds(),
-			Message: fmt.Sprintf("按配置把 HTTP %d 计为线路故障", resp.StatusCode)})
+		e.store.recordFailure(g.cfg, g.name, upstream, fmt.Sprintf("HTTP %d 被该线路配置计为故障", resp.StatusCode), time.Since(start), revision)
+		requestEvent("warn", "health", outcomeResponseReceived, fmt.Sprintf("按配置把 HTTP %d 计为线路故障", resp.StatusCode))
 	case resp.StatusCode >= 500:
 		// 上游自身错误：计入失败数，但不改变线路健康状态。
-		e.store.RecordHTTPError(g.cfg, g.name, upstream, time.Since(start))
-		e.events.Add(Event{Level: "warn", Kind: "request", Group: g.name, Upstream: upstream,
-			Status: resp.StatusCode, DurationMS: time.Since(start).Milliseconds(),
-			Message: fmt.Sprintf("上游返回 %d", resp.StatusCode)})
+		e.store.recordHTTPError(g.cfg, g.name, upstream, time.Since(start), revision != nil)
+		requestEvent("warn", "request", outcomeResponseReceived, fmt.Sprintf("上游返回 %d", resp.StatusCode))
 	default:
-		e.store.RecordSuccess(g.cfg, g.name, upstream, time.Since(start))
+		e.store.recordSuccess(g.cfg, g.name, upstream, time.Since(start), revision)
 		if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusBadRequest {
-			e.store.RecordQualifiedSuccess(g.cfg, g.name, upstream)
+			e.store.recordQualifiedSuccess(g.cfg, g.name, upstream, revision)
 		}
-		e.events.Add(Event{Level: "info", Kind: "request", Group: g.name, Upstream: upstream,
-
-			Status: resp.StatusCode, DurationMS: time.Since(start).Milliseconds(),
-			Message: fmt.Sprintf("%s %s → %d", orig.Method, orig.URL.Path, resp.StatusCode)})
+		requestEvent("info", "request", outcomeResponseReceived, fmt.Sprintf("上游返回 %d", resp.StatusCode))
 	}
 
 	if headerLatency > 3*time.Second {
 		e.log.Info("slow first byte", "group", g.name, "upstream", upstream, "header_ms", headerLatency.Milliseconds(), "bytes", total)
 	}
-	return !statusFailed && resp.StatusCode < 500
-}
-
-func writeProxyError(w http.ResponseWriter, group, upstream string, err error) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusBadGateway)
-	msg := errString(err)
-	fmt.Fprintf(w, `{"error":{"type":"linkgate_upstream_unreachable","group":%q,"upstream":%q,"message":%q}}`, group, upstream, msg)
-}
-
-func shorten(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "…"
+	return !statusFailed && resp.StatusCode < 500, outcomeResponseReceived, terminal
 }
 
 var hopByHop = map[string]bool{

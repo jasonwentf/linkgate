@@ -94,7 +94,9 @@ func (m *HealthMonitor) currentConfig() *Config {
 }
 
 func (m *HealthMonitor) probeAll(ctx context.Context) {
+	m.gate.RLock()
 	cfg := m.currentConfig()
+	m.gate.RUnlock()
 	if !cfg.Health.Enabled {
 		return
 	}
@@ -103,13 +105,14 @@ func (m *HealthMonitor) probeAll(ctx context.Context) {
 		g := &cfg.Groups[gi]
 		for ui := range g.Upstreams {
 			u := g.Upstreams[ui]
-			if !u.IsEnabled() || !m.store.Enabled(g.Name, u.Name) {
+			status, lastProbe, eligible := m.store.periodicProbeState(cfg, g.Name, u.Name)
+			if !eligible {
 				continue
 			}
 			// Already-failed lines keep their existing cooldown path; suppression
 			// only applies to a currently healthy line with fresh qualified traffic.
-			if m.store.Status(g.Name, u.Name) == StatusUnhealthy {
-				if m.recentProbe(g.Name, u.Name, cfg.Health.Cooldown.Or(20*time.Second)) {
+			if status == StatusUnhealthy {
+				if !lastProbe.IsZero() && time.Since(lastProbe) < cfg.Health.Cooldown.Or(20*time.Second) {
 					continue
 				}
 			} else if cfg.Health.SuppressOnRecentSuccess || u.Probe.SuppressOnRecentSuccess != nil && *u.Probe.SuppressOnRecentSuccess {
@@ -126,23 +129,6 @@ func (m *HealthMonitor) probeAll(ctx context.Context) {
 		}
 	}
 	wg.Wait()
-}
-
-func (m *HealthMonitor) recentProbe(group, name string, within time.Duration) bool {
-	m.gate.RLock()
-	defer m.gate.RUnlock()
-	snap := m.store.Snapshot(m.currentConfig())
-	for _, g := range snap {
-		if g.Name != group {
-			continue
-		}
-		for _, u := range g.Upstreams {
-			if u.Name == name {
-				return !u.LastProbeAt.IsZero() && time.Since(u.LastProbeAt) < within
-			}
-		}
-	}
-	return false
 }
 
 // ProbeResult separates transport reachability from the configured health expectation.
@@ -218,7 +204,9 @@ func (m *HealthMonitor) ProbeNow(group, name string) (bool, time.Duration, strin
 }
 
 func (m *HealthMonitor) ProbeNowResult(group, name string) ProbeResult {
+	m.gate.RLock()
 	cfg := m.currentConfig()
+	m.gate.RUnlock()
 	g := cfg.Group(group)
 	if g == nil {
 		return unreachableProbe(0, "未知的线路组")
@@ -277,18 +265,30 @@ func (m *HealthMonitor) probeOne(ctx context.Context, cfg *Config, group string,
 	if g == nil {
 		return unreachableProbe(0, "未知线路组")
 	}
+	// A cycle may have queued this worker before pause or reload. Recheck at
+	// admission, but never hold the publication gate across network I/O.
+	m.gate.RLock()
+	var ticket probeTicket
+	var admitted bool
+	if cfg == m.currentConfig() {
+		ticket, admitted = m.store.admitProbe(cfg, group, u.Name, manual)
+	}
+	m.gate.RUnlock()
+	if !admitted {
+		return unreachableProbe(0, "线路状态已变更，未执行探测")
+	}
 	result := probe.Run(ctx, cfg, g, u, p)
 	result.EffectivePolicy = &policy
 	result.Error = redactURLText(result.Error)
-	// A probe started before reload must not update a different generation.
 	m.gate.RLock()
 	defer m.gate.RUnlock()
 	if cfg != m.currentConfig() {
 		return result
 	}
-	prev := m.store.Status(group, u.Name)
-	m.store.RecordProbeResult(group, u.Name, result, manual)
-	now := m.store.Status(group, u.Name)
+	prev, now, live := m.store.finishProbe(ticket, group, u.Name, result, manual)
+	if !live {
+		return result
+	}
 	if prev != now {
 		level := "info"
 		if now == StatusUnhealthy {

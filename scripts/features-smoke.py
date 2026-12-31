@@ -16,6 +16,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--binary', required=True)
 parser.add_argument('--work-dir', required=True)
 parser.add_argument('--hold', type=int, default=0)
+parser.add_argument('--expected-version', default='0.2.2')
 args = parser.parse_args()
 work = pathlib.Path(args.work_dir).resolve()
 work.mkdir(parents=True, exist_ok=False)
@@ -74,8 +75,10 @@ log = (work / 'kernel.log').open('wb')
 proc = subprocess.Popen([args.binary, '-config', str(config)], stdout=log, stderr=subprocess.STDOUT)
 (work / 'pid').write_text(str(proc.pid))
 
-def request(path, method='GET', payload=None, port=18766, ua=None):
+def request(path, method='GET', payload=None, port=18766, ua=None, revision=None):
     headers = {'X-Linkgate-Token': token}
+    if revision is not None:
+        headers['If-Match'] = revision
     if ua:
         headers['User-Agent'] = ua
     data = None
@@ -107,7 +110,7 @@ try:
         time.sleep(.1)
     else:
         raise RuntimeError('startup timeout')
-    assert status['version'] == '0.2.2'
+    assert status['version'] == args.expected_version
     results = {}
     for line, code, cls in [('auth', 401, 'auth'), ('notfound', 404, 'notfound'), ('healthy', 200, 'healthy')]:
         result = request('/__linkgate/v1/probe?group=smoke-auth&upstream=' + line, 'POST')
@@ -123,7 +126,10 @@ try:
     events = request('/__linkgate/v1/events?group=smoke-auth&stream=state')
     assert events['events'] and all(e.get('group') == 'smoke-auth' for e in events['events'])
     assert any(e.get('group') != 'smoke-auth' for e in request('/__linkgate/v1/events')['events'])
-    request('/__linkgate/v1/ui/order', 'PUT', {'sort_mode':'manual','service_order':['smoke-other','smoke-auth']})
+    # Keep the original 0.2.2 smoke runnable; newer kernels require the exact
+    # revision read before this shared ordering change.
+    baseline = request('/__linkgate/v1/config')
+    request('/__linkgate/v1/ui/order', 'PUT', {'sort_mode':'manual','service_order':['smoke-other','smoke-auth']}, revision=baseline.get('revision'))
     assert request('/__linkgate/v1/status')['groups'][0]['name'] == 'smoke-other'
     assert 'service_order:' in config.read_text() and config.with_suffix('.yaml.bak').exists()
     request('/__linkgate/v1/groups/smoke-auth/upstreams/order', 'PUT', {'order':['auth','notfound','healthy']})

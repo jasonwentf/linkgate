@@ -86,6 +86,8 @@ type Config struct {
 	Health  HealthConfig  `yaml:"health" json:"health"`
 	UI      UIConfig      `yaml:"ui,omitempty" json:"ui"`
 	Groups  []GroupConfig `yaml:"groups" json:"groups"`
+
+	loadedYAML []byte // exact startup source captured by Load; never serialized
 }
 
 type UIConfig struct {
@@ -455,6 +457,7 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("配置文件 %s: %w", path, err)
 	}
+	cfg.loadedYAML = b
 	return cfg, nil
 }
 

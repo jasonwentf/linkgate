@@ -7,18 +7,20 @@ import (
 
 // Event 是面板和日志共用的一条运行事件。
 type Event struct {
-	Seq        uint64    `json:"seq"`
-	Time       time.Time `json:"time"`
-	Level      string    `json:"level"` // info | warn | error
-	Kind       string    `json:"kind"`  // request | failover | health | config | probe | start
-	Group      string    `json:"group,omitempty"`
-	Upstream   string    `json:"upstream,omitempty"`
-	From       string    `json:"from,omitempty"`
-	To         string    `json:"to,omitempty"`
-	Status     int       `json:"status,omitempty"`
-	DurationMS int64     `json:"duration_ms,omitempty"`
-	Message    string    `json:"message"`
-	Timestamp  string    `json:"timestamp"` // date-bearing local display value; time remains RFC3339
+	Seq          uint64         `json:"seq"`
+	Time         time.Time      `json:"time"`
+	Level        string         `json:"level"` // info | warn | error
+	Kind         string         `json:"kind"`  // request | failover | health | config | probe | start
+	Group        string         `json:"group,omitempty"`
+	Upstream     string         `json:"upstream,omitempty"`
+	From         string         `json:"from,omitempty"`
+	To           string         `json:"to,omitempty"`
+	Status       int            `json:"status,omitempty"`
+	Outcome      RequestOutcome `json:"outcome,omitempty"`
+	RequestClass string         `json:"request_class,omitempty"` // normalized UA, never the raw request
+	DurationMS   int64          `json:"duration_ms,omitempty"`
+	Message      string         `json:"message"`
+	Timestamp    string         `json:"timestamp"` // date-bearing local display value; time remains RFC3339
 }
 
 // EventLog 是固定容量的环形事件缓冲，供面板增量拉取。

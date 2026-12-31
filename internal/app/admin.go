@@ -28,6 +28,7 @@ type AdminServer struct {
 	cfg            *Config
 	saved          *Config
 	pendingRestart []string
+	configRevision string
 	engine         *Engine
 	store          *Store
 	events         *EventLog
@@ -107,11 +108,12 @@ func (a *AdminServer) Update(cfg *Config) {
 	a.mu.Unlock()
 }
 
-func (a *AdminServer) updateSaved(saved *Config, pending []string) {
+func (a *AdminServer) updateSaved(saved *Config, pending []string, revision string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.saved = saved
 	a.pendingRestart = append([]string{}, pending...)
+	a.configRevision = revision
 }
 
 func (a *AdminServer) Handler() http.Handler {
@@ -126,6 +128,7 @@ func (a *AdminServer) Handler() http.Handler {
 	mux.HandleFunc("/__linkgate/v1/stats", a.auth(a.handleStats))
 	mux.HandleFunc("/__linkgate/v1/ui/order", a.auth(a.handleUIOrder))
 	mux.HandleFunc("/__linkgate/v1/config", a.auth(a.handleConfig))
+	mux.HandleFunc("/__linkgate/v1/config/preview", a.auth(a.handleConfigPreview))
 	mux.HandleFunc("/__linkgate/v1/groups", a.auth(a.handleGroups))
 	mux.HandleFunc("/__linkgate/v1/groups/", a.auth(a.handleGroupUpstreams))
 	mux.HandleFunc("/__linkgate/v1/probe", a.auth(a.handleProbe))
@@ -245,11 +248,13 @@ func (a *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	a.mu.RLock()
 	cfg := a.cfg
 	ver := a.version
+	revision := a.configRevision
 	pending := append([]string{}, a.pendingRestart...)
 	a.mu.RUnlock()
 
 	type status struct {
 		Version        string         `json:"version"`
+		Revision       string         `json:"revision,omitempty"`
 		StartedAt      time.Time      `json:"started_at"`
 		UptimeSec      int64          `json:"uptime_seconds"`
 		Config         string         `json:"config_path"`
@@ -267,6 +272,7 @@ func (a *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, status{
 		Version:        ver,
+		Revision:       revision,
 		StartedAt:      a.startedAt,
 		UptimeSec:      a.uptimeSeconds(),
 		Config:         a.cfgPath,
@@ -332,33 +338,32 @@ func (a *AdminServer) handleEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *AdminServer) handleConfig(w http.ResponseWriter, r *http.Request) {
+	if a.manager == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "配置管理器未就绪"})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	switch r.Method {
 	case http.MethodGet:
-		a.gate.RLock()
-		defer a.gate.RUnlock()
-		b, err := os.ReadFile(ExpandPath(a.cfgPath))
-		if err != nil {
-			writeJSON(w, http.StatusOK, map[string]any{"path": a.cfgPath, "yaml": "", "error": redactURLText(err.Error())})
-			return
-		}
-		// Forms use the accepted structured configuration; YAML remains the disk view.
-		a.mu.RLock()
-		groups := a.cfg.Groups
-		a.mu.RUnlock()
-		writeJSON(w, http.StatusOK, map[string]any{"path": a.cfgPath, "yaml": string(b), "groups": groups})
+		snapshot := a.manager.snapshot()
+		w.Header().Set("ETag", snapshot.Revision)
+		writeJSON(w, http.StatusOK, snapshot)
 	case http.MethodPut, http.MethodPost:
-		body, err := readConfigBody(r)
-		if err != nil {
-			writeJSON(w, apiErrorStatus(err), map[string]any{"error": redactURLText(err.Error())})
-			return
+		revision, err := configIfMatch(r, true)
+		if err == nil {
+			var body []byte
+			body, err = readWholeConfigBody(r)
+			if err == nil {
+				err = a.manager.saveAtRevision(body, revision)
+			}
 		}
-		if err := a.manager.Save(body); err != nil {
+		if err != nil {
 			writeJSON(w, apiErrorStatus(err), map[string]any{"error": redactURLText(err.Error())})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	default:
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 GET/PUT"})
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 GET/PUT/POST"})
 	}
 }
 
@@ -462,19 +467,28 @@ func (a *AdminServer) handleToggle(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 POST"})
 		return
 	}
-	group := r.URL.Query().Get("group")
-	name := r.URL.Query().Get("upstream")
-	a.gate.RLock()
-	defer a.gate.RUnlock()
-	if !a.exists(group, name) {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "没有这条线路：" + group + "/" + name})
+	revision, err := configIfMatch(r, false)
+	if err != nil {
+		writeJSON(w, apiErrorStatus(err), map[string]any{"error": err.Error()})
 		return
 	}
+	group := r.URL.Query().Get("group")
+	name := r.URL.Query().Get("upstream")
 	enabled := r.URL.Query().Get("enabled") != "false"
-	a.store.SetEnabled(group, name, enabled)
-	a.events.Add(Event{Level: "info", Kind: "config", Group: group, Upstream: name,
-		Message: fmt.Sprintf("线路运行时%s（重启后恢复配置文件设置）", map[bool]string{true: "启用", false: "停用"}[enabled])})
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": enabled})
+	result, err := a.toggleAtRevision(revision, group, name, enabled)
+	if err != nil {
+		writeJSON(w, apiErrorStatus(err), map[string]any{"error": err.Error()})
+		return
+	}
+	switch result {
+	case toggleMissing:
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "没有这条线路：" + group + "/" + name})
+	case toggleConfiguredDisabled:
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"code": "configured_disabled", "error": "线路已在配置中禁用，请编辑线路并保存以启用"})
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": enabled})
+	}
 }
 
 // SetProber 注册探针实现。

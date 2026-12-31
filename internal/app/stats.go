@@ -16,11 +16,12 @@ type serviceRuntime struct {
 }
 
 type UALine struct {
-	UA     string    `json:"ua"`
-	Line   string    `json:"line"`
-	Count  uint64    `json:"count"`
-	Failed uint64    `json:"failed"`
-	LastAt time.Time `json:"last_at"`
+	UA       string               `json:"ua"`
+	Line     string               `json:"line"`
+	Count    uint64               `json:"count"`
+	Failed   uint64               `json:"failed"`
+	LastAt   time.Time            `json:"last_at"`
+	Outcomes requestOutcomeCounts `json:"outcomes,omitzero"`
 }
 
 type ServiceStats struct {
@@ -160,6 +161,10 @@ func (s *Store) RecordRequestStart(gen *Config, group string, at time.Time) {
 }
 
 func (s *Store) RecordRequestEnd(gen *Config, group, ua, line string, success, failover bool) {
+	s.recordRequestOutcome(gen, group, ua, line, success, failover, "")
+}
+
+func (s *Store) recordRequestOutcome(gen *Config, group, ua, line string, success, failover bool, outcome RequestOutcome) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cfg != gen {
@@ -178,7 +183,7 @@ func (s *Store) RecordRequestEnd(gen *Config, group, ua, line string, success, f
 	if failover {
 		r.Failover++
 	}
-	// Empty line is a virtual undelivered node; no reserved real line name.
+	// Empty line means no upstream response was recorded, not that nothing was sent.
 	class := uaClass(ua)
 	if r.UALines[class] == nil {
 		r.UALines[class] = make(map[string]UALine)
@@ -189,6 +194,7 @@ func (s *Store) RecordRequestEnd(gen *Config, group, ua, line string, success, f
 	if !success {
 		cell.Failed++
 	}
+	cell.Outcomes.record(outcome)
 	cell.LastAt = time.Now()
 	r.requestBuckets.record(cell.LastAt, success)
 	r.UALines[class][line] = cell

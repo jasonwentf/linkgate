@@ -7,116 +7,160 @@
 ![Windows](https://custom-icon-badges.demolab.com/badge/Windows-0078D6?logo=windows11&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)
 
-Linkgate 是一个运行在本地的透明 HTTP 反向代理，用来为本机的各类客户端工具提供固定的本地接入地址，并在后台的多条网络线路之间自动切换。
+Linkgate 是一个运行在本地的透明 HTTP 反向代理。把工具地址改成一个固定的本机地址，首选线路连不上时由 Linkgate 尝试备用线路。下载现成安装包即可使用，**不需要安装 Go**。
+
+## 下载与三步上手
+
+请只从官方 [GitHub Releases](https://github.com/jasonwentf/linkgate/releases) 页面下载。发布说明顶部会给出两个最常用下载入口，也可在下方资产列表里挑选：
+
+- **Windows 10/11（x64）：** [打开 Releases](https://github.com/jasonwentf/linkgate/releases)，下载 `Linkgate-Setup-x.y.z-win64.exe`（向导安装器）。`linkgate_x.y.z_windows_amd64.zip` 只是不注册启动项的便携压缩包。
+- **macOS（Apple Silicon 与 Intel）：** [打开 Releases](https://github.com/jasonwentf/linkgate/releases)，下载 `Linkgate-x.y.z.dmg`，把里面的 `Linkgate.app` 拖进「应用程序」（Applications）。
+- **Linux（deb / rpm / ipk）：** [打开 Releases](https://github.com/jasonwentf/linkgate/releases)，下载 `linkgate_x.y.z_amd64.deb` 或 `linkgate_x.y.z_amd64.rpm`（ARM 机器选 `arm64`）。安装命令见下文「Linux 系统包」。
+- **Homebrew（macOS cask）：** 已上线，可执行 `brew install --cask jasonwentf/tap/linkgate` 安装（来自[项目 tap](https://github.com/jasonwentf/homebrew-tap)）。若 Homebrew 提示信任，见下文「Homebrew（macOS cask）」一节。
+
+Windows 安装器和 macOS DMG 由接力工作流在发布页创建后稍晚补传；如果刚发布时还没刷出来，过几分钟刷新页面即可。Linkgate 仍处于 1.0 之前的活跃开发阶段，本文对应 0.4.x 系列。
+
+**三步接通第一笔请求：**
+
+1. **安装并打开面板。** Windows 运行向导安装，保持「登录后自动启动托盘和内核」和完成页「立即启动 Linkgate 并打开面板」勾选；macOS 从「应用程序」打开 Linkgate。若浏览器没自动弹出，在托盘图标菜单点 **打开面板**，或在浏览器输入 `http://127.0.0.1:8766/__linkgate/ui`。
+2. **建一个服务，加线路。** 空面板上点 **添加服务**，保留本地端口如 `127.0.0.1:8765` 并保存。进入该服务点 **添加线路**，填入后端地址（普通 HTTP/HTTPS 选「直连 `direct`」），按优先级数值从小到大填写（数字越小越优先），先填主线路再加备用线路。如果客户端发的是 `/models` 而后端需要 `/v1`，在线路 URL 里带上 `/v1`；如果客户端已经发 `/v1/models`，线路 URL 末尾不要再加 `/v1`，避免拼成 `/v1/v1/models`。
+3. **把工具地址改成本机端口，发一笔低成本请求。** 把其中一个客户端的 Base URL（接口地址）改成 `http://127.0.0.1:8765`（API Key 不动），发一个小测试请求，按 `⌘J` / `Ctrl+J` 拉开底部抽屉确认出现新的请求记录。检查路径前缀和探测结果的方法见下文「首次接入：核对路径与结果」。
+
+Linkgate **只在建立上游连接之前**换线；一旦连接建立，后续响应慢、返回 HTTP 错误或流传输中断，都不会把同一笔请求换到另一条线路重发。
+
+## 各平台安装说明
+
+### Windows 说明
+
+- 按安装向导页面提示操作（点 **下一步**，最后点 **安装**）。「登录后自动启动托盘和内核」默认勾选。程序文件在 `%LOCALAPPDATA%\Linkgate`；配置、令牌和日志在用户 `.linkgate` 目录（`C:\Users\<你的用户名>\.linkgate`）。托盘菜单为中文。
+- 安装器未做代码签名，SmartScreen **可能**弹出「Windows 已保护你的电脑」（不保证必弹）。只有确认文件下载自官方 Releases 页面时，才点击 **更多信息** → **仍要运行**。公司或组织托管的电脑若因策略拦截未签名软件，请联系管理员处理，不要绕过组织策略。
+- 开机自启通过 Windows「启动」文件夹里的快捷方式（`Linkgate Tray.lnk`）打开托盘，不再注册计划任务。管理端口空闲时，托盘无控制台窗口启动内核；手动停掉内核后托盘不会自行拉起，可在托盘菜单点 **重试连接**。托盘日志在 `%LOCALAPPDATA%\Linkgate\logs\tray.log`。
+
+### macOS 说明
+
+- 从「应用程序」（或 `~/Applications`）打开 Linkgate，不要直接运行挂载的 DMG 里的 App。应用为临时签名（ad-hoc）、未经 Apple 公证。首次启动若被 macOS 拦截，先确认下载自官方 Releases 页面，再到 **系统设置 → 隐私与安全性** 点 **仍要打开**。替换为新版本后可能需要再次放行。
+- 从「应用程序」全新安装时，应用会注册当前用户的 LaunchAgent（`dev.linkgate.kernel`，在 macOS 登录/后台项目设置里显示为后台项）并启动内核。DMG 只为内核注册后台 LaunchAgent，不另外给菜单栏图标注册登录项。命令行脚本 `scripts/install-macos.sh` 会分别注册内核和托盘的 LaunchAgent，同一套安装不要混用脚本托盘启动与 App 自管启动。详见 [macOS 后台服务](docs/macos-background-service.md)。
+- Releases 也提供 `.tar.gz` 压缩包与 `scripts/install-macos.sh`、`scripts/uninstall-macos.sh` 脚本供命令行安装。
+
+### Homebrew（macOS cask）
+
+Homebrew cask 已在项目 tap 上线，安装命令：
+
+```bash
+brew install --cask jasonwentf/tap/linkgate
+```
+
+如果 Homebrew 提示需要信任，运行 `brew trust --cask jasonwentf/tap/linkgate`（只信任这一项 cask）后重试。从「应用程序」打开 Linkgate。升级用 `brew upgrade --cask jasonwentf/tap/linkgate`，卸载用 `brew uninstall --cask jasonwentf/tap/linkgate`（保留 `~/.linkgate`，加 `--zap` 也一样）。
+
+### Linux 系统包
+
+Linux 系统包只含内核（管理面板由内核提供），用包管理器安装下载好的包：
+
+```bash
+# 把 x.y.z 换成 Releases 页面上的版本号；ARM 机器把 amd64 换成 arm64
+VER="x.y.z"
+
+# Debian / Ubuntu / Mint
+curl -fLO "https://github.com/jasonwentf/linkgate/releases/download/v${VER}/linkgate_${VER}_amd64.deb"
+sudo apt install "./linkgate_${VER}_amd64.deb"
+
+# Fedora / RHEL 系
+curl -fLO "https://github.com/jasonwentf/linkgate/releases/download/v${VER}/linkgate_${VER}_amd64.rpm"
+sudo dnf install "./linkgate_${VER}_amd64.rpm"
+```
+
+首次安装生成 `/etc/linkgate/config.yaml`（权限 `0640`，属主 `root:linkgate`）并自动启用、启动 `linkgate.service`，用 `systemctl status linkgate` 查看状态。因为 systemd 单元把 `HOME` 设为 `/var/lib/linkgate`，默认管理令牌在 `/var/lib/linkgate/admin.token`（除非另行配置），运行状态也在 `/var/lib/linkgate` 下。在服务器本机浏览器打开 `http://127.0.0.1:8766/__linkgate/ui` 配置。也可从源码手工拷入 `/usr/bin/` 并安装 `deploy/linkgate.service`；单元启动前先校验配置，以 `ProtectSystem=strict` 运行，仅放行 `/etc/linkgate` 与 `/var/lib/linkgate` 写入。
+
+### 校验下载来源与哈希
+
+只建议使用项目构建工作流产出的官方 [Releases](https://github.com/jasonwentf/linkgate/releases) 资产。哈希校验值分两处发布：
+
+- `checksums.txt`（GoReleaser 生成）覆盖主流程的压缩包与系统包（`.tar.gz`、`.zip`、`.deb`、`.rpm`、`.ipk`）。
+- Windows 向导安装器和 macOS DMG 由后续接力工作流**单独上传**，各自带有独立的 SHA-256 侧车文件：`Linkgate-Setup-x.y.z-win64.exe.sha256` 和 `Linkgate-x.y.z.dmg.sha256`。请拿 EXE 或 DMG 去比对对应的 `.sha256` 文件，不要默认它们的哈希条目都在 `checksums.txt` 里。Windows 在配置了更新签名时还会附带 `update-manifest-windows-inno.json`。
+
+## 首次接入：核对路径与结果
+
+全新桌面安装启动后 `groups` 列表为空。**服务**（YAML 中的 `groups`）是一个本地监听地址加背后的转发目标；**线路**（`upstreams`）是通往该后端的网络路径，按 `priority` 从小到大优先选用。
 
 ![Linkgate 全局仪表盘](docs/images/dashboard.png)
 
-日常同时使用 Claude Code、Cursor、Codex 或 OpenCode 等工具连接远端推理服务时，后端机器往往同时配有 Tailscale、ZeroTier、Cloudflare Tunnel 或自建 FRP 中转等多条访问路径。如果把某条线路的地址直接写死在每个工具的配置里，一旦当前隧道波动或网络中断，所有工具都会同时报错，只能手动逐个修改配置。Linkgate 在本机监听一个固定端口，让所有客户端统一连向本地，再由它在后台按优先级挑选可用线路完成转发，客户端无需感知底层的网络切换。
+*图为早期版本（v0.2.1）的仪表盘截图；面板地址未变，现版布局与空态界面已有更新。*
 
-在转发过程中，Linkgate 严格保持传输层的透明性。它只负责原样搬运字节，不会修改请求体，不会触碰 `Authorization` 认证头或模型参数，默认也不介入 gzip 压缩与解压。Linkgate 不会解析报文内容去统计 Token 消耗，只记录请求次数、失败次数、换线事件和响应延迟。为了杜绝上游重复处理或产生双倍计费，Linkgate 只在底层网络连接尚未建立（即请求尚未发出一字节）时才自动切换到备用线路；一旦连接已经建立，后续无论发生响应超时还是流传输中断，它都会直接向客户端返回 `502` 错误，绝不在另一条线路上重发请求。
+1. **打开面板。** 在浏览器地址栏直接输入 `http://127.0.0.1:8766/__linkgate/ui`，或在托盘菜单点 **打开面板**。在本机回环地址直接打开面板网址会自动写入浏览器会话 Cookie，通常不需要手贴令牌。若提示「令牌无效」，重新输入不带多余参数或锚点的 `http://127.0.0.1:8766/__linkgate/ui` 打开。
+2. **先建服务再建线路。** 当前表单流程是先创建服务（左侧栏 **添加服务** 或空态页的添加按钮），再进入该服务点 **添加线路**。普通 HTTP/HTTPS 后端选 `kind: direct`；Tailscale、ZeroTier、FRP、Cloudflare Tunnel 分别选 `ts`、`zt`、`frp`、`cf`。
+3. **核对路径前缀。** 最终上游路径 = `去掉末尾斜杠的线路 URL 路径` + `去掉服务 strip_prefix 后的客户端路径`。`strip_prefix`（去掉路径前缀）在服务 **高级设置** 里，默认留空。对照工具实际发出的路径、线路 URL 的路径前缀与最终路径：客户端发 `/v1/models` 时线路 URL 不要再带 `/v1`；客户端发 `/models` 时才需要在客户端 Base URL 或线路 URL 里补 `/v1`。
 
-## 核心概念与工作机制
+   三个精确规则：`strip_prefix` 和 URL 拼接是**纯文本路径处理**，不按分段智能去重（对 `/v10/models` 剥离 `/v1` 会得到 `/0/models`）；只透传客户端的查询串，**不合并**线路 URL 里的查询参数；`%2F` 等路径转义字符会被 Go 的 HTTP 解析器解码成 `/` 后转发。Linkgate 不会替具体客户端假设自动补什么路径，以工具实际发出的为准。
+4. **先探测，再发一笔低成本真实请求。** 点线路卡片上的 **测试** 发起探测，结果把可达性（`reach`）与业务健康（`ok`）分开，细分为 `healthy`、`auth`、`notfound`、`server_error`、`unreachable`。`401` 或 `404` 说明网络已连到 HTTP 服务，不代表线路断了。然后把一个工具的 Base URL 改成 `http://127.0.0.1:8765`（API Key 不动）发一笔小请求，在底部抽屉（`⌘J` / `Ctrl+J`，筛选请求事件）确认有新记录且线路计数增加。「测试」变绿只说明探测通了，不证明客户端已接对；失败时先核对目标 URL、API Key/认证头、路径前缀和上游 HTTP 状态码再重试。
 
-在 Linkgate 的管理界面和日常使用中，每一个本地监听端口连同它背后的转发规则称为一个“服务”（在配置文件中对应 `groups`）。你可以创建多个服务，分别监听不同的本地端口以对应不同的后端系统。每个服务下面可以挂载多条通往同一后端的“线路”（对应 `upstreams`），每条线路都可以标记自己的“通道类型”（对应 `kind` 字段，用来标注 Tailscale、ZeroTier、Cloudflare Tunnel、FRP 或直连等路径属性）。当高优先级的线路因为网络故障无法建立连接时，Linkgate 会自动执行“换线”，顺延尝试下一条可用线路。
+在配置中启用的线路即使被标记不健康，仍保留按优先级兜底尝试的资格。
 
-为了同时兼顾故障快速切换与长耗时推理任务，Linkgate 对不同阶段的超时做了分层控制：建连默认 `2s`、TLS 握手 `5s`，线路不通时几秒内快速失败并换下一条；上传请求体的空闲超时默认 `60s`，只要套接字还在持续写出数据就不会超时，确保大体积上下文在慢速线路上也能传完；等待响应头与流式传输的空闲超时默认放宽到 `900s`，给深度思考模型留出首字节时间；连接池里的旧连接闲置超过 `reconnect_after_idle`（默认 `60s`）后会在下次请求前主动重拨，把潜在的复用失败转化为干净的建连失败，从而安全触发换线。
+## 什么时候换线，什么时候绝不换线
 
-## 功能特性
+Linkgate 原样转发请求体、`Authorization` 认证头和模型参数，不解析正文统计 Token。默认 `disable_compression: true` 关闭 Go 的自动 gzip 解压以保持透明，内核也不读取系统代理环境变量。
 
-### 多线路容灾切换与请求缓冲
+- **只在尚未拿到上游连接（`GotConn` 未触发）时才换线。** 请求体入站先完整缓冲（小于 `8 MiB` 放内存，超出写临时文件，默认单请求上限 `128 MiB`），以便下一条线路原样接收完整请求，总尝试次数受 `retry.max_attempts`（默认 `3`；`retry.mode: none` 关闭换线）限制。一旦连接建立，响应头慢、上游返回 HTTP 错误或流中断，都绝不换到另一条线路重发。
+- **已连上后的慢响应、HTTP 错误与流截断。** 普通上游 `5xx` 原样返回给客户端并计为上游 HTTP 错误，不计入线路健康故障。`failure_statuses` 中的状态码（`kind: cf` 未显式设置时默认继承 `[524]`；设为 `[]` 关闭）在健康统计里计为线路故障，但同样不会重发已经建立连接的请求。在**尚未向客户端送出响应头**时发生建连或响应头超时失败，返回结构化 `502` JSON 错误（`error.type` 为 `linkgate_upstream_result_unknown`、`linkgate_upstream_unreachable` 或本地拒绝类型）。若**已经向客户端发出部分响应头**之后流空闲超时或上游异常断开，Linkgate 直接中止连接（触发 `http.ErrAbortHandler`），让客户端看到传输被截断，而**不会**在已输出内容后追加 `502`。客户端主动断开记为客户端取消，不算上游故障。
+- **超时分层：内置缺省 600s，示例写 900s。** 建连默认 `2s`、TLS 握手 `5s`、上传空闲 `60s`（按写出进度计时）、连接池闲置重拨 `reconnect_after_idle` `60s`。当 `response_header_timeout`（响应头超时）或 `stream_idle_timeout`（流空闲超时）在 YAML 中省略或写 `0` 时，内核内置默认值是 **600 秒**；而 `-init` 生成的初始配置、`configs/linkgate.example.yaml` 和下方示例会显式写入 **900 秒**。以你自己的配置文件或面板「设置」里的值为准。`response_header_warn_after`（默认 `120s`）只记慢响应头预警日志，不会在等待途中换线。
 
-服务下的多条线路按整数优先级排序，数字越小越优先选用。为了让请求在首条线路建连失败时能够完整发往下一条线路，Linkgate 会在入站阶段先完整读取请求体：体积在 `8 MiB` 以内的请求直接驻留内存，超出部分自动落入临时文件（单次请求默认上限为 `128 MiB`）。
+## 通道、探针、规则与面板
 
-针对不同通道的物理限制，每条线路都可以配置精细的保护策略。例如 Cloudflare Tunnel 边缘节点存在约 100 秒的响应超时限制，大体积请求很容易触发 `524` 错误。你可以为这条线路设置 `max_body_bytes` 体积上限，让超出体积的大请求自动绕开它；同时通过 `failure_statuses` 将 `524` 显式声明为该线路的通道故障。对于普通的上游 `5xx` 响应，Linkgate 默认视为后端业务自身的问题，不会因此盲目切换网络线路。
+### 通道类型 `kind` 不只是标签
 
-### 区分可达性与业务状态的健康探针
+`kind` 带有通道默认策略。Cloudflare Tunnel（`kind: cf`）在未配置线路级 `probe.timeout` 且未设置非历史默认的全局超时时，HTTP 探针默认超时为 **8 秒**（其余通道默认 **3 秒**），未显式写 `failure_statuses` 时默认把 `524` 计为线路故障。`max_body_bytes`（默认 `0` 不限制）会让超过该字节数的请求跳过此线路，适合让大请求绕开 Cloudflare Tunnel 约 100 秒的边缘超时限制。其余 `kind`（`ts`、`zt`、`frp`、`direct` 或自定义标签）不额外套用特殊转发超时。
 
-Linkgate 结合周期性的后台主动探针与真实请求的传输层反馈来维护线路健康度。探针支持发送 HTTP 请求的 `http` 模式和仅验证三次握手的 `tcp_connect` 模式。连续失败达到阈值的线路会被标记为不健康并移出优先队列；但如果服务下的所有线路都处于不健康状态，新进来的请求依然会按优先级顺序兜底尝试每一条线路，不会直接放弃转发。
+### 探针、UA 规则与临时暂停
 
-在管理面板点击某条线路的“测试”按钮时，系统会将底层的网络可达性（`reach`）与业务层的健康期望（`ok`）分开呈现，将探测结果细分为正常（`healthy`）、需要认证（`auth`）、路径不存在（`notfound`）、服务端错误（`server_error`）和网络不可达（`unreachable`）。如果远端服务已经成功连通，只是因为健康检查路径返回了 `401` 或 `404` 状态码，界面会明确告知已收到 HTTP 响应并给出对应分类，而不会笼统地误报成网络断连。
+- 主动探针支持 `http`（默认路径 `/health`）与 `tcp_connect`（仅做 TCP 握手检测，**不是 TCP 转发**）。连续失败达到 `fail_threshold`（默认 `2`）后线路被标记降级并移出优先队列，但启用的不健康线路仍保留兜底资格。探针冷却与节流只控制探测频率，不给业务流量降速。
+- 服务上的 `ua_rules` 按客户端 `User-Agent` 优先引导到指定线路。默认子串匹配，支持 `exact:`、`prefix:`、`regex:`（子串、`exact:`、`prefix:` 不区分大小写；`regex:` 使用 Go 正则，默认区分大小写，需要忽略时加 `(?i)`）。规则是「优先」而非锁死：目标线路启用且请求体符合大小限制时先试它，建连前失败仍退回其他线路。规则在请求入站时冻结快照，重载不影响在途请求。系统不保存原始 `User-Agent` 字符串，只记录归并后的类别（Claude Code、Codex、OpenCode、ZCode、curl、Python 等）。
+- 线路卡片的 **临时暂停** / **恢复使用** 只改运行时状态，不写 `config.yaml`，重载或重启后按文件恢复。编辑表单里的 **启用线路** 开关才写入 `config.yaml`；配置中已禁用的线路会引导你打开启用设置去保存。顶栏 **从磁盘应用配置** 是从 `config.yaml` 重新读取应用（等同 `POST .../reload`），不是刷新网页，且会解除运行时的临时暂停。
 
-### 按调用方优先选路（UA 规则）
+### 表单、YAML 编辑器、抽屉、设置与 TLS
 
-每个服务都可以通过 `ua_rules` 配置一组有序的 User-Agent 选路规则，将特定客户端发来的请求优先引导到指定线路。匹配表达式支持不区分大小写的子串匹配、全文匹配（`exact:`）、前缀匹配（`prefix:`）以及正则表达式（`regex:`）。
+- 服务、线路与 UA 规则都在表单里增删改，可用上下移动或拖拽调整顺序（服务顺序调整需点 **保存服务顺序** 才写入磁盘）。整份 YAML 编辑器由顶栏的 **编辑 YAML** 按钮打开（不在设置页底部）。有未保存的 YAML 草稿时会阻止结构化编辑和排序，需先保存或放弃草稿。
+- 每次保存先校验全部字段并试绑定新增监听端口，通过后才写 `.bak` 备份、以 `0600` 权限原子替换 `config.yaml` 并切换运行态；失败则原配置和在途请求不动。表单保存会重新序列化 YAML，原文件注释留在 `.bak` 备份中。
+- 底部抽屉（`⌘J` / `Ctrl+J` 或 **展开全局面板**）有「全局事件」与「运行状况」两个标签，分别使用独立的内存环形缓冲（生命周期默认 `2000` 条，请求日志上限 `500` 条），密集请求报错不会把关键换线事件冲掉。支持按服务或类别筛选，回看时可关掉「跟随最新」。
+- 「设置」对全局参数分组，并逐项标注立即对新请求生效、下一探测周期生效或需重启生效。修改 `admin.listen`、日志文件/格式/轮转参数、`data_dir` 或 `admin.token_file` 需要重启内核，界面会标为待重启。主题（**跟随系统** / **浅色** / **暗色**，默认跟随系统 `prefers-color-scheme`）、排序、抽屉和分流图显示偏好只存在当前浏览器的 `localStorage` 里，不写入内核配置。
+- HTTPS 默认严格校验证书；私有 CA 用 `tls_ca_file` 配置，按 IP 或别名连接时用 `tls_server_name` 指定预期名称。单线路跳过证书验证是显式开关并有二次确认提示，因为它关闭了服务器身份校验，仅限临时排障。
 
-这种定向规则代表“优先尝试”而非硬性锁死。只要目标线路未被停用且请求体积符合限制，即便该线路当前被标记为不健康，Linkgate 也会优先尝试向它拨号；一旦在零字节阶段建连失败，请求依然会退回到该服务的其他备用线路。请求入站时会立即冻结当前命中的规则与配置代际，即使在请求缓冲期间修改并重载了配置，在途请求也会按入站时的快照安全执行完毕。
+## 版本与来源、更新、重装与卸载
 
-### 全局仪表盘与调用方分流图
+### 查看版本与安装来源
 
-Linkgate 内置了一个用原生 JavaScript 编写的单页管理面板，不依赖任何第三方前端框架，通过本地管理端口即可在浏览器中打开。首页的全局仪表盘集中展示所有服务的运行卡片、当前优先线路、健康状态以及成功、失败和换线累计次数，支持按配置顺序、最近调用时间或请求量自由排序。
+- **面板：** 底部状态栏显示当前内核版本（未连上显示 `—`）。底部抽屉的「运行状况」标签显示内核版本、启动时间、运行时长、当前配置文件路径、待重启项与在途请求；「设置」里的「软件更新」显示当前版本、`install_method` 与检查结果。
+- **托盘：** 菜单首行 `Linkgate · x.y.z` 在连上时显示**内核**版本（未连上显示托盘自身版本），悬停提示显示线路与配置摘要。因此能直接看出新换的 App 是否还连着旧内核。
+- **安装渠道与命令行：** 内核根据可执行文件位置和包标记识别 `install_method`（`inno`、`dmg`、`brew`、`deb`、`rpm`、`tarball`、`portable` 或 `unknown`）。macOS/命令行可运行 `linkgate -version` 或 `linkgate-tray -version`；Windows 托盘版本号在 PE 版本资源中，不靠 CLI `-version` 参数输出。
 
-![全局仪表盘](docs/images/dashboard.png)
-*全局仪表盘：左侧栏支持搜索与拖拽排列服务，主视图汇总展示所有服务的实时线路状态与请求统计。*
+### 更新与卸载
 
-点进具体服务后，页面自上而下依次展示服务信息头部、各条线路的实时延迟与状态卡片，以及“调用方到线路”的流量分流图。系统会按照内置白名单将客户端自报的 `User-Agent` 归并成 Claude Code、Codex、OpenCode、ZCode、curl、Python 等常见类别，用直观的连线粗细与颜色展示不同工具的请求最终落到了哪条线路上。出于隐私与内存控制考虑，系统只按归并后的类别计数，不会在内存或日志里保存原始的 `User-Agent` 字符串。
+Linkgate 不会在后台静默下载或自动安装更新，只有你手动点击托盘或面板「设置 → 软件更新」里的 **检查更新** 时才会访问 GitHub Releases。更新方式取决于安装渠道：
 
-![服务详情与线路卡片](docs/images/service.png)
-*服务详情页：展示本地监听地址、各条线路的通道类型标签、探针延迟、请求计数以及内联的测试与临时启停按钮。*
+| 安装方式 | 更新方法 | 卸载方法 |
+| :--- | :--- | :--- |
+| Windows 向导安装（`inno`） | 用 **检查更新** 查新版。一键下载安装受 Windows 离线恢复验收门控，部分正式构建未放行会提示去 Releases 手动安装。下载新版 `Linkgate-Setup-x.y.z-win64.exe` 覆盖安装即可，`~/.linkgate` 中的配置和令牌保留。 | 在 Windows 系统设置的应用列表卸载，或用开始菜单快捷方式「卸载 Linkgate」。卸载器停止进程、移除启动文件夹快捷方式和归属匹配的旧启动项并删除程序文件，**保留** `~/.linkgate`（配置、令牌、日志）。 |
+| Windows 便携 ZIP（`portable`） | 下载新 ZIP，先退出托盘，再手动替换解压出的二进制；便携包不注册自启。 | 退出托盘和内核后自行删除解压目录，`~/.linkgate` 保留。 |
+| macOS DMG（`dmg`） | 下载新 DMG，把 `Linkgate.app` 拖入「应用程序」覆盖旧包，在菜单栏点 **退出托盘** 关闭旧图标，再从「应用程序」重新打开。连上健康内核不代表新版二进制已在跑，请核对菜单或面板里的版本号。若升级后配置与状态在但缺 LaunchAgent 注册项，点菜单栏 **恢复后台服务**。只重开应用不会补回缺失注册，且不会撤销明确执行过的 `-uninstall`。 | 在 `Linkgate.app` 还位于 `/Applications`（或 `~/Applications`）时，先在终端执行 `"/Applications/Linkgate.app/Contents/MacOS/linkgate" -uninstall` 移除本安装 LaunchAgent，再手动把 `Linkgate.app` 拖入废纸篓。`~/.linkgate` 保留。 |
+| Homebrew cask（`brew`） | 运行 `brew upgrade --cask jasonwentf/tap/linkgate`。从「应用程序」打开；若缺 LaunchAgent 注册项，点菜单栏 **恢复后台服务**。 | `brew uninstall --cask jasonwentf/tap/linkgate` 保留 `~/.linkgate`（含 `--zap`）。 |
+| macOS 脚本 / tar 包（`tarball`） | 符合条件的本机手工安装可用托盘更新事务（本地保存快照、安装、核验版本/配置/原令牌健康，失败时尝试从快照回滚；回滚是尝试恢复而非绝对保证）。也可下载新 `.tar.gz` 或重跑 `scripts/install-macos.sh`。不要对 Brew 或 DMG 安装套用本机手工更新。 | 脚本安装用 `./scripts/uninstall-macos.sh`。App 与脚本管理的同名服务互相拒绝越权停止或覆盖。 |
+| Linux `.deb` / `.rpm`（`deb` / `rpm`） | `sudo apt install ./linkgate_<版本>_<架构>.deb` 或 `sudo dnf install ./linkgate_<版本>_<架构>.rpm`。包脚本只重启原本在运行的服务；已停止的服务保持停止，开机自启开关不变。 | `sudo apt remove linkgate` 或 `sudo dnf remove linkgate`。包脚本保留 `/etc/linkgate/config.yaml` 和 `/var/lib/linkgate`（状态与令牌）。 |
 
-### 结构化增删改与事务化保存
+### 重装、旧版本升级兼容与启动项细节
 
-除了直接编辑配置文件，你还可以在管理面板中通过表单新增、修改或删除服务与线路，也可以通过拖拽或上下移动按钮调整服务和线路的优先级顺序。线路卡片上的“停用”与“启用”按钮仅修改内存运行态，适合在排障时临时切走流量，重启或重载配置后会自动恢复文件中的设置；表单内的启用开关则会持久化写入磁盘。
+- **macOS 明确卸载后的重新安装：** 执行 `-uninstall` 会记录卸载意图；之后重开 App、Brew 升级或点 **恢复后台服务** 都不会撤销它。确认要重新安装时，在 macOS 图形登录会话的终端里运行 `"/Applications/Linkgate.app/Contents/MacOS/linkgate" -install`（装在个人 `~/Applications` 时用 `~/Applications/Linkgate.app/Contents/MacOS/linkgate -install`；自定义配置加 `-config '/配置文件绝对路径'`）。已有配置保留，只有核验通过才把安装标记改回已安装状态。不要手工删标记文件或 plist。Linux 系统包从 **0.3.0 或更早版本**升级时，旧包卸载脚本会停止并禁用一次 Linkgate（RPM 系统上可能发生在新包启动步骤之后）；此类升级完成后如需运行，请手动执行一次 `sudo systemctl enable --now linkgate`。
+- **Windows 旧任务与 `-install`：** 命令行安装仍可用 `linkgate.exe -install`；只有旧 `Linkgate` 计划任务的用户和配置与本机当前安装匹配时才会清理该旧任务。卸载器与脚本遇到归属或配置路径不匹配的进程、任务或 plist 会拒绝停止或删除。
+- **Mac 菜单栏退出与登录项：** **退出托盘** 只关闭菜单栏图标，内核继续在 `dev.linkgate.kernel` 下转发；**退出并停止内核**（App 内置包提供）还会停掉当前内核、中断在途请求，但不注销 launchd 注册，下次登录仍会按注册启动。两者都不会注销 LaunchAgent（只有 `-uninstall` 才会）。DMG 注册的是内核的后台 LaunchAgent 而非图标登录项；如果你另外自建了「登录时打开 Linkgate.app」的登录项，请只保留一套自启机制，避免重复注册。
 
-每一次配置保存都经过严格的事务化校验流程：内核先解析并校验全部字段，接着构造新的运行时并尝试绑定所有新增的监听端口；只有在端口绑定与预检全部通过后，才会将上一份有效配置备份到 `.bak` 文件并原子替换 `config.yaml`，最后切换内部组件指针。如果校验失败或端口被占用，系统会立即释放试绑定的端口并完整保留旧的运行状态，正在传输的请求不会受到任何干扰。
+## 隐私与本地数据
 
-### 底部事件抽屉与双环缓冲
-
-在面板任意页面按下快捷键 `Command+J`（Windows 与 Linux 下为 `Ctrl+J`），或者直接拖动底部状态栏的分隔条，即可拉开底部抽屉查看全局事件流与运行状况摘要。
-
-![调用方分流图与底部事件抽屉](docs/images/flow.png)
-*调用方分流图与底部抽屉：上方展示各 AI 工具到后端线路的流量分布，下方抽屉提供支持多维过滤的实时事件流。*
-
-为了防止某段时间内密集的请求报错把关键的系统记录冲掉，Linkgate 在内存里维护了独立的双环形缓冲区：生命周期环专门保留服务启动、配置重载、健康状态变化和换线事件（默认容量 2000 条），请求环单独保留最近的请求记录（上限 500 条）。你可以在抽屉中按服务名称、事件流类别或具体事件类型进行筛选，并在回看历史日志时随时关闭“跟随最新”开关。
-
-### 分组设置与暗色自适应界面
-
-管理面板的设置页将全局参数划分为事件与日志、健康探针、连接失败重试、并发控制、HTTP 超时、启动资源等分组，同时在页面底部保留了默认折叠的整份 YAML 编辑器。每一项配置旁都明确标注了生效边界，区分“立即对新请求生效”、“当前探测周期结束后生效”以及“保存后需重启生效”。当你修改了日志文件路径或管理端监听地址这类启动期资源时，界面会如实提示待重启状态，不会制造已经热生效的假象。
-
-整个界面采用灰阶底色搭配蓝色强调色，仅用绿、橙、红点缀健康、警告与错误状态，依靠卡片层级和留白组织高密度信息。面板会自动跟随操作系统的 `prefers-color-scheme` 设定，在浅色与暗色外观之间自动切换。
-
-![全局设置与生效方式标注](docs/images/settings.png)
-*设置页面：按功能模块分组管理全局参数，直观标注每项配置的生效时机，并在底部提供完整 YAML 编辑能力。*
-
-### 跨平台纯 Go 内核与可选托盘
-
-核心代理程序 `linkgate` 使用纯 Go 编写，没有任何 `cgo` 依赖，可以在 macOS（Apple Silicon 与 Intel）、Linux（x86_64 与 ARM64）和 Windows（x86_64）上直接编译运行。内核本身不读取操作系统的系统代理环境变量，防止转发流量意外绕进本机的 Clash 等翻墙客户端造成二次故障。
-
-除内核外，仓库还提供了可选的桌面托盘外壳 `linkgate-tray`，支持 macOS 菜单栏与 Windows 系统托盘。点开托盘菜单即可查看每个服务当前走的是哪条线路，并快速打开管理面板、重载配置或打开配置文件。退出托盘程序只会关闭图形菜单，后台的 `linkgate` 内核会继续安静运行。
-
-## 快速开始
-
-编译需要 Go 1.27.1 或更高版本。
-
-```bash
-# 编译当前平台的内核到 bin/linkgate
-make build
-
-# 生成初始配置文件（默认写入 ~/.linkgate/config.yaml，文件已存在时不会覆盖）
-./bin/linkgate -init
-
-# 校验配置文件语法与监听端口规则
-./bin/linkgate -check
-
-# 不启动监听，逐条探测配置中的所有线路并打印延迟与状态
-./bin/linkgate -doctor
-
-# 启动服务
-./bin/linkgate
-```
-
-启动后，管理面板默认运行在 `http://127.0.0.1:8766/__linkgate/ui`。首次启动时，内核会在 `~/.linkgate/admin.token` 生成一个权限为 `0600` 的访问令牌。
-
-如果你需要一次性交叉编译全部主流平台的二进制产物（包含五个平台的内核以及 macOS 与 Windows 的托盘程序），可以直接运行：
-
-```bash
-make dist
-```
-
-编译产物会统一输出到 `bin/dist/` 目录下。
+- **不写盘或重启即清的内容：** 不解析模型正文统计 Token，不保存原始 `User-Agent` 字符串（只记归并后的类别）。请求事件环、生命周期事件环与统计计数只在内存中，内核重启即清零。
+- **写盘的内容：** `config.yaml` 与 `.bak` 备份（`0600`）、管理令牌（默认 `~/.linkgate/admin.token` 或 `<data_dir>/admin.token`，权限 `0600`，首次运行创建；Linux 系统包默认在 `/var/lib/linkgate/admin.token`），以及配置了 `log.file` 时的轮转日志（示例配置为 `~/.linkgate/kernel.log`；未配置文件日志时写 stdout，可能被 launchd 或 systemd 收集）。请求体超过 `buffer.spill_threshold`（默认 `8 MiB`）时临时写入磁盘缓冲文件，请求结束即删除。
+- **元数据范围：** 日志记录时间、服务与线路名、HTTP 状态或失败分类、耗时与错误摘要；错误中的 URL 做脱敏，但请勿把密钥放进 URL 路径或查询串。
+- **本机暴露边界：** 管理接口默认只监听 `127.0.0.1:8766`，供本机使用。除 `/health` 外 `/__linkgate/v1/*` 都要求 `X-Linkgate-Token` 或回环面板 Cookie；非 GET 请求若带 `Origin` 头须与 `Host` 同源。能读取令牌文件的本机进程或用户同样能调用管理接口。把服务 `listen` 改成 `0.0.0.0` 会让局域网其他机器访问该代理端口，无共享需求请保持 `127.0.0.1`。
+- **主动外联范围：** 转发与探针只访问你配置的上游 URL（及系统 DNS 解析、CA 证书校验）；只有你点击 **检查更新** 或调用更新检查接口时才请求 GitHub Releases。
 
 ## 配置示例
 
-默认配置文件位于 `~/.linkgate/config.yaml`（可通过 `-config` 参数或 `LINKGATE_CONFIG` 环境变量指定其他路径）。下面是一个完整的配置示例：
+默认路径 `~/.linkgate/config.yaml`（可用 `-config` 或 `LINKGATE_CONFIG` 改；Linux 系统包由 systemd 指定 `/etc/linkgate/config.yaml`）。下方显式写的 `900s` 与 `-init` 和 `configs/linkgate.example.yaml` 一致；省略不写则走内置 `600s`。
 
 ```yaml
 version: 1
@@ -170,7 +214,7 @@ groups:
     ua_rules:
       - match: claude-code
         line: tailscale
-        comment: Claude Code 优先走 Tailscale 专线
+        comment: Claude Code 优先走 Tailscale
     upstreams:
       - name: relay
         kind: frp
@@ -200,90 +244,68 @@ groups:
         failure_statuses: [524]
 ```
 
-## 系统部署与开机自启
+完整字段注释见 `configs/linkgate.example.yaml`。
 
-### macOS（launchd）
+## 从源码构建
 
-从 [Releases](https://github.com/jasonwentf/linkgate/releases) 下载 `Linkgate-x.y.z.dmg`，双击挂载，把 `Linkgate.app` 拖入「应用程序」。也可以在[项目 tap](https://github.com/jasonwentf/homebrew-tap) 收录首个支持版本后安装（0.4.2 已禁用）：
-
-```bash
-brew install --cask jasonwentf/tap/linkgate
-```
-
-如果 Homebrew 提示需要信任，运行 `brew trust --cask jasonwentf/tap/linkgate`，只信任这一项，再重试安装。从「应用程序」打开 Linkgate，不要直接从 DMG 运行。全新安装时，托盘会注册用户级 LaunchAgent 并启动内核。应用采用临时签名，未经过公证；如果 macOS 拦截，请到「系统设置 → 隐私与安全性」点「仍要打开」。升级后可能需要再次放行。
-
-运行 `brew upgrade --cask jasonwentf/tap/linkgate` 升级。从「应用程序」打开 Linkgate，点菜单栏图标 → **恢复后台服务**，重建缺失的注册项。仅重开应用不会恢复；如果你曾用内核的 `-uninstall` 明确卸载服务，菜单也不会撤销这项决定。`brew uninstall --cask jasonwentf/tap/linkgate` 会保留 `~/.linkgate` 下的全部文件，加 `--zap` 也一样。如果同名服务属于脚本安装，Linkgate 会拒绝停止或覆盖它。
-
-如果习惯命令行安装，Releases 中仍保留 `tar.gz` 压缩包，仓库内的 `./scripts/install-macos.sh` 与 `./scripts/uninstall-macos.sh` 脚本也继续可用。
-
-### Windows
-
-![Windows](https://custom-icon-badges.demolab.com/badge/Windows-0078D6?logo=windows11&logoColor=white)
-
-Windows 10 与 Windows 11（64 位）推荐使用向导安装器，不需要安装 Go 环境，也不需要管理员权限。
-
-1. 打开 [Releases](https://github.com/jasonwentf/linkgate/releases)，下载 `Linkgate-Setup-x.y.z-win64.exe`（例如 `Linkgate-Setup-0.4.0-win64.exe`）。
-2. 双击运行安装器。由于安装器尚未签名，SmartScreen 会弹出“Windows 已保护你的电脑”，点击 **更多信息**，再点击 **仍要运行**。
-3. 从欢迎页起连续点击三次 **下一步**，再点击 **安装**。安装页默认勾选「登录后自动启动托盘和内核」；在完成页保持勾选“立即启动 Linkgate 并打开面板”，点击 **完成**。
-4. 启动后，桌面右下角会常驻彩色的 Linkgate 托盘图标（若被折叠可先点托盘区的 `^` 箭头）。首次安装的配置文件位于 `~/.linkgate\config.yaml`，初始 `groups` 为空，按面板引导添加服务与线路即可。
-
-程序安装在 `%LOCALAPPDATA%\Linkgate`。`linkgate.exe -install` 不再注册计划任务。勾选「登录后自动启动托盘和内核」后，Windows 通过启动文件夹的快捷方式打开托盘；若管理端口空闲，托盘会无窗口启动内核。运行中手动停止内核，不会被托盘自动拉起；需要时可点击「重试连接」。
-
-重装或升级会保留配置与令牌。若旧的 Linkgate 计划任务属于当前 Windows 用户和当前安装，安装器会移除它。安装期间命令行窗口仍可能短暂闪过，但托盘拉起的内核不会常驻黑框。托盘日志位于 `%LOCALAPPDATA%\Linkgate\logs\tray.log`。
-
-**便携包与更新**：Releases 仍保留 `linkgate_x.y.z_windows_amd64.zip` 作为便携备选（仅二进制与示例配置，不注册启动项；需要安装请使用向导安装器）。可在托盘菜单选择「检查更新」，有新版时打开发布页；托盘不会自动下载或安装更新。
-
-### Linux（systemd）
-
-**推荐：用 deb/rpm 包安装**。从 [Releases](https://github.com/jasonwentf/linkgate/releases) 下载对应架构的包，用系统包管理器安装：
+源码编译需要 **Go 1.27.1+**；下载上面的安装包完全不需要 Go。
 
 ```bash
-# Debian / Ubuntu / Mint（arm64 机器把 amd64 换成 arm64）
-# 将 0.4.0 替换为 Releases 页面里的最新版本号
-curl -fLO https://github.com/jasonwentf/linkgate/releases/download/v0.4.0/linkgate_0.4.0_amd64.deb
-sudo apt install ./linkgate_0.4.0_amd64.deb
-
-# Fedora / RHEL 系
-sudo dnf install ./linkgate_0.4.0_amd64.rpm  # 版本号同上，按实际下载的文件名
+make build                 # 编译当前平台内核到 bin/linkgate
+./bin/linkgate -init       # 生成初始配置 ~/.linkgate/config.yaml（已存在不覆盖）
+./bin/linkgate -check      # 校验配置
+./bin/linkgate -doctor     # 不启动监听，探测所有配置线路
+./bin/linkgate             # 启动内核
 ```
 
-安装完成后服务自动启用并启动（`systemctl status linkgate` 可确认），配置文件位于 `/etc/linkgate/config.yaml`（首次安装自动从模板生成），按面板引导添加服务与线路即可。升级时用同样命令安装新版本的包即可，正在运行的服务会自动重启，配置与令牌保留。
+面板默认在 `http://127.0.0.1:8766/__linkgate/ui` 打开；首次运行会在 `~/.linkgate/admin.token`（或 `<data_dir>/admin.token`）生成 `0600` 权限的令牌。测试用 `go test ./... -race`；`make dist` 交叉编译各平台内核及 macOS/Windows 托盘到 `bin/dist/`。
 
-也可以从源码手工安装（`make build` 后将 `bin/linkgate` 拷入 `/usr/bin/`，配置 `deploy/linkgate.service` 并 `systemctl enable --now linkgate`），适合不想用包管理器的场景。
-
-`linkgate.service` 会在启动前检查配置，并通过 `ProtectSystem=strict` 仅将 `/etc/linkgate` 和 `/var/lib/linkgate` 设为可写路径。
-
-从 0.3.0 或更早版本的 `.deb` 或 `.rpm` 包升级时，旧包的卸载脚本会停止并禁用 Linkgate 一次。在 RPM 系统上，这可能发生在新包尝试重启服务之后。升级完成后，如需继续运行服务，请执行一次 `sudo systemctl enable --now linkgate`。
-
-从本版本或更新版本升级时，只有正在运行的 Linkgate 才会重启。已经停止的服务不会启动，即使设置了开机自启。升级不会改变开机自启设置。
+内核 `linkgate` 为纯 Go 无 `cgo`（支持 macOS arm64/amd64、Linux amd64/arm64、Windows amd64）。可选托盘 `linkgate-tray` 在 macOS 菜单栏和 Windows 系统托盘展示各服务当前线路，提供打开面板、重载配置、打开配置文件等入口；退出托盘不会停止内核。
 
 ## 管理 API 参考
 
-管理服务默认只监听回环地址 `127.0.0.1:8766`。除存活检查与面板静态页面外，所有 `/__linkgate/v1/*` 接口均需在请求头中携带 `X-Linkgate-Token`（内容为 `~/.linkgate/admin.token` 文件中的字符串），写接口还会额外校验 `Origin` 头以防范跨站请求。
+默认只监听 `127.0.0.1:8766`。除 `/health` 外所有 `/__linkgate/v1/*` 接口都要求 `X-Linkgate-Token`（或回环面板 Cookie）。非 GET 请求若带 `Origin` 头，`Origin` 必须匹配请求 `Host`。
+
+### 配置版本保护：强 ETag 与 `If-Match`
+
+`GET /__linkgate/v1/config` 在响应头返回 `ETag`（当前强版本标签，形如 `"<实例标识>-<代际号>"`，也是 JSON 里的 `revision`）。配置写接口据此核对 `If-Match`，防止过期编辑器或脚本覆盖新配置：
+
+- **必须带 `If-Match`：** `PUT` 或 `POST /__linkgate/v1/config`、`POST /__linkgate/v1/config/preview`、`PUT /__linkgate/v1/ui/order`。
+  - 缺失 `If-Match` 返回 **HTTP 428 Precondition Required**。
+  - 版本不一致、通配符 `*`、弱标签（`W/...`）、多个标签或格式非法均返回 **HTTP 412 Precondition Failed**。
+  - 调用 `PUT /config` 和 `POST /config/preview` 时，正文可直接是 YAML 原文（`Content-Type: application/yaml` 或 `text/plain`），或单键 JSON `{"yaml":"..."}`（`Content-Type: application/json`）。
+- **可选携带 `If-Match` 的增量接口：** `POST`/`PUT`/`DELETE /groups`、`POST`/`PUT`/`DELETE /groups/<name>/upstreams`、`PUT /groups/<name>/upstreams/order`、`PUT /settings`、`POST /toggle`。传了 `If-Match` 但过期或非法时返回 **412**；不传则按当前代际执行以兼容旧客户端。官方面板每次都带它最近读取的 `revision`。
+- **收到 412 的处理：** 不要原样重发旧内容。先重新 `GET /config` 拿到最新 YAML 与 `ETag`，核对差异后再用新 `ETag` 提交。
+- `POST /reload` 从磁盘读取并应用配置，不写盘、不生成 `.bak`，也不检查 `If-Match`。
+
+### 接口一览
 
 | 方法 | 路径 | 功能说明 |
 | :--- | :--- | :--- |
-| `GET` | `/__linkgate/ui` | 打开内置的单页 Web 管理面板 |
-| `GET` | `/__linkgate/v1/health` | 进程存活检查（无需携带令牌） |
-| `GET` | `/__linkgate/v1/status` | 获取版本、运行时长、各服务与线路的实时健康状态及待重启标记 |
-| `GET` | `/__linkgate/v1/stats` | 获取请求统计计数、调用方分流矩阵、事件环容量与存储摘要 |
-| `GET` | `/__linkgate/v1/events` | 增量拉取事件流，支持通过查询参数 `group`、`stream`、`kind`、`after`、`limit` 过滤 |
-| `GET` | `/__linkgate/v1/settings` | 读取全局设置项、当前运行生效值以及各字段的生效方式分类 |
-| `PUT` | `/__linkgate/v1/settings` | 补丁式更新全局设置，按字段属性立即生效、下一探测周期生效或标记待重启 |
-| `PUT` | `/__linkgate/v1/ui/order` | 保存面板服务的排序模式（`manual`、`recent`、`added`）与自定义排列顺序 |
-| `GET` | `/__linkgate/v1/config` | 读取当前磁盘 YAML 原文、配置文件路径及结构化的服务与线路列表 |
-| `PUT` | `/__linkgate/v1/config` | 提交整份 YAML 配置文本，全量校验通过后备份 `.bak` 并热加载 |
-| `POST` | `/__linkgate/v1/reload` | 从磁盘重新加载配置文件（与在 Unix 系统下向进程发送 `SIGHUP` 信号等效） |
-| `POST` | `/__linkgate/v1/groups` | 结构化新建服务（同路径支持 `PUT` 更新服务属性与 `DELETE` 删除服务） |
-| `POST` | `/__linkgate/v1/groups/<name>/upstreams` | 在指定服务下新建线路（同路径支持 `PUT` 更新线路参数与 `DELETE` 删除线路） |
-| `PUT` | `/__linkgate/v1/groups/<name>/upstreams/order` | 按传入的线路名称数组重排该服务下的线路优先级（按 10、20、30 递增重写） |
-| `POST` | `/__linkgate/v1/probe` | 立即探测指定线路（传入 `group` 与 `upstream` 查询参数），返回可达性与状态分类 |
-| `POST` | `/__linkgate/v1/toggle` | 临时启用或停用指定线路（传入 `group`、`upstream` 与 `enabled` 参数，仅改运行态不写盘） |
+| `GET` | `/__linkgate/ui` | Web 管理面板（`/` 也可打开） |
+| `GET` | `/__linkgate/v1/health` | 存活检查（免令牌） |
+| `GET` | `/__linkgate/v1/status` | 内核版本、配置路径、服务/线路实时状态、待重启项 |
+| `GET` | `/__linkgate/v1/stats` | 统计计数、调用方矩阵、事件环用量与存储摘要 |
+| `GET` | `/__linkgate/v1/events` | 增量事件流（查询参数 `group`/`stream`/`kind`/`after`/`limit`） |
+| `GET`/`PUT` | `/__linkgate/v1/settings` | 读取设置 / 补丁更新全局设置（`PUT` 的 `If-Match` 可选） |
+| `PUT` | `/__linkgate/v1/ui/order` | 保存 `sort_mode`（`manual`/`recent`/`added`）和/或 `service_order`（必须带 `If-Match`） |
+| `GET`/`PUT`（也支持 `POST`） | `/__linkgate/v1/config` | 读取 YAML、服务列表与 `ETag` / 写入整份 YAML（写入必须带 `If-Match`） |
+| `POST` | `/__linkgate/v1/config/preview` | 纯内存预演差异（`affected_services`、`new_tls_skip_verify`、`pending_restart`），不写盘（必须带 `If-Match`） |
+| `POST` | `/__linkgate/v1/reload` | 从磁盘重读并应用配置，不生成 `.bak`（约等于 `SIGHUP`） |
+| `POST`/`PUT`/`DELETE` | `/__linkgate/v1/groups` | 新建服务（可带 `upstreams`，返回 201）、更新服务字段、删除服务（`{"name":"..."}`）；名称放 JSON 正文；`PUT` 拒绝修改 `upstreams` |
+| `POST`/`PUT`/`DELETE` | `/__linkgate/v1/groups/<name>/upstreams` | 在服务 `<name>` 下新建（返回 201）、更新或删除线路（线路名放 JSON 正文；`DELETE` 只接受 `name`） |
+| `PUT` | `/__linkgate/v1/groups/<name>/upstreams/order` | 按 `{"order":["a","b",...]}` 重排线路（优先级重写为 10、20、30…；`If-Match` 可选） |
+| `POST` | `/__linkgate/v1/probe` | 立即探测单条线路（查询参数 `group`、`upstream`） |
+| `GET` | `/__linkgate/v1/probes` | 查询单条线路探针历史（查询参数 `group`、`upstream`） |
+| `POST` | `/__linkgate/v1/toggle` | 运行时临时暂停/恢复（查询参数 `group`、`upstream`、`enabled`：`enabled=false` 暂停，省略则恢复）；不写配置；配置已禁用时返回 409 |
+| `POST` | `/__linkgate/v1/update/check` | 向 GitHub Releases 检查新版 |
+| `GET` | `/__linkgate/v1/update/status` | 查询更新检查状态与 `install_method` |
+| `POST`/`DELETE` | `/__linkgate/v1/update/download` | 下载或取消发布包资产下载（强制回环来源与回环 `Host`，且必须带 `X-Linkgate-Token` 请求头） |
 
 ## 未来路线图
 
-- **SSH 等通用 TCP 转发**：当前监听管理器与配置结构已经预留了 `protocol: tcp` 的协议边界，后续将在 HTTP 透明代理之外提供通用的 TCP 端口多线路容灾能力，用于支撑 SSH 长连接或数据库端口的自动选路。
-- **鸿蒙（HarmonyOS）平台适配**：目前正在推进鸿蒙系统的编译、后台保活与实机运行验证，验证成熟后将合入正式文档与构建流程。
+- **通用 TCP 转发（SSH、数据库端口）：** 配置预留了 `protocol: tcp`，`tcp_connect` 也只做 TCP 握手探测，两者目前都**不提供 TCP 端口转发**。
+- **鸿蒙（HarmonyOS）支持：** 仍在验证阶段，不作为已承诺的发布目标。
 
 ## 许可证
 

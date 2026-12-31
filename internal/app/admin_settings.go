@@ -157,7 +157,13 @@ func (a *AdminServer) handleSettings(w http.ResponseWriter, r *http.Request) {
 			err = rejectNull(fields)
 		}
 		if err == nil {
-			err = a.manager.MutateSettings(func(cfg *Config) error {
+			var revision string
+			revision, err = configIfMatch(r, false)
+			if err != nil {
+				a.mutationResult(w, r.Method, err)
+				return
+			}
+			err = a.manager.mutateSettings(revision, func(cfg *Config) error {
 				var next Settings
 				if err := mergePatch(settingsOf(cfg), fields, &next); err != nil {
 					return err
@@ -219,13 +225,18 @@ func (a *AdminServer) handleUIOrder(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 405, map[string]any{"error": "只支持 PUT"})
 		return
 	}
+	revision, err := configIfMatch(r, true)
+	if err != nil {
+		a.mutationResult(w, r.Method, err)
+		return
+	}
 	var input UIConfig
 	fields, err := decodeFields(r, uiSchema, &input)
 	if err == nil {
 		err = rejectNull(fields)
 	}
 	if err == nil {
-		err = a.manager.Mutate(func(cfg *Config) error {
+		err = a.manager.mutateAtRevision(revision, func(cfg *Config) error {
 			if _, ok := fields["service_order"]; ok {
 				if len(input.ServiceOrder) != len(cfg.Groups) {
 					return &APIError{400, "service_order 必须包含全部现有服务，且每个名称只出现一次"}
@@ -270,7 +281,13 @@ func (a *AdminServer) handleUpstreamOrder(w http.ResponseWriter, r *http.Request
 		err = rejectNull(fields)
 	}
 	if err == nil {
-		err = a.manager.Mutate(func(cfg *Config) error {
+		var revision string
+		revision, err = configIfMatch(r, false)
+		if err != nil {
+			a.mutationResult(w, r.Method, err)
+			return
+		}
+		err = a.manager.mutateAtRevision(revision, func(cfg *Config) error {
 			g := cfg.Group(group)
 			if g == nil {
 				return &APIError{404, "未知服务"}

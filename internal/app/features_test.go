@@ -274,7 +274,12 @@ func TestServiceOrderAndBulkLineOrderPersistence(t *testing.T) {
 	if got := m.store.OrderedNames("test"); strings.Join(got, ",") != "backup,primary" {
 		t.Fatal(got)
 	}
-	expectCode(t, adminRequest(a, "PUT", "/__linkgate/v1/ui/order", `{"sort_mode":"manual","service_order":["second","test"]}`), 200)
+	setSharedOrder := func(body string, want int) {
+		t.Helper()
+		revision := getRevisionSnapshot(t, a).Revision
+		expectCode(t, configAPIRequest(a, "PUT", "/__linkgate/v1/ui/order", body, "application/json", revision), want)
+	}
+	setSharedOrder(`{"sort_mode":"manual","service_order":["second","test"]}`, 200)
 	loaded, err := Load(m.path)
 	if err != nil || strings.Join(loaded.UI.ServiceOrder, ",") != "second,test" {
 		t.Fatalf("%+v %v", loaded, err)
@@ -290,17 +295,17 @@ func TestServiceOrderAndBulkLineOrderPersistence(t *testing.T) {
 	if readOrder() != "second" {
 		t.Fatal("manual not applied")
 	}
-	expectCode(t, adminRequest(a, "PUT", "/__linkgate/v1/ui/order", `{"sort_mode":"recent"}`), 200)
+	setSharedOrder(`{"sort_mode":"recent"}`, 200)
 	m.store.RecordRequestStart(m.cfg, "test", time.Now())
 	if readOrder() != "test" {
 		t.Fatal("recent not applied")
 	}
-	expectCode(t, adminRequest(a, "PUT", "/__linkgate/v1/ui/order", `{"sort_mode":"added"}`), 200)
+	setSharedOrder(`{"sort_mode":"added"}`, 200)
 	if readOrder() != "second" {
 		t.Fatal("added/config order not applied")
 	}
 	for _, body := range []string{`{"sort_mode":"alphabetic"}`, `{"service_order":["test","test"]}`, `{"service_order":["test"]}`, `{"Sort_mode":"manual"}`} {
-		expectCode(t, adminRequest(a, "PUT", "/__linkgate/v1/ui/order", body), 400)
+		setSharedOrder(body, 400)
 	}
 	for _, body := range []string{`{"order":["backup","backup"]}`, `{"order":["primary"]}`, `{"Order":["backup","primary"]}`, `{"order":null}`} {
 		expectCode(t, adminRequest(a, "PUT", "/__linkgate/v1/groups/test/upstreams/order", body), 400)

@@ -2,9 +2,11 @@ package app
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,19 +16,21 @@ import (
 // ConfigManager is the single serialized writer for YAML, CRUD and reloads.
 // Only preparation and disk I/O can fail. Publication under gate is infallible.
 type ConfigManager struct {
-	mu        sync.Mutex
-	gate      *sync.RWMutex
-	closed    bool
-	path      string
-	raw       []byte
-	cfg       *Config // live generation
-	saved     *Config // last accepted disk configuration, including pending restart
-	engine    *Engine
-	store     *Store
-	monitor   *HealthMonitor
-	admin     *AdminServer
-	listeners *ListenerManager
-	events    *EventLog
+	mu         sync.Mutex
+	gate       *sync.RWMutex
+	closed     bool
+	path       string
+	raw        []byte
+	instance   string
+	generation uint64
+	cfg        *Config // live generation
+	saved      *Config // last accepted disk configuration, including pending restart
+	engine     *Engine
+	store      *Store
+	monitor    *HealthMonitor
+	admin      *AdminServer
+	listeners  *ListenerManager
+	events     *EventLog
 }
 
 // errManagerClosed 表示配置管理器已经进入关闭流程，拒绝新的写事务。
@@ -43,7 +47,12 @@ func NewConfigManager(path string, cfg *Config, engine *Engine, store *Store, mo
 	if err != nil {
 		return nil, err
 	}
-	m := &ConfigManager{path: ExpandPath(path), raw: raw, cfg: cfg, saved: cfg, engine: engine, store: store, monitor: monitor,
+	// Load captures the exact bytes used to build the runtime; do not bind a
+	// later disk edit to that runtime as its accepted YAML.
+	if cfg.loadedYAML != nil && !bytes.Equal(raw, cfg.loadedYAML) {
+		return nil, errors.New("启动期间磁盘配置已变更，未接受新配置")
+	}
+	m := &ConfigManager{path: path, raw: raw, instance: rand.Text(), generation: 1, cfg: cfg, saved: cfg, engine: engine, store: store, monitor: monitor,
 		events: events, gate: engine.gate, listeners: NewListenerManager(log)}
 	return m, nil
 }
@@ -53,6 +62,7 @@ func (m *ConfigManager) SetAdmin(a *AdminServer) {
 	a.manager = m
 	a.gate = m.gate
 	m.monitor.gate = m.gate
+	a.updateSaved(m.saved, restartFields(m.cfg, m.saved), m.revision())
 }
 func (m *ConfigManager) Start() error {
 	m.mu.Lock()
@@ -95,11 +105,15 @@ func (m *ConfigManager) specs(cfg *Config, groups map[string]*groupRuntime) []Li
 	return out
 }
 
-func (m *ConfigManager) Save(raw []byte) error {
+// Save is the in-process replacement entry point. HTTP callers must use
+// saveAtRevision so a draft cannot overwrite a newer accepted configuration.
+func (m *ConfigManager) Save(raw []byte) error { return m.saveAtRevision(raw, "") }
+
+func (m *ConfigManager) saveAtRevision(raw []byte, revision string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closed {
-		return errManagerClosed()
+	if err := m.checkWrite(revision); err != nil {
+		return err
 	}
 	next, err := Parse(raw)
 	if err != nil {
@@ -111,20 +125,34 @@ func (m *ConfigManager) Save(raw []byte) error {
 // Mutate clones the last accepted config while holding the writer lock, preventing lost updates.
 // Starting from saved values preserves any staged restart fields during unrelated CRUD.
 func (m *ConfigManager) Mutate(change func(*Config) error) error {
-	return m.mutate(change, m.commit)
+	return m.mutateAtRevision("", change)
 }
 
-// MutateSettings explicitly allows staging startup-only fields. Live resources
+func (m *ConfigManager) mutateAtRevision(revision string, change func(*Config) error) error {
+	return m.mutate(revision, change, m.commit)
+}
+
+// mutateSettings explicitly allows staging startup-only fields. Live resources
 // remain unchanged until a process restart; all hot fields still commit atomically.
-func (m *ConfigManager) MutateSettings(change func(*Config) error) error {
-	return m.mutate(change, m.commitStaged)
+func (m *ConfigManager) mutateSettings(revision string, change func(*Config) error) error {
+	return m.mutate(revision, change, m.commitStaged)
 }
 
-func (m *ConfigManager) mutate(change func(*Config) error, commit func([]byte, *Config, bool) error) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+func (m *ConfigManager) checkWrite(revision string) error {
 	if m.closed {
 		return errManagerClosed()
+	}
+	if err := m.checkRevision(revision); err != nil {
+		return err
+	}
+	return checkConfigFile(m.path, m.raw)
+}
+
+func (m *ConfigManager) mutate(revision string, change func(*Config) error, commit func([]byte, *Config, bool) error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.checkWrite(revision); err != nil {
+		return err
 	}
 	raw, err := m.saved.Marshal()
 	if err != nil {
@@ -175,11 +203,6 @@ func carryPending(dst, src *Config, fields []string) {
 		}
 	}
 }
-func (m *ConfigManager) commitPending(raw []byte, saved *Config, save bool, pending []string) error {
-	live := *saved
-	carryPending(&live, m.cfg, pending)
-	return m.publish(raw, &live, saved, save)
-}
 func restartFields(live, saved *Config) []string {
 	fields := make([]string, 0)
 	for _, v := range []struct {
@@ -228,9 +251,12 @@ func (m *ConfigManager) Reload() error {
 	if err == nil {
 		return nil
 	}
-	if !bytes.Equal(raw, m.raw) {
-		if restoreErr := replaceFile(m.path, m.raw); restoreErr != nil {
-			return fmt.Errorf("重载失败: %v；恢复磁盘配置失败（运行态未变）: %w", err, restoreErr)
+	var stale *APIError
+	if !bytes.Equal(raw, m.raw) && !(errors.As(err, &stale) && stale.Status == http.StatusPreconditionFailed) {
+		// Check the failed draft again immediately before replacing it. A newer
+		// external edit must survive even when this reload could not apply.
+		if restoreErr := restoreConfigFile(m.path, m.raw, raw); restoreErr != nil {
+			return fmt.Errorf("重载失败，运行态未变: %v；未恢复磁盘配置: %w", err, restoreErr)
 		}
 	}
 	return err
@@ -238,20 +264,31 @@ func (m *ConfigManager) Reload() error {
 
 // commit receives a validated candidate with its CA bundle snapshot already loaded.
 func (m *ConfigManager) commit(raw []byte, next *Config, save bool) error {
+	live, err := wholeConfigLive(m.cfg, m.saved, next)
+	if err != nil {
+		return err
+	}
+	return m.publish(raw, live, next, save)
+}
+
+// wholeConfigLive is shared by preview and commit. No paths are opened here.
+func wholeConfigLive(current, accepted, next *Config) (*Config, error) {
 	// Once startup resources are staged, compare them field-by-field to live
 	// values. YAML edits may update/cancel individual pending fields, but none
 	// of these resources may take the legacy hot-apply path as a side effect.
-	if len(restartFields(m.cfg, m.saved)) > 0 {
-		return m.commitPending(raw, next, save, restartFields(m.cfg, next))
+	if len(restartFields(current, accepted)) > 0 {
+		live := *next
+		carryPending(&live, current, restartFields(current, next))
+		return &live, nil
 	}
 	// These resources are initialized before serving; do not silently accept ineffective edits.
-	oldLog, nextLog := m.cfg.Log, next.Log
+	oldLog, nextLog := current.Log, next.Log
 	oldLog.RingSize, nextLog.RingSize = 0, 0
 	oldLog.Level, nextLog.Level = "", ""
-	if !reflect.DeepEqual(oldLog, nextLog) || next.DataDir != m.cfg.DataDir || next.Admin.TokenFile != m.cfg.Admin.TokenFile {
-		return &APIError{409, "log 文件/格式/轮转参数、data_dir、admin.token_file 的变更需要重启；本次未应用"}
+	if !reflect.DeepEqual(oldLog, nextLog) || next.DataDir != current.DataDir || next.Admin.TokenFile != current.Admin.TokenFile {
+		return nil, &APIError{409, "log 文件/格式/轮转参数、data_dir、admin.token_file 的变更需要重启；本次未应用"}
 	}
-	return m.publish(raw, next, next, save)
+	return next, nil
 }
 
 func (m *ConfigManager) publish(raw []byte, next, saved *Config, save bool) error {
@@ -285,12 +322,15 @@ func (m *ConfigManager) publish(raw []byte, next, saved *Config, save bool) erro
 		if err := saveConfigFile(m.path, raw, m.raw); err != nil {
 			return fmt.Errorf("保存配置失败（运行态未变）: %w", err)
 		}
+	} else if err := checkConfigFile(m.path, raw); err != nil {
+		return err
 	}
 	m.store.Load(next, configThresholds(next), m.store)
 	m.engine.commitGroups(next, groups)
 	m.monitor.Update(next)
 	m.admin.Update(next)
-	m.admin.updateSaved(saved, restartFields(next, saved))
+	m.generation++
+	m.admin.updateSaved(saved, restartFields(next, saved), m.revision())
 	m.events.Resize(next.Log.RingSize)
 	setLoggerLevel(m.engine.log, next.Log.Level)
 	setLoggerLevel(m.monitor.log, next.Log.Level)
@@ -324,34 +364,85 @@ func apiErrorStatus(err error) int {
 	return 500
 }
 
-// Stage both files on the destination filesystem. A failed final rename restores the previous .bak.
+// An external editor does not take m.mu. Compare bytes at transaction entry
+// and again immediately before rename; another process can still race rename.
+func checkConfigFile(path string, expected []byte) error {
+	conflict := &APIError{http.StatusPreconditionFailed, "磁盘配置已变更；请先审阅并重载，再重新提交草稿"}
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
+		return conflict
+	}
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return conflict
+	}
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(b, expected) {
+		return conflict
+	}
+	return nil
+}
+
 func saveConfigFile(path string, raw, old []byte) error {
+	return saveConfigFileWithRename(path, raw, old, os.Rename)
+}
+
+func saveConfigFileWithRename(path string, raw, old []byte, rename func(string, string) error) error {
 	staged, err := stageFile(path, raw)
 	if err != nil {
 		return err
 	}
 	defer os.Remove(staged)
+	return commitStagedConfigFile(path, staged, old, rename)
+}
+
+// A failed final check or rename restores the previous .bak.
+func commitStagedConfigFile(path, staged string, old []byte, rename func(string, string) error) error {
 	bak := path + ".bak"
 	prev, prevErr := os.ReadFile(bak)
 	if prevErr != nil && !errors.Is(prevErr, os.ErrNotExist) {
 		return prevErr
 	}
+	if err := checkConfigFile(path, old); err != nil {
+		return err
+	}
 	if err := replaceFile(bak, old); err != nil {
 		return err
 	}
-	if err := os.Rename(staged, path); err != nil {
-		var restore error
-		if prevErr == nil {
-			restore = replaceFile(bak, prev)
-		} else {
-			restore = os.Remove(bak)
-		}
-		if restore != nil {
-			return fmt.Errorf("%v；恢复 .bak 失败: %w", err, restore)
-		}
+	commitErr := checkConfigFile(path, old)
+	if commitErr == nil {
+		commitErr = rename(staged, path)
+	}
+	if commitErr == nil {
+		return nil
+	}
+	var restore error
+	if prevErr == nil {
+		restore = replaceFile(bak, prev)
+	} else {
+		restore = os.Remove(bak)
+	}
+	if restore != nil {
+		return fmt.Errorf("%w；恢复 .bak 失败: %v", commitErr, restore)
+	}
+	return commitErr
+}
+
+func restoreConfigFile(path string, raw, failedDraft []byte) error {
+	staged, err := stageFile(path, raw)
+	if err != nil {
 		return err
 	}
-	return nil
+	defer os.Remove(staged)
+	if err := checkConfigFile(path, failedDraft); err != nil {
+		return err
+	}
+	return os.Rename(staged, path)
 }
 
 func stageFile(path string, b []byte) (string, error) {
