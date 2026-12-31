@@ -114,53 +114,57 @@ func (s trayUpdateStatus) workflowMenuText() (string, bool) {
 	return "", false
 }
 
-// action returns one next step, never simultaneous conflicting install controls.
-func (s trayUpdateStatus) action(settings localSettings) (string, string) {
-	if s.LocalAction != "" || s.installing() {
-		return "", ""
+// eligibility runs the platform ownership/qualification check once per decision.
+func (s trayUpdateStatus) eligibility(settings localSettings, connected bool) (action, label, notice string) {
+	if !connected || s.LocalAction != "" || s.installing() {
+		return "", "", ""
 	}
 	if s.downloading() {
-		return "cancel", "取消下载"
+		return "cancel", "取消下载", ""
+	}
+	verified := s.Transaction != nil && s.Transaction.Phase == app.UpdateVerified
+	if !verified && s.State != "available" {
+		return "", "", ""
 	}
 	installer := platformUpdateInstaller
-	if installer == nil || installer.Available(settings, s) != nil {
-		return "", ""
+	if installer == nil {
+		return "", "", ""
 	}
-	if s.Transaction != nil && s.Transaction.Phase == app.UpdateVerified {
+	var err error
+	if scoped, ok := installer.(interface {
+		QualifiedAction(localSettings, trayUpdateStatus, bool) error
+	}); ok {
+		err = scoped.QualifiedAction(settings, s, verified)
+	} else {
+		err = installer.Available(settings, s)
+	}
+	if err != nil {
+		return "", "", err.Error()
+	}
+	if verified {
 		candidate := s.Transaction.Candidate
-		if candidate.Channel != installer.Channel() || candidate.Trust != app.UpdateTrustSigned {
-			return "", ""
+		if candidate.Trust != app.UpdateTrustSigned {
+			return "", "", "此包仅通过 SHA256 损坏检查，未认证发布者；请使用官方发布页"
 		}
-		if ready, ok := installer.(interface{ Ready() error }); ok && ready.Ready() != nil {
-			return "", ""
+		if candidate.Channel != installer.Channel() || s.Download == nil || s.Download.State != "verified" || s.Download.Candidate == nil || *s.Download.Candidate != candidate {
+			return "", "", ""
 		}
-		if s.Download == nil || s.Download.State != "verified" || s.Download.Candidate == nil || *s.Download.Candidate != candidate {
-			return "", ""
+		if ready, ok := installer.(interface{ Ready() error }); ok {
+			if err := ready.Ready(); err != nil {
+				return "", "", err.Error()
+			}
 		}
-		return "install", "安装并重启 v" + candidate.Version + "…"
+		return "install", "安装并重启 v" + candidate.Version + "…", ""
 	}
-	if s.State == "available" && (s.AssetReady == nil || *s.AssetReady) {
-		return "download", "下载更新"
+	if s.AssetReady == nil || *s.AssetReady {
+		return "download", "下载更新", ""
 	}
-	return "", ""
+	return "", "", ""
 }
 
-func (s trayUpdateStatus) availabilityNotice(settings localSettings) string {
-	if platformUpdateInstaller == nil {
-		return ""
-	}
-	if err := platformUpdateInstaller.Available(settings, s); err != nil {
-		return err.Error()
-	}
-	if s.Transaction != nil && s.Transaction.Phase == app.UpdateVerified && s.Transaction.Candidate.Trust != app.UpdateTrustSigned {
-		return "此包仅通过 SHA256 损坏检查，未认证发布者；请使用官方发布页"
-	}
-	if ready, ok := platformUpdateInstaller.(interface{ Ready() error }); ok {
-		if err := ready.Ready(); err != nil {
-			return err.Error()
-		}
-	}
-	return ""
+func (s trayUpdateStatus) action(settings localSettings) (string, string) {
+	action, label, _ := s.eligibility(settings, true)
+	return action, label
 }
 
 func localTrayTransaction(s trayUpdateStatus, settings localSettings) trayUpdateStatus {
@@ -182,8 +186,11 @@ func localTrayTransaction(s trayUpdateStatus, settings localSettings) trayUpdate
 	return s
 }
 
-func refreshTrayUpdate(ctx context.Context, c client, previous trayUpdateStatus, settings localSettings) trayUpdateStatus {
-	c.http = newLocalHTTPClient(3 * time.Second)
+func refreshTrayUpdate(ctx context.Context, c client, previous trayUpdateStatus, settings localSettings, connected bool) trayUpdateStatus {
+	if !connected {
+		return localTrayTransaction(previous, settings)
+	}
+	c.http = c.withTimeout(3 * time.Second)
 	defer c.http.CloseIdleConnections()
 	next, _ := requestTrayUpdate(ctx, c, http.MethodGet, "status")
 	if next.State == "error" && next.Error != nil && next.Error.Kind == "network" {
@@ -214,11 +221,10 @@ func requestTrayDownload(ctx context.Context, c client, method string, channel a
 	if err != nil {
 		return nil, errors.New("更新管理接口地址无效")
 	}
-	request.Header.Set("X-Linkgate-Token", c.token)
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
-	response, err := c.http.Do(request)
+	response, err := c.doAuthenticated(request)
 	if err != nil {
 		return nil, errors.New("无法连接更新管理接口；未停止服务")
 	}
@@ -237,7 +243,7 @@ func requestTrayDownload(ctx context.Context, c client, method string, channel a
 
 func runTrayUpdateAction(ctx context.Context, c client, settings localSettings, s trayUpdateStatus, action string) trayUpdateStatus {
 	s.LocalAction, s.Notice = "", ""
-	c.http = newLocalHTTPClient(updateHTTPTimeout)
+	c.http = c.withTimeout(updateHTTPTimeout)
 	defer c.http.CloseIdleConnections()
 	switch action {
 	case "download", "cancel":

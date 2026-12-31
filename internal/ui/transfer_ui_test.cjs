@@ -1621,6 +1621,243 @@ test("反例⑤：设置有草稿时补完 A 点手动重建 B 不被清空导�
   assert.equal(rt.$("quickServiceDialog").open, true, "确认后宿主手动新建服务窗口正常打开");
 });
 
+// ---------------- 导出前阻断守卫与浏览器交接测试 ----------------
+
+function makeBlockedTemplateFile() {
+  return {
+    format: "linkgate-transfer", version: 2, mode: "template",
+    services: [{
+      id: "service-1",
+      routes: [
+        { id: "line-1", kind: "direct", enabled: true, keep_client_host: false, probe: { type: "http", method: "GET" } },
+        { id: "line-2", kind: "direct", enabled: true, keep_client_host: false, probe: { type: "http", method: "GET" } },
+        { id: "line-3", kind: "direct", enabled: true, keep_client_host: false, probe: { type: "http", method: "GET" } }
+      ],
+      requirements: [
+        { code: "custom_probe_policy_unsupported", route_id: "line-1", blocking: true },
+        { code: "custom_probe_policy_unsupported", route_id: "line-2", blocking: true },
+        { code: "custom_probe_policy_unsupported", route_id: "line-3", blocking: true },
+        { code: "url_required", route_id: "line-1", blocking: false }
+      ]
+    }]
+  };
+}
+
+test("导出守卫：全阻断时停止下载并按服务说明原因，不自动改模式或默认保留个人信息，手动改选本人迁移后再交接浏览器", async () => {
+  assert.ok(!INDEX_HTML.includes('done: "3. 下载完成"'), "步骤条移除「下载完成」承诺");
+  const templateFile = makeBlockedTemplateFile();
+  const personalFile = {
+    format: "linkgate-transfer", version: 2, mode: "personal",
+    services: [{ id: "service-1", routes: templateFile.services[0].routes, requirements: [{ code: "url_required", route_id: "line-1", blocking: false }] }]
+  };
+  const backend = makeBackend({
+    groups: [{ name: "合成超时服务", listen: "127.0.0.1:19123", upstreams: [] }],
+    exportHandler: body => jsonRes({ file: body.mode === "template" ? templateFile : personalFile })
+  });
+  const rt = buildRuntime({ backend });
+  await rt.bootSettle();
+  const sec = await rt.openSettingsConfig();
+  rt.clickBtn(sec, "导出服务配置");
+  await rt.settle(25);
+  const dlg = rt.$("lgTfExportDialog");
+  rt.clickBtn(dlg, "下一步：确认导出内容");
+  await rt.settle(10);
+  rt.clickBtn(dlg, "确认导出并下载");
+  await rt.settle(30);
+
+  assert.equal(rt.ctx.downloads.length, 0, "全部服务被阻断时绝不触发浏览器下载");
+  assert.equal(rt.ctx.blobs.size, 0, "全阻断停止在生成 Blob 与下载链接之前");
+  assert.equal(dlg.open, true, "弹窗保持打开给出原因与去处");
+  assert.ok(rt.$("lgTfExportGuardSummary"), "进入导出前阻断检查页");
+  assert.ok(dlg.textContent.includes("未下载") && !dlg.textContent.includes("下载完成"), "明确未下载且不断言下载完成");
+  assert.ok(!dlg.textContent.includes("custom_probe_policy_unsupported"), "不暴露内部英文需求代号");
+  assert.ok(!dlg.textContent.includes("档位"), "原因用日常语言不出现“档位”术语");
+  assert.ok(dlg.textContent.includes("后台是否支持以导入预览为准"), "提示后台是否支持需以预览为准，不承诺切本人迁移一定能用");
+  assert.ok(dlg.textContent.includes("探测超时"), "用通俗中文说明探测超时原因");
+  assert.ok(dlg.textContent.includes("合成超时服务"), "按具体服务名说明原因");
+
+  const blockedCards = rt.queryAll(dlg, '.lg-tf-item[data-auto-ok="0"]');
+  assert.equal(blockedCards.length, 1, "列出被阻断的服务项");
+  const reasonText = blockedCards[0].textContent;
+  const occurrences = reasonText.split("模板不支持自定义探测超时").length - 1;
+  assert.equal(occurrences, 1, "同一原因合并说明不重复刷屏");
+  assert.ok(reasonText.includes("涉及 3 条线路"), "说明涉及线路数量");
+  assert.ok(!reasonText.includes("需要补录目标地址"), "普通 url_required 补录项不混作阻断原因");
+  assert.equal(rt.findBtn(dlg, "继续下载"), null, "全部不能自动导入时不提供强行下载按钮");
+
+  rt.$("lgTfGuardPersonalBtn").click();
+  await rt.settle(15);
+  assert.ok(rt.$("lgTfExportNextBtn"), "改选本人迁移后回到选择页");
+  const personalRadio = rt.queryAll(dlg, 'input[name="lgTfExpMode"]').find(r => r.value === "personal");
+  assert.equal(personalRadio.checked, true, "本人迁移模式已按用户点击切好");
+  assert.equal(rt.$("lgTfKeepNames").checked, false);
+  assert.equal(rt.$("lgTfKeepPorts").checked, false);
+  assert.equal(rt.$("lgTfKeepOrigins").checked, false, "不默认保留主机地址等个人信息");
+  assert.equal(rt.callsTo("/transfer/export").length, 1, "改选模式不自动重新请求导出");
+  assert.equal(rt.ctx.downloads.length, 0);
+
+  rt.clickBtn(dlg, "下一步：确认导出内容");
+  await rt.settle(10);
+  rt.clickBtn(dlg, "确认导出并下载");
+  await rt.settle(30);
+  const exp2 = rt.callsTo("/transfer/export")[1];
+  const exp2Body = JSON.parse(exp2.body);
+  assert.deepEqual(exp2Body, { mode: "personal", all: true }, "沿用所选全部范围导出本人迁移");
+  assert.ok(!Object.prototype.hasOwnProperty.call(exp2Body, "keep"), "未勾选 keep 时不发送 keep 个人信息字段");
+  assert.equal(rt.ctx.downloads.length, 1, "本人迁移无阻断后交给浏览器");
+  assert.ok(rt.$("lgTfExportDonePanel") && rt.$("lgTfExportDonePanel").textContent.includes("文件已交给浏览器"));
+  assert.ok(rt.$("lgTfExportDonePanel").textContent.includes("浏览器下载列表"), "提示用户去浏览器确认保存结果");
+  assert.ok(!dlg.textContent.includes("下载完成"), "完成页也不断言下载已完成");
+  assert.deepEqual(JSON.parse(rt.ctx.downloads[0].text), personalFile, "下载内容原样等于后端返回的 file，不暗中改写探测或需求");
+});
+
+test("导出守卫：全阻断时返回重选保留选择与冻结快照，不下载", async () => {
+  const templateFile = makeBlockedTemplateFile();
+  const backend = makeBackend({
+    exportHandler: () => jsonRes({ file: templateFile })
+  });
+  const rt = buildRuntime({ backend });
+  await rt.bootSettle();
+  const sec = await rt.openSettingsConfig();
+  rt.clickBtn(sec, "导出服务配置");
+  await rt.settle(25);
+  const dlg = rt.$("lgTfExportDialog");
+  rt.clickBtn(dlg, "下一步：确认导出内容");
+  await rt.settle(10);
+  rt.clickBtn(dlg, "确认导出并下载");
+  await rt.settle(25);
+  assert.equal(rt.ctx.downloads.length, 0);
+
+  rt.$("lgTfGuardBackBtn").click();
+  await rt.settle(15);
+  assert.ok(rt.$("lgTfExportNextBtn"), "返回选择范围页");
+  assert.equal(rt.ctx.downloads.length, 0);
+  assert.equal(rt.callsTo("/transfer/export").length, 1, "返回重选不自动重发请求");
+  assert.ok(!dlg.textContent.includes("下载完成"));
+});
+
+test("导出守卫：部分阻断明示哪些不能用、普通补录不算阻断；支持返回重选排除或显式知情继续下载且不丢项", async () => {
+  const partialFile = {
+    format: "linkgate-transfer", version: 2, mode: "template",
+    services: [
+      {
+        id: "service-1",
+        routes: [{ id: "line-1", kind: "direct", enabled: true, keep_client_host: false, probe: { type: "http", method: "GET" } }],
+        requirements: [
+          { code: "url_required", route_id: "line-1", blocking: false },
+          { code: "strip_prefix_required", blocking: false },
+          { code: "probe_path_required", route_id: "line-1", blocking: false }
+        ]
+      },
+      {
+        id: "service-2",
+        routes: [{ id: "line-1", kind: "direct", enabled: true, keep_client_host: false, probe: { type: "http", method: "GET" } }],
+        requirements: [
+          { code: "custom_probe_policy_unsupported", route_id: "line-1", blocking: true },
+          { code: "headers_unsupported", blocking: true }
+        ]
+      }
+    ]
+  };
+  const cleanOneFile = {
+    format: "linkgate-transfer", version: 2, mode: "template",
+    services: [partialFile.services[0]]
+  };
+  const makePartialBackend = () => makeBackend({
+    exportHandler: body => jsonRes({ file: body.all ? partialFile : cleanOneFile })
+  });
+
+  {
+    const rt = buildRuntime({ backend: makePartialBackend() });
+    await rt.bootSettle();
+    const sec = await rt.openSettingsConfig();
+    rt.clickBtn(sec, "导出服务配置");
+    await rt.settle(25);
+    const dlg = rt.$("lgTfExportDialog");
+    rt.clickBtn(dlg, "下一步：确认导出内容");
+    await rt.settle(10);
+    rt.clickBtn(dlg, "确认导出并下载");
+    await rt.settle(30);
+
+    assert.equal(rt.ctx.downloads.length, 0, "部分阻断时先停下说明，不静默下载");
+    assert.ok(dlg.textContent.includes("部分服务不能自动导入") && dlg.textContent.includes("尚未下载"));
+    assert.ok(!dlg.textContent.includes("下载完成"));
+    const okCards = rt.queryAll(dlg, '.lg-tf-item[data-auto-ok="1"]');
+    const badCards = rt.queryAll(dlg, '.lg-tf-item[data-auto-ok="0"]');
+    assert.equal(okCards.length, 1, "只有普通补录项的服务归为可导入");
+    assert.equal(badCards.length, 1, "含 blocking 项的服务归为不能自动导入");
+    assert.ok(okCards[0].textContent.includes("service-1"), "普通补录服务归属正确");
+    assert.ok(okCards[0].textContent.includes("普通补录项"), "明确普通补录不阻断");
+    assert.ok(badCards[0].textContent.includes("service-2"), "明确指出哪个服务不能用");
+    assert.ok(badCards[0].textContent.includes("探测超时") && badCards[0].textContent.includes("请求头"));
+    assert.ok(!dlg.textContent.includes("custom_probe_policy_unsupported") && !dlg.textContent.includes("headers_unsupported"), "不裸露英文代号");
+
+    rt.$("lgTfGuardBackBtn").click();
+    await rt.settle(15);
+    assert.ok(rt.$("lgTfExportNextBtn"), "返回重选页");
+    assert.equal(rt.ctx.downloads.length, 0);
+    const oneRadio = rt.queryAll(dlg, 'input[name="lgTfExpScope"]').find(r => r.value === "one");
+    oneRadio.checked = true; oneRadio.dispatchEvent({ type: "change" });
+    await rt.settle(10);
+    const sel = rt.$("lgTfExpOneSelect");
+    sel.value = "alpha"; sel.dispatchEvent({ type: "change" });
+    rt.clickBtn(dlg, "下一步：确认导出内容");
+    await rt.settle(10);
+    rt.clickBtn(dlg, "确认导出并下载");
+    await rt.settle(30);
+    assert.deepEqual(JSON.parse(rt.callsTo("/transfer/export")[1].body), { mode: "template", services: ["alpha"] });
+    assert.equal(rt.ctx.downloads.length, 1);
+    assert.ok(dlg.textContent.includes("已交给浏览器") && !dlg.textContent.includes("下载完成"));
+  }
+
+  {
+    const rt = buildRuntime({ backend: makePartialBackend() });
+    await rt.bootSettle();
+    const sec = await rt.openSettingsConfig();
+    rt.clickBtn(sec, "导出服务配置");
+    await rt.settle(25);
+    const dlg = rt.$("lgTfExportDialog");
+    rt.clickBtn(dlg, "下一步：确认导出内容");
+    await rt.settle(10);
+    rt.clickBtn(dlg, "确认导出并下载");
+    await rt.settle(25);
+    assert.equal(rt.ctx.downloads.length, 0);
+    rt.$("lgTfGuardContinueBtn").click();
+    await rt.settle(20);
+    assert.equal(rt.ctx.downloads.length, 1, "用户显式确认后才交给浏览器");
+    assert.deepEqual(JSON.parse(rt.ctx.downloads[0].text), partialFile, "继续下载的文件原样完整，不暗中丢弃或改写服务项");
+    assert.ok(dlg.textContent.includes("文件已交给浏览器") && !dlg.textContent.includes("下载完成"));
+  }
+});
+
+test("导出守卫：纯普通补录文件直接交接浏览器，无阻断页且文案只称交给浏览器", async () => {
+  const cleanFile = {
+    format: "linkgate-transfer", version: 2, mode: "template",
+    services: [{
+      id: "service-1",
+      routes: [{ id: "line-1", kind: "direct", enabled: true, keep_client_host: false, probe: { type: "http", method: "GET" } }],
+      requirements: [{ code: "url_required", route_id: "line-1", blocking: false }, { code: "strip_prefix_required", blocking: false }]
+    }]
+  };
+  const backend = makeBackend({ exportHandler: () => jsonRes({ file: cleanFile }) });
+  const rt = buildRuntime({ backend });
+  await rt.bootSettle();
+  const alphaItem = rt.queryAll(rt.$("serviceList"), "button.service-item").find(b => b.textContent.includes("alpha"));
+  alphaItem.click();
+  await rt.settle(20);
+  rt.clickBtn(rt.$("serviceDetail"), "导出此服务");
+  await rt.settle(25);
+  const dlg = rt.$("lgTfExportDialog");
+  rt.clickBtn(dlg, "下一步：确认导出内容");
+  await rt.settle(10);
+  rt.clickBtn(dlg, "确认导出并下载");
+  await rt.settle(25);
+  assert.equal(rt.ctx.downloads.length, 1);
+  assert.equal(rt.$("lgTfExportGuardSummary"), null, "纯普通补录不进入阻断提示页");
+  assert.ok(rt.$("lgTfExportDonePanel").textContent.includes("已交给浏览器"));
+  assert.ok(!dlg.textContent.includes("下载完成") && !dlg.textContent.includes("已完成下载"));
+});
+
 // ---------------- 运行器 ----------------
 
 (async () => {

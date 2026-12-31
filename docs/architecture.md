@@ -129,8 +129,11 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 | POST / PUT | `/__linkgate/v1/groups` | 创建 / 按不可变 `name` 更新服务（`POST` 可在同一请求里携带 `upstreams` 数组与 `path_mode` 一次原子创建服务与线路；`PUT` 拒绝改 `upstreams`）；可选 `If-Match` |
 | PUT / DELETE | `/__linkgate/v1/groups/<name>/upstreams` | 更新 / 删除线路；可选 `If-Match` |
 | PUT | `/__linkgate/v1/groups/<name>/upstreams/order` | 原子保存整组线路顺序并重排优先级；可选 `If-Match` |
-| GET / PUT | `/__linkgate/v1/settings` | 读取全局设置字段与元数据 / 补丁更新设置；`PUT` 可选 `If-Match` |
+| GET / PUT | `/__linkgate/v1/settings` | 读取全局设置字段与元数据（带 `ETag` 与 `revision`）/ 补丁更新设置；`PUT` 可选 `If-Match`，成功返回新的 `revision` |
 | PUT | `/__linkgate/v1/ui/order` | 保存共享服务顺序与 `sort_mode`（必须带 `If-Match`；带 `service_order` 时必须恰好列全现有服务且不重复，并同步重排配置里的 `groups` 顺序） |
+| POST | `/__linkgate/v1/transfer/export` | 按服务导出模板（template）或本人迁移（personal）文件，必须带 `If-Match`；只读配置，不写盘 |
+| POST | `/__linkgate/v1/transfer/preview` | 纯内存预览迁移文件与勾选/补录，必须带 `If-Match`；返回逐服务问题项、目标地址与就绪时的预览凭据，不写盘、不监听端口、不连接目标 |
+| POST | `/__linkgate/v1/transfer/apply` | 携带与预览完全一致的 file/choices 与预览凭据、同一 `If-Match` 应用；只新增服务，失败不改磁盘与运行态 |
 | GET | `/__linkgate/ui` | 面板 |
 
 `status` 返回结构：
@@ -176,10 +179,10 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 
 ### 强 ETag / `If-Match` 契约
 
-配置版本号 `revision` 是形如 `"<instance>-<generation>"` 的强 ETag（带双引号；`instance` 为进程内随机标识，`generation` 每次成功发布配置代递增，进程重启后变化）。`GET /config` 在响应头返回 `ETag` 并设 `Cache-Control: no-store`，JSON 中的 `revision` 与之相同；`/status` 的 `revision` 也来自同一计数器。
+配置版本号 `revision` 是形如 `"<instance>-<generation>"` 的强 ETag（带双引号；`instance` 为进程内随机标识，`generation` 每次成功发布配置代递增，进程重启后变化）。`GET /config` 在响应头返回 `ETag` 并设 `Cache-Control: no-store`，JSON 中的 `revision` 与之相同；`/status` 的 `revision` 也来自同一计数器；`GET /settings` 同样返回 `ETag`（等于 `revision`）与 `no-store`，`PUT /settings` 成功响应返回新的 `revision` 作为提交回执。
 
 - 解析（`configIfMatch`）：要求**单个、非空**的 `If-Match` 值，且必须与当前 `revision` 字符串完全相等；通配符 `*`、弱标签 `W/"..."` 或多值列表都不会匹配当前版本，多个 `If-Match` 头直接判 412。
-- 强制接口：`PUT`/`POST /config`、`POST /config/preview`、`PUT /ui/order` 缺 `If-Match` 返回 **428 Precondition Required**（`请先读取配置，并在 If-Match 中提交编辑基线版本`）；版本不匹配或格式非法返回 **412 Precondition Failed**（版本过期提示保留草稿、重新读取审阅差异）。
+- 强制接口：`PUT`/`POST /config`、`POST /config/preview`、`PUT /ui/order` 与 `POST /transfer/export`、`/transfer/preview`、`/transfer/apply` 缺 `If-Match` 返回 **428 Precondition Required**（`请先读取配置，并在 If-Match 中提交编辑基线版本`）；版本不匹配或格式非法返回 **412 Precondition Failed**（版本过期提示保留草稿、重新读取审阅差异）。
 - 可选接口：`/groups` CRUD、`/groups/<name>/upstreams` CRUD、`/groups/<name>/upstreams/order`、`PUT /settings` 与 `POST /toggle` 接受可选 `If-Match`：带则先核对（过期 412），不带则沿用串行写事务。外部脚本与面板编辑操作都应带上初读 ETag。
 - 磁盘并发守卫：HTTP 写事务在入口（持写锁）和原子 rename 前都比对磁盘配置文件字节仍等于本管理器已接受的 `raw`；若文件被外部编辑器改动、删除或变成非普通文件，返回 **412**（`磁盘配置已变更；请先审阅并重载，再重新提交草稿`），运行态不变、不写盘。同目录 staged 临时文件 rename 失败或提交前二次核对失败时恢复原 `.bak`。这是事务级字节比对，不承诺外部编辑器与进程在同一瞬间无竞态写入。
 
@@ -240,6 +243,13 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 `POST /__linkgate/v1/groups` 严格解码为完整 `GroupConfig`，可以在一次 `POST` 里同时带 `upstreams` 数组（服务端按 name 校验重复、按组校验线路规则）与 `path_mode`。整个回调在 `manager.mutateAtRevision` 的一次写事务里执行：`checkWrite`（可选 `If-Match` + 磁盘字节核对）→ 克隆 `saved` → 追加整组（含线路）→ `commit` 做全量 `Parse`/`Validate`、`upstreamBase` 与路径/探测路径校验、预建 transports 与全部监听 plan、原子写盘（含 `.bak`）并在发布锁内一次切换。任一步失败都不会发布，磁盘与运行态不变，也不会留下只有服务没有线路的空服务组。后端天然支持「先建空服务、后逐条加线路」的分步 CRUD（`POST` 不带 `upstreams` 合法），但 `PUT /groups` 明确拒绝用该接口改 `upstreams`（400，引导用线路子接口）。
 
 面板首用主备弹窗复用这条批量 `POST`（写死 `protocol: "http"`、`path_mode: "segments"`，主线路优先级 10、可选备用 20，带 `If-Match`），它**不拆成两次请求、失败也不回退成空服务重试**，这样失败只发生在事务外，保稿由前端保留表单值完成；若内核过旧不认识 `path_mode` 或批量 `upstreams` 字段返回 400，面板按错误提示升级后台且保证未产生空服务。相对地，进阶「只创建本地入口」走旧的空服务 `POST`（省略 `path_mode` 即 legacy）+ 线路子资源接口，用于需要逐条精细字段的场景。
+
+### 服务迁移（导出、预览、应用）
+
+- **文件 v2：** 迁移文件是独立线格式（`format: "linkgate-transfer"`、`version: 2`、`mode: "template" | "personal"`、`services[]` 的 `id`/`name`/`port`/`path_mode`/`http`/`policy`/`routes[]`/`requirements[]`），不是 `Config` 的序列化。模板模式不含名称、端口、目标地址、密钥、自定义请求头与证书；本人模式可按需保留名称、端口与目标主机地址（不含路径）。旧版本或不认识的字段一律 400。
+- **导出（`POST /transfer/export`）：** 必须带 `If-Match`；按 `{mode, services[]|all:true, keep:{names,ports,origins}}` 从已接受配置生成 `{file}`，不写配置。手工排序时保留服务顺序。
+- **预览（`POST /transfer/preview`）：** 必须带 `If-Match`；纯内存计算，不写盘、不打开监听、不拨号、不发探针。对每个服务返回 `action`（`add`/`skip`）、问题项 `issues[]`、警告 `warnings[]` 与 `routes[]`；阻断项包括目标 URL 或路径缺失（`url_required`、`strip_prefix_required`、`probe_path_required`）、名称/端口冲突、无启用线路、目标与本机已暂停线路冲突、本机转发环，以及带自定义请求头、TLS 信任或跳过校验、Host 覆盖、自定义通道、探针方法/期望状态码不一致等复杂配置。模板绝不提供文件目标地址；本人文件需显式 `allow_origins: true` 才使用文件中的主机地址，原线路带非根路径时仍须补录完整 URL。所有服务就绪时签发 HMAC 预览凭据 `preview_token`。
+- **应用（`POST /transfer/apply`）：** 必须带同一 `If-Match` 与 `preview_token`，并重送与预览完全一致的文件和选择；版本过期、凭据不符、预览后就绪状态或暂停状态变化分别返回 412/409，不自动重试、不改磁盘。应用时在写锁内重新校验，准备新监听并一次发布新增服务，成功返回新增服务名与新 `revision`；任何失败不留下新监听或部分配置。只新增服务，不覆盖已有服务，不能当作完整备份。面板会把无法自动迁移的复杂项标为阻断，用户可跳过该服务（不影响其他服务）或在本机手动重建。
 
 ## 10. 关键不变量
 

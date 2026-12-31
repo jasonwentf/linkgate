@@ -35,7 +35,7 @@ html[data-theme=dark] { --bg:#1c1c1e; --surface:#2c2c2e; --sidebar:rgba(32,32,35
 html[data-theme=light] { --accent-ink:var(--accent); --bg:#f6f7f9; --surface:#fff; --sidebar:rgba(241,243,246,.88); --field:#f2f4f7; --node:#f5f6f8; --text:#20242b; --muted:#596372; --faint:#737c8a; --line:rgba(32,36,43,.09); --hover:rgba(32,36,43,.05); --press:rgba(32,36,43,.09); --accent:#155dbb; --accent-soft:rgba(21,93,187,.09); --on-accent:#fff; --flow:rgba(21,93,187,.38); --ok:#247746; --ok-soft:rgba(36,119,70,.09); --warn:#9a5a08; --warn-soft:rgba(154,90,8,.09); --err:#c03334; --err-soft:rgba(192,51,52,.08); --shadow:0 24px 80px rgba(0,0,0,.2); --card-shadow:0 1px 2px rgba(0,0,0,.04); --old:#8a919c; --cb-s:55%; --cb-l:42%; --cb-a:.72; --tip-shadow:0 8px 28px rgba(0,0,0,.16); --okbar:rgba(36,119,70,.42); --strip:#f7f7f9; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; height: 100%; max-width: 100%; overflow-x: clip; }
 body { background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { border: 0; border-radius: var(--r-ctl); background: var(--field); min-height: 32px; padding: 6px 12px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; line-height: 1.4; transition: background 120ms, color 120ms, opacity 120ms; }
@@ -97,13 +97,13 @@ h3 { font-size: 14px; font-weight: 600; }
 .search input { min-width: 0; width: 100%; background: transparent; border: 0; outline: none; font-size: 12px; padding: 0; }
 .search input::-webkit-search-cancel-button { display: none; }
 .search:focus-within { box-shadow: 0 0 0 2px var(--accent); }
-.services-disclosure { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.services-disclosure > summary { cursor: pointer; color: var(--muted); font-size: 11px; font-weight: 600; padding: 2px 10px 6px; list-style: none; display: flex; align-items: center; gap: 6px; user-select: none; }
+.services-disclosure { display: flex; flex-direction: column; min-height: 0; flex: 1 1 0; overflow: hidden; }
+.services-disclosure > summary { flex: none; cursor: pointer; color: var(--muted); font-size: 11px; font-weight: 600; padding: 2px 10px 6px; list-style: none; display: flex; align-items: center; gap: 6px; user-select: none; }
 .services-disclosure > summary::-webkit-details-marker { display: none; }
 .services-disclosure > summary::before { content: ""; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform 120ms; margin: 0 2px 0 1px; }
 .services-disclosure[open] > summary::before { transform: rotate(45deg) translate(-1px,-1px); }
 .services-disclosure:not([open]) { flex: none; }
-.service-list { overflow: auto; min-height: 0; padding: 0 0 8px; }
+.service-list { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; min-height: 0; padding: 0 0 8px; }
 .service-item { padding: 8px 10px; min-height: 52px; }
 .service-item .service-icon { background: var(--surface); box-shadow: var(--card-shadow); }
 .service-item .service-text { min-width: 0; flex: 1; }
@@ -111,11 +111,18 @@ h3 { font-size: 14px; font-weight: 600; }
 .service-item small { font-size: 12px; color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
 .service-item .dot { margin-right: 2px; }
 .service-list > .empty { padding: 16px 10px; font-size: 12px; text-align: left; }
-.sidebar-add { margin-top: 4px; }
+.sidebar-add { margin-top: 4px; flex-shrink: 0; }
+.brand, .sidebar .search, .sidebar #dashboardButton, .sidebar-foot { flex-shrink: 0; }
+@media (max-height: 420px) and (min-width: 761px) {
+  .sidebar { padding-top: 8px; padding-bottom: 8px; }
+  .brand { padding-bottom: 8px; }
+  .sidebar .brand-mark { width: 26px; height: 26px; }
+  .sidebar .search { margin: 4px 0 8px; height: 28px; }
+}
 .sidebar-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
 
 /* ---------- Workspace ---------- */
-.workspace { min-width: 0; overflow: auto; }
+.workspace { min-width: 0; overflow-x: auto; overflow-y: auto; }
 .toolbar { min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 var(--pad-x); position: sticky; top: 0; z-index: 3; background: var(--bg); }
 .toolbar .sidebar-toggle { margin-left: -6px; }
 .breadcrumb { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -285,6 +292,14 @@ button.pstrip-collapsed:hover { background: var(--hover); }
 .flow-section { margin-top: 36px; }
 .flow-color { margin-right: 4px; }
 .flow-canvas { position: relative; background: var(--surface); border-radius: var(--r-card); padding: 16px 20px 0; box-shadow: var(--card-shadow); }
+.flow-scroll { max-width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: pan-x pan-y; border-radius: var(--r-card); }
+.flow-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.flow-scroll > .flow-canvas { width: 100%; min-width: var(--flow-min-w, 540px); }
+.flow-table-wrap { max-width: 100%; overflow-x: auto; }
+@media (max-width: 680px) {
+  .flow-table-wrap > .flow-table { min-width: 540px; }
+  .section-heading { row-gap: 8px; }
+}
 .flow-columns { display: grid; justify-content: space-between; column-gap: 24px; position: relative; z-index: 1; padding-bottom: 16px; pointer-events: none; }
 .flow-col { display: flex; flex-direction: column; min-width: 0; }
 .flow-col-head { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--muted); height: 20px; margin-bottom: 8px; padding-left: 2px; white-space: nowrap; }
@@ -609,8 +624,7 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
   .breadcrumb { display: none; }
   .toolbar #openYaml, .toolbar #reload { font-size: 12px; padding: 4px 8px; }
   .content { padding: 8px 20px 32px; }
-  .ov-row-main { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
-  .ov-row-pref { flex-direction: column; align-items: flex-start; gap: 2px; }
+
   .ov-row-detail { padding: 4px 16px 14px; }
   .svc-split, .svc-split.has-master { grid-template-columns: minmax(0,1fr); }
   .svc-split.has-master .svc-detail-pane { grid-column: 1; grid-row: auto; }
@@ -633,9 +647,6 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
   .form-body { padding: 0 16px 20px; }
   .dialog-foot { padding: 12px 16px; }
   .bottom-drawer:not([hidden]) { position: fixed; inset: 20px 0 0; z-index: 8; height: auto !important; border-radius: var(--r-card) var(--r-card) 0 0; }
-  .flow-canvas { display: none; }
-  .dash-flow-section { display: none; }
-  .flow-tip { display: none; }
   .rule-row-head { display: none; }
   .rule-row { grid-template-columns: 1fr 1fr; }
   .rule-row input.pattern, .rule-row input.note { grid-column: 1 / -1; }
@@ -654,14 +665,15 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
 .ov-summary { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; margin: 4px 0 20px; color: var(--muted); font-size: 13px; }
 .ov-summary b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ov-toolbar-note { font-size: 12px; color: var(--muted); }
-.ov-list { display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--card-shadow); overflow: hidden; }
+.ov-list { display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--card-shadow); overflow: hidden; container-type: inline-size; container-name: ovlist; }
 #settingsSave[hidden], #settingsAdvancedToggle[hidden], #settingsResetSection[hidden], #settingsResult[hidden] { display: none !important; }
 #settingsPage.settings-appearance-only #settingsSave, #settingsPage.settings-appearance-only #settingsAdvancedToggle, #settingsPage.settings-appearance-only #settingsResetSection, #settingsPage.settings-appearance-only #settingsResult { display: none !important; }
 .svc-master[hidden] { display: none !important; }
 .ov-row { border-bottom: 1px solid var(--line); }
-.ov-row-line { display: flex; align-items: center; gap: 16px; padding: 10px 20px; min-width: 0; }
+.ov-row:last-child { border-bottom: 0; }
+.ov-row-line { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; column-gap: 12px; padding: 10px 20px; min-width: 0; }
 .ov-row-line:hover { background: var(--hover); }
-.ov-row-main { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(110px,1.05fr) minmax(120px,1.05fr) minmax(150px,1.25fr); align-items: center; gap: 8px 20px; padding: 6px 10px; margin-left: -10px; background: transparent; text-align: left; border-radius: var(--r-ctl); white-space: normal; min-height: 44px; }
+.ov-row-main { width: 100%; justify-content: stretch; justify-items: stretch; min-width: 0; display: grid; grid-template-columns: minmax(0,1.05fr) minmax(0,1fr) minmax(0,1.15fr); align-items: center; gap: 8px 16px; padding: 6px 8px; margin-left: -8px; background: transparent; text-align: left; border-radius: var(--r-ctl); white-space: normal; min-height: 44px; }
 .ov-row-main:hover { background: transparent; }
 .ov-row-main:focus-visible { background: var(--hover); }
 .ov-row.open .ov-row-main { background: var(--hover); }
@@ -670,18 +682,19 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
 .ov-row-id small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-row-pref { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; color: var(--text); }
 .ov-row-pref small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ov-row-res { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ov-row-res { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; }
 .ov-row-res b { color: var(--text); font-weight: 600; }
 .ov-row-res .bad { color: var(--err); font-weight: 600; }
-.ov-row-note { display: block; max-width: 230px; font-size: 12.5px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.ov-row-note { display: block; min-width: 0; max-width: 150px; flex: 0 1 auto; font-size: 12.5px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ov-row-note.attn { color: var(--warn); font-weight: 500; }
 .ov-row-note.bad { color: var(--err); font-weight: 500; }
 #ovCollection .ov-open-btn { background: var(--field); color: var(--text); border-radius: var(--r-ctl); min-height: 30px; padding: 4px 12px; font-size: 13px; font-weight: 500; flex: none; }
 #ovCollection .ov-open-btn:hover { background: var(--press); }
-.ov-row-side { display: flex; align-items: center; gap: 12px; flex: none; min-width: 0; }
-.ov-order-tools { display: flex; gap: 2px; flex: none; }
+.ov-row-side { grid-column: 2; justify-self: end; display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 8px; flex: none; min-width: 0; }
+.ov-order-tools { display: flex; flex: none; gap: 2px; }
 .ov-order-tools button { width: 28px; min-height: 28px; }
 .ov-expand { min-height: 28px; padding: 3px 10px; font-size: 12.5px; }
+
 .ov-row-detail { grid-column: 1 / -1; grid-row: 2; padding: 4px 20px 18px; background: var(--surface); border-top: 1px dashed var(--line); }
 .ov-mini-routes { display: flex; flex-direction: column; margin: 8px 0 12px; }
 .ov-mini-route { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
@@ -713,11 +726,6 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
 .svc-detail-pane { min-width: 0; }
 .back-to-overview { margin-bottom: 10px; margin-left: -10px; }
 @media (max-width: 960px) {
-  .ov-row-line { flex-wrap: wrap; gap: 4px 12px; padding: 10px 16px; }
-  .ov-row-main { flex: 1 1 100%; grid-template-columns: minmax(0,1fr) minmax(0,1fr); margin-left: -6px; padding: 4px 6px; }
-  .ov-row-res { grid-column: 1 / -1; }
-  .ov-row-side { width: 100%; justify-content: space-between; }
-  .ov-row-note { text-align: left; max-width: 100%; }
   .svc-split.has-master { grid-template-columns: 180px minmax(0,1fr); gap: 16px; }
 }
 
@@ -963,6 +971,35 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
 @media (prefers-reduced-motion: reduce) {
   .lg-tf-dialog *, .lg-tf-card *, .lg-tf-section * { transition: none !important; animation: none !important; }
 }
+
+/* Row layout adapts to actual .ov-list container width (handles open left sidebar on mid-size windows) */
+@container ovlist (max-width: 780px) {
+  .ov-row-line { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px 16px; }
+  .ov-row-main { flex: 1 1 100%; width: auto; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); margin-left: -6px; padding: 4px 6px; }
+  .ov-row-id { grid-column: 1; grid-row: 1; }
+  .ov-row-pref { grid-column: 2; grid-row: 1; flex-direction: column; align-items: flex-start; }
+  .ov-row-res { grid-column: 1 / -1; grid-row: 2; }
+  .ov-row-side { width: 100%; justify-content: flex-start; gap: 8px; }
+  .ov-row-note { text-align: left; max-width: none; flex: 1 1 auto; margin-right: auto; }
+  .ov-row-side .ov-order-tools { order: 2; flex: none; }
+  .ov-row-side .ov-open-btn { order: 3; flex: none; }
+}
+@supports not (container-type: inline-size) {
+  @media (max-width: 980px) {
+    .ov-row-line { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px 16px; }
+    .ov-row-main { flex: 1 1 100%; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+    .ov-row-res { grid-column: 1 / -1; }
+    .ov-row-side { width: 100%; justify-content: flex-start; }
+    .ov-row-note { text-align: left; max-width: none; flex: 1 1 auto; margin-right: auto; }
+  }
+}
+.flow-scroll-wrap { position: relative; max-width: 100%; min-width: 0; }
+.flow-scroll-hint { display: none; font-size: 12px; color: var(--muted); text-align: right; margin: 0 2px 4px; user-select: none; }
+@media (max-width: 680px) {
+  .flow-scroll-hint { display: block; }
+  .flow-scroll { scrollbar-width: thin; }
+}
+
 </style>
 </head>
 <body>
@@ -1300,7 +1337,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         const mark = make("span", "service-icon"); mark.append(icon("server")); const text = make("span", "service-text"), name = make("strong", null, g.name), sub = make("small"), dot = make("span", "dot"); text.append(name, sub); b.append(mark, text, dot);
         r = { b, sub, dot }; serviceRows.set(g.name, r); root.append(b);
       }
-      const orderIndex = list.findIndex(item => item.name === g.name); if (root.children[orderIndex] !== r.b && !root.contains(document.activeElement)) root.insertBefore(r.b,root.children[orderIndex] || null); r.b.draggable = panelSort === "config" && canWriteConfig() && !$("search").value && !mutationBusy && !cfgDirty;
+      const orderIndex = list.findIndex(item => item.name === g.name); if (root.children[orderIndex] !== r.b && !root.contains(document.activeElement)) root.insertBefore(r.b,root.children[orderIndex] || null); r.b.draggable = isOrderAdjusting() && panelSort === "config" && canWriteConfig() && !$("search").value && !mutationBusy && !cfgDirty;
       const svcSelected = !dashboard && !settingsView && selected === g.name;
       r.b.classList.toggle("selected", svcSelected); if (svcSelected) r.b.setAttribute("aria-current", "true"); else r.b.removeAttribute("aria-current");
       setText(r.sub, g.active ? "默认首选 · " + g.active : "暂无可用线路");
@@ -1312,16 +1349,21 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     root.querySelector(".empty")?.remove(); if (!visible) root.append(make("div", "empty", term ? "未找到服务" : "暂无服务"));
     syncStagedBar();
   }
+  function isOrderAdjusting() { return !!(orderAdjustMode || (stagedOrder && stagedOrder.length)); }
+  function cancelOrderAdjust() {
+    stagedOrder = null; dragSnapshot = null; orderAdjustMode = false;
+    renderServices(); renderDetail();
+  }
   function syncStagedBar() {
     const bar = $("stagedOrderBar"); if (!bar) return;
-    const active = !!(stagedOrder && stagedOrder.length && !dashboard);
-    // On dashboard renderDashboard also shows a staged bar inside its summary area? Keep one global bar.
-    const show = !!(stagedOrder && stagedOrder.length);
+    const hasStaged = !!(stagedOrder && stagedOrder.length);
+    const show = isOrderAdjusting();
     bar.hidden = !show;
     if (show) {
-      $("stagedOrderSave").disabled = !canWriteConfig() || mutationBusy || cfgDirty;
+      setText($("stagedOrderText"), hasStaged ? "有未保存的服务顺序调整（仅本窗口预览）" : "正在调整共享服务顺序（调整后在此保存或放弃）");
+      $("stagedOrderSave").disabled = !hasStaged || !canWriteConfig() || mutationBusy || cfgDirty;
       $("stagedOrderSave").onclick = () => commitStagedServiceOrder();
-      $("stagedOrderCancel").onclick = () => { stagedOrder = null; dragSnapshot = null; renderServices(); renderDetail(); };
+      $("stagedOrderCancel").onclick = () => cancelOrderAdjust();
     }
   }
   const settingsParking=make("div");settingsParking.hidden=true;document.body.append(settingsParking);
@@ -2124,26 +2166,21 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     select.title = "三种查看排序都只影响当前浏览器，不写配置文件";
     select.onchange = () => { panelSort = select.value; preferences.write("sort", panelSort); renderServices(); dashOvSig = ""; dashHeadSig = ""; renderDashboard(); };
     const sortLabel = make("label", null, "排序"); sortLabel.htmlFor = "serviceSort";
-    const writeSort = button("调整共享顺序", "quiet small", () => {
-      if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再保存服务顺序。", true); return; }
+    const writeSort = button(orderAdjustMode ? "退出调整" : "调整共享顺序", "quiet small", () => {
+      if (orderAdjustMode) { cancelOrderAdjust(); return; }
+      if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再调整服务顺序。", true); return; }
       confirmDialog({
         title: "手动调整共享服务顺序",
-        copy: "其他使用配置顺序的窗口也会按此排列。平时切换「配置顺序 / 最近调用 / 请求量」只看当前浏览器，不会写配置。",
+        copy: "调整后只在当前窗口预览，确认保存前不影响其他窗口；平时切换「配置顺序 / 最近调用 / 请求量」只看当前浏览器，不会写配置。",
         okText: "开始调整", danger: false,
-        onOk: async () => { orderAdjustMode = true; panelSort = "config"; preferences.write("sort", "config"); renderServices(); dashOvSig = ""; dashHeadSig = ""; renderDashboard(); notice("调整顺序只在当前窗口预览，确认后点顶部「保存服务顺序」写入"); }
+        onOk: async () => { orderAdjustMode = true; panelSort = "config"; preferences.write("sort", "config"); renderServices(); dashOvSig = ""; dashHeadSig = ""; renderDashboard(); }
       });
     });
     writeSort.id = "editSharedOrder";
-    const adjustBtn = button("调整顺序", "quiet small", () => {
-      if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再调整顺序。", true); return; }
-      orderAdjustMode = !orderAdjustMode;
-      if (orderAdjustMode) { panelSort = "config"; preferences.write("sort", "config"); }
-      renderServices(); dashOvSig = ""; dashHeadSig = ""; renderDashboard();
-    });
-    adjustBtn.id = "toggleOrderAdjust"; adjustBtn.title = "进入或退出顺序调整模式（只改本窗口预览，保存后才写入）";
+    writeSort.disabled = !canWriteConfig() || mutationBusy || cfgDirty;
+    writeSort.dataset.fkey = "shared-order-btn";
     const addBtn = button("添加服务", "primary small", () => openQuickService()); addBtn.id = "ovAddService";
-    controls.append(sortLabel, select, adjustBtn, writeSort, addBtn);
-    dashNodes.adjustBtn = adjustBtn;
+    controls.append(sortLabel, select, writeSort, addBtn);
     head.append(styleSwitch, controls);
     const summary = make("div", "ov-summary"); summary.id = "ovSummary";
     const attnSlot = make("div", "ov-attention-slot"); attnSlot.id = "ovAttentionSlot";
@@ -2163,9 +2200,10 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       dashHeadSig = headSig;
       dashNodes.styleSwitch.querySelectorAll("button").forEach(b => { const on = b.dataset.layout === overviewLayout; b.setAttribute("aria-pressed", String(on)); b.classList.toggle("active", on); });
       dashNodes.select.value = panelSort; dashNodes.select.disabled = !connected || mutationBusy;
-      dashNodes.writeSort.disabled = !canWriteConfig() || mutationBusy;
+      dashNodes.writeSort.disabled = !canWriteConfig() || mutationBusy || cfgDirty;
+      dashNodes.writeSort.textContent = orderAdjustMode ? "退出调整" : "调整共享顺序";
+      dashNodes.writeSort.setAttribute("aria-pressed", String(!!orderAdjustMode));
       dashNodes.addBtn.disabled = !connected || mutationBusy;
-      if (dashNodes.adjustBtn) { dashNodes.adjustBtn.textContent = orderAdjustMode ? "退出调整" : "调整顺序"; dashNodes.adjustBtn.setAttribute("aria-pressed", String(orderAdjustMode)); }
     }
     const summarySig = JSON.stringify([items.length, lastStats?.line_count, items.reduce((n, it) => n + it.ups.length, 0)]);
     if (dashNodes.summary.dataset.sig !== summarySig) {
@@ -2244,8 +2282,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       note.classList.toggle("attn", !!issues.length && !issues.some(i => i.dot === "unhealthy"));
       const detailBtn = button("详情", "ov-open-btn", e => { e?.stopPropagation?.(); selectView(g.name); }, "查看服务详情 " + g.name);
       detailBtn.dataset.fkey = "open:" + g.name;
-      side.append(note, detailBtn);
-      if (orderAdjustMode && panelSort === "config") {
+      side.append(note);
+      if (isOrderAdjusting() && panelSort === "config") {
         const ord = stagedOrder?.length ? stagedOrder : list.map(x => x.name), oi = ord.indexOf(g.name);
         const tools = make("div", "ov-order-tools");
         const up = iconButton("up", "服务上移 " + g.name, () => moveServiceUpDown(g, list, -1)), down = iconButton("down", "服务下移 " + g.name, () => moveServiceUpDown(g, list, 1));
@@ -2253,6 +2291,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         up.disabled = oi <= 0 || mutationBusy || !canWriteConfig() || cfgDirty; down.disabled = oi < 0 || oi >= ord.length - 1 || mutationBusy || !canWriteConfig() || cfgDirty;
         tools.append(up, down); side.append(tools);
       }
+      side.append(detailBtn);
       line.append(main, side);
       row.append(line);
       if (open) row.append(buildOverviewRowDetail(g, ups, sum));
@@ -2300,7 +2339,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       if (Array.isArray(g.request_buckets) && g.request_buckets.length) { const tr = make("div", "trend"), sp = spark(g.request_buckets, 60, "近 60 分钟"); tr.append(make("span", null, "近 60 分钟"), sp.el, make("span", null, sp.bad ? `${sp.ok + sp.bad} 次 · 失败 ${sp.bad}` : `${sp.ok} 次`)); card.append(tr); }
       const tools = make("div", "route-bottom"), viewBtn = button("查看线路", null, () => selectView(g.name));
       viewBtn.dataset.fkey = "card-view:" + g.name; tools.append(viewBtn, make("span", "spacer"));
-      if (orderAdjustMode && panelSort === "config") {
+      if (isOrderAdjusting() && panelSort === "config") {
         const ord = stagedOrder?.length ? stagedOrder : list.map(x => x.name), oi = ord.indexOf(g.name);
         const up = iconButton("up", "服务上移 " + g.name, () => moveServiceUpDown(g, list, -1)), down = iconButton("down", "服务下移 " + g.name, () => moveServiceUpDown(g, list, 1));
         up.dataset.fkey = "card-up:" + g.name; down.dataset.fkey = "card-down:" + g.name;
@@ -2421,7 +2460,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   // cards over one SVG layer. Hover only toggles classes, so it never fights the 2 s
   // poll; clicks that change the picture redraw from state kept outside the DOM.
   const FLOW_MAX_CALLERS = 7, DASH_MAX_CALLERS = 5, GLOBAL_MAX_SERVICES = 8, GLOBAL_MAX_LINES = 10;
-  const FLOW_FRESH_MS = 3000, FLOW_RECENT_MS = 15 * 60e3, FLOW_DOTS_MAX = 30, MORE = "\u0000more";
+  const FLOW_FRESH_MS = 3000, FLOW_RECENT_MS = 15 * 60e3, FLOW_DOTS_MAX = 30, MORE = "\u0000more", FLOW_NARROW_MAX_PX = 680;
+  const isFlowNarrow = () => (typeof innerWidth === "number" ? innerWidth : 1200) <= FLOW_NARROW_MAX_PX; // Matches CSS max-width: 680px exactly
   // Panel-only preferences (localStorage "linkgate.<key>"). Values are enums so later
   // versions can add options without migrating: flowMode graph|table, flowColorBy
   // status|caller, dashFlowView global|services. Unknown values fall back to the default.
@@ -2826,11 +2866,19 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   // Keep the same DOM targets across a press and while a second click can still arrive.
   window.addEventListener("pointerup", () => setTimeout(() => flowViews.forEach(v => { v.pressing = false; if (v.dirty && !v.clickTimer) { v.dirty = false; v.redraw?.(); } })), true);
   window.addEventListener("pointercancel", () => flowViews.forEach(v => { v.pressing = false; }), true);
-  function mountFlow(host, v, build) {
+  function flowScrollerFor(canvas, minW) {
+    const wrap = make("div", "flow-scroll-wrap");
+    const hint = make("span", "flow-scroll-hint", "左右滑动 ›"); hint.setAttribute("aria-hidden", "true");
+    const sc = make("div", "flow-scroll"); sc.tabIndex = 0; sc.setAttribute("role", "region"); sc.setAttribute("aria-label", "桑基图（可左右滑动查看）");
+    sc.style.setProperty("--flow-min-w", (minW || 540) + "px"); sc.append(canvas);
+    wrap.append(hint, sc);
+    return wrap;
+  }
+  function mountFlow(host, v, build, minW) {
     if (v.pressing || v.clickTimer) { v.dirty = true; return false; }
     v.dirty = false;
     const activeId = host.contains(document.activeElement) ? document.activeElement.closest?.(".flow-node")?.dataset.id : null;
-    const canvas = build(); host.replaceChildren(canvas); canvas.paint(); canvas.restore(activeId); return true;
+    const canvas = build(); host.replaceChildren(flowScrollerFor(canvas, minW)); canvas.paint(); canvas.restore(activeId); return true;
   }
   function currentFlowView() {
     if (settingsView) return null;
@@ -2862,7 +2910,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const v = flowView("svc:" + g.name);
     if (!root.firstChild) {
       const heading = make("div", "section-heading"), seg = make("div", "segmented"), color = colorToggle(); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "调用方视图");
-      [["graph", "汇聚图"], ["table", "表格"]].forEach(([mode, text]) => { const b = button(text, null, () => { if (flowPrefs.mode === mode) return; flowPrefs.mode = mode; preferences.write("flowMode", mode); v.sig = ""; renderFlow(currentGroup(), lastStats?.groups?.find(s => s.name === selected)); }); b.dataset.mode = mode; seg.append(b); });
+      [["graph", "汇聚图"], ["table", "表格"]].forEach(([mode, text]) => { const b = button(text, null, () => { detailFlowViewChoice = mode; if (flowPrefs.mode !== mode) { flowPrefs.mode = mode; preferences.write("flowMode", mode); } v.sig = ""; renderFlow(currentGroup(), lastStats?.groups?.find(s => s.name === selected)); }); b.dataset.mode = mode; seg.append(b); });
       heading.append(make("h2", null, "调用方 → 线路"), make("span", "caption", "谁在用这个服务；故障时谁受影响"), make("span", "spacer"), color, seg);
       const hint = make("p", "section-hint"), body = make("div"); root.append(heading, hint, body); Object.assign(root, { seg, color, hint, body });
       v.sig = "";
@@ -2870,8 +2918,9 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     }
     v.redraw = () => { v.sig = ""; const cur = currentGroup(); if (cur?.name === g.name) renderFlow(cur, lastStats?.groups?.find(s => s.name === g.name)); };
     const ups=g.upstreams||[];
-    const narrow = innerWidth < 680, table = flowPrefs.mode === "table" || narrow, rules = rulesFor(g).length;
-    root.seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === flowPrefs.mode)));
+    const narrow = isFlowNarrow(), table = narrow ? detailFlowViewChoice !== "graph" : flowPrefs.mode === "table", rules = rulesFor(g).length;
+    const effectiveMode = table ? "table" : "graph";
+    root.seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === effectiveMode)));
     root.color.hidden = table;
     const m = serviceFlowModel(g, st, v, FLOW_MAX_CALLERS), sig = JSON.stringify([m.sig, table, flowPrefs.color, rules, reduceMotion()]);
     if (sig === v.sig && root.body.firstChild) return;
@@ -2895,15 +2944,16 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (mountFlow(root.body, v, () => flowCanvas(m, v, { widths: ["minmax(0,240px)", "minmax(0,240px)"], legend: true, detail: true, pins: !!rules,
       hint: "悬停 = 预览 · 单击节点 = 锁定 · 双击线路 = 定位卡片 · 点连线 = 看详情 · ",
       hintFor: n => !n.line ? "点击锁定 · 再点取消" : `换出 ${ups.find(u => u.name === n.line)?.failovers_out || 0} · 备用选中 ${ups.find(u => u.name === n.line)?.selected_as_backup || 0}\n单击锁定 · 双击或按 Enter 定位线路卡片`,
-      jumpFor: n => n.line ? () => flashRoute(n.line) : null }))) v.sig = sig;
+      jumpFor: n => n.line ? () => flashRoute(n.line) : null }), 540)) v.sig = sig;
   }
-  let lastNarrowMode = innerWidth < 680, lastShellNarrow = (typeof innerWidth === "number" ? innerWidth : 1280) <= 760;
+  let detailFlowViewChoice = null, lastNarrowMode = isFlowNarrow(), lastShellNarrow = (typeof innerWidth === "number" ? innerWidth : 1280) <= 760;
   window.addEventListener("resize", () => {
     syncNarrowChrome();
     renderSvcMaster(currentGroup());
     const shellNarrow = (typeof innerWidth === "number" ? innerWidth : 1280) <= 760;
-    const narrow = innerWidth < 680, crossed = narrow !== lastNarrowMode || shellNarrow !== lastShellNarrow;
+    const narrow = isFlowNarrow(), crossedNarrow = narrow !== lastNarrowMode, crossed = crossedNarrow || shellNarrow !== lastShellNarrow;
     lastNarrowMode = narrow; lastShellNarrow = shellNarrow;
+    if (crossedNarrow) detailFlowViewChoice = null;
     if (crossed && !dashboard && !settingsView) { const v = flowViews.get("svc:" + selected); if (v) v.sig = ""; renderDetail(); }
     else if (!dashboard && !settingsView) { const v = flowViews.get("svc:" + selected); if (v) v.canvas?.paint?.(); }
   });
@@ -2940,7 +2990,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (mountFlow(body, v, () => flowCanvas(m, v, { compact: true, widths: ["minmax(0,210px)", "minmax(0,180px)", "minmax(0,210px)"], legend: true, detail: true,
       hint: "悬停 = 预览 · 单击节点 = 锁定 · 双击服务或线路 = 跳转 · 点连线 = 看详情 · ",
       hintFor: n => n.type === "caller" || n.merged ? "点击锁定 · 再点取消" : "单击锁定 · 双击或按 Enter " + (n.virtual ? "进入服务页查看结果未知详情" : n.line ? "进入服务页并定位线路" : "进入服务页"),
-      jumpFor: n => n.type !== "caller" && !n.merged ? () => openRoute(n.svc, n.line) : null }))) v.sig = sig;
+      jumpFor: n => n.type !== "caller" && !n.merged ? () => openRoute(n.svc, n.line) : null }), 660)) v.sig = sig;
   }
   function renderMiniFlows() {
     const body = dashFlow.body;
@@ -2969,7 +3019,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       v.sig = sig;
       const open = () => { selectView(g.name); return true; };
       entry.canvas = flowCanvas(m, v, { compact: true, widths: ["minmax(0,min(220px,46%))", "minmax(0,min(190px,40%))"], hintFor: () => "点击查看服务", onNode: open, onPath: open });
-      entry.body.replaceChildren(entry.canvas); pending.push(entry.canvas);
+      entry.body.replaceChildren(flowScrollerFor(entry.canvas, 460)); pending.push(entry.canvas);
     });
     dashFlow.mini.forEach((entry, name) => { if (!seen.has(name)) { entry.card.remove(); dashFlow.mini.delete(name); } });
     if (pending.length) pending.map(c => c.measure()).forEach(draw => draw && draw());
@@ -4682,6 +4732,9 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       tls_verification_unsupported: { label: "服务器身份校验设置不支持自动迁移", hint: "原线路关闭了服务器身份校验，导入不会带入该设置。请跳过此服务并修复服务端证书，或在本机手动配置。" },
       host_override_unsupported: { label: "Host 或证书名称覆盖不支持自动迁移", hint: "原线路设置了主机头或证书名称覆盖，无法自动迁移。请跳过此服务，或在本机手动重建并配置。" },
       custom_kind_unsupported: { label: "自定义通道类型不支持自动迁移", hint: "该线路使用了自定义通道标签，无法保证相同转发策略。请跳过此服务，或在本机手动重建。" },
+    custom_probe_policy_unsupported: { label: "模板不支持自定义探测超时", hint: "模板只能按固定规则检查线路，套不上你的自定义探测超时，导入会改变健康检查。可重选其他服务，或手动改选本人迁移再试。" },
+    custom_service_policy_unsupported: { label: "模板不支持这项服务超时设置", hint: "服务的超时设置超出了模板的固定规则，导入时会被拦下。可重选排除此服务，或手动改选本人迁移再试。" },
+    custom_route_policy_unsupported: { label: "模板不支持这项线路规则", hint: "线路规则超出了模板的固定规则，导入时会被拦下。可重选排除此服务，或手动改选本人迁移再试。" },
       probe_method_unsupported: { label: "探针请求方法不支持自动迁移", hint: "原线路的探针方法不在自动迁移支持范围内。请跳过此服务，或在本机手动重建并配置探针。" },
       url_parts_unsupported: { label: "原目标地址包含无法安全迁移的部分", hint: "原地址含有无法自动剥离的复杂部分。请跳过此服务并在本机手动重建，或仅在下方补录干净的协议与主机地址（以预览通过为准）。" },
       probe_expect_status_conflict: { label: "探针期望状态码与本机设置不一致", hint: "直接迁移会改变原线路的健康判定标准。请跳过此服务并在本机手动重建，或调整后重新预览。" },
@@ -5274,6 +5327,40 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       };
     }
 
+// 导出交浏览器前的可用性检查：blocking:true（或需手动重建的复杂项）才算阻断；
+// url_required、strip_prefix_required、probe_path_required 等普通补录项不阻断导出。
+function analyzeExportGuard(fileObj, selectedNames) {
+  const svcs = Array.isArray(fileObj && fileObj.services) ? fileObj.services : [];
+  const names = Array.isArray(selectedNames) ? selectedNames : [];
+  const items = svcs.map((svc, i) => {
+    const reqs = Array.isArray(svc && svc.requirements) ? svc.requirements : [];
+    const blockReqs = reqs.filter(q => q && (q.blocking === true || isManualOnlyReq(q)));
+    const byCode = new Map();
+    for (const q of blockReqs) {
+      const arr = byCode.get(q.code) || [];
+      arr.push(q);
+      byCode.set(q.code, arr);
+    }
+    const reasons = [];
+    for (const [code, list] of byCode) {
+      const info = codeInfo(code);
+      const routeSet = new Set(list.map(q => q.route_id).filter(Boolean));
+      const scopeTag = routeSet.size > 1 ? "（涉及 " + routeSet.size + " 条线路）" : "";
+      reasons.push({ code, text: info.label + scopeTag + "：" + info.hint });
+    }
+    let label = "文件第 " + (i + 1) + " 项（编号 " + String((svc && svc.id) || "未知") + "）";
+    if (svc && typeof svc.name === "string" && svc.name) label = "「" + svc.name + "」";
+    else if (svcs.length === 1 && names.length === 1) label = "「" + names[0] + "」";
+    return { label, routeCount: Array.isArray(svc && svc.routes) ? svc.routes.length : 0, autoOk: reasons.length === 0, reasons };
+  });
+  const okItems = items.filter(i => i.autoOk), blockedItems = items.filter(i => !i.autoOk);
+  return {
+    items, okItems, blockedItems,
+    allBlocked: items.length > 0 && blockedItems.length === items.length,
+    hasPartial: okItems.length > 0 && blockedItems.length > 0
+  };
+}
+
     // ---------------- 界面实例 ----------------
 
     function createTransferUI(env) {
@@ -5426,11 +5513,13 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
           gen: 0,
           snapGen: 0,
           resultName: "",
+          guardInfo: null,
+          pendingFile: null,
           error: null
         };
         const ui = makeDialog("lgTfExportDialog", "导出服务配置", "按服务生成迁移文件，不会修改配置，也不会连接目标地址。", () => closeExportNow());
         exportDlg = Object.assign({}, ui, { state: st, render });
-        ui.dlg.addEventListener("close", () => { st.gen++; st.snapGen++; st.busy = false; });
+        ui.dlg.addEventListener("close", () => { st.gen++; st.snapGen++; st.busy = false; st.pendingFile = null; st.guardInfo = null; });
 
         function applySnapshot(snap) {
           if (!snap || !snap.revision) {
@@ -5478,10 +5567,11 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
 
           const steps = h("div", "lg-tf-steps");
           const order = ["choose", "confirm", "done"];
-          const labels = { choose: "1. 选择范围与模式", confirm: "2. 确认导出内容", done: "3. 下载完成" };
-          const curIdx = order.indexOf(st.step);
+          const labels = { choose: "1. 选择范围与模式", confirm: "2. 确认导出内容", done: "3. 交给浏览器" };
+          const activeKey = st.step === "guard" ? "confirm" : st.step;
+          const curIdx = order.indexOf(activeKey);
           order.forEach((k, idx) => {
-            steps.append(h("span", "lg-tf-step" + (k === st.step ? " active" : idx < curIdx ? " done" : ""), labels[k]));
+            steps.append(h("span", "lg-tf-step" + (k === activeKey ? " active" : idx < curIdx ? " done" : ""), labels[k]));
           });
           body.append(steps);
 
@@ -5496,15 +5586,84 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
 
           if (st.step === "done") {
             const box = h("div", "lg-tf-panel");
-            box.append(h("p", "lg-tf-panel-title", "迁移文件已生成并开始下载"));
+            box.id = "lgTfExportDonePanel";
+            box.append(h("p", "lg-tf-panel-title", "文件已交给浏览器"));
             if (st.resultName) box.append(h("p", "lg-tf-hint", "文件名：" + st.resultName));
+            box.append(h("p", "lg-tf-hint", "请在浏览器下载列表或下载目录确认文件已保存，面板无法确认最终下载结果。"));
             box.append(h("p", "lg-tf-hint", st.mode === "template"
               ? "模板模式：不含名称、端口与目标地址，对方导入时需补录。"
               : "本人迁移模式：按你确认勾选的项保留了信息，仍不含密钥、请求头与证书，请妥善保管。"));
             body.append(box);
+            status.textContent = "已交给浏览器";
             foot.append(status);
-            foot.append(btn("再导出一份", "", () => { if (!st.busy) { st.step = "choose"; st.error = null; render(); } }));
+            foot.append(btn("再导出一份", "", () => { if (!st.busy) { st.step = "choose"; st.error = null; st.pendingFile = null; st.guardInfo = null; render(); } }));
             foot.append(btn("完成", "primary", () => closeExportNow()));
+            return;
+          }
+
+          if (st.step === "guard") {
+            const g = st.guardInfo;
+            if (!g || !st.pendingFile) { st.step = "choose"; render(); return; }
+            const box = h("div", "lg-tf-panel");
+            box.id = "lgTfExportGuardSummary";
+            box.append(h("p", "lg-tf-panel-title", g.allBlocked ? "这些服务都不能自动导入，未下载" : "部分服务不能自动导入，尚未下载"));
+            box.append(h("p", "lg-tf-hint", g.allBlocked
+              ? "它们含有不能靠补录解决的配置，导入时会直接拦下，本次不下载文件。"
+              : "标为「不能自动导入」的服务即使写进文件，导入时也会被拦下或需跳过，不会静默生效。可先返回重选排除它们。"));
+            if (st.mode === "template") {
+              box.append(h("p", "lg-tf-hint", "也可以手动改选本人迁移再试：只切模式，不替你勾选名称、端口或地址；后台是否支持以导入预览为准。"));
+            }
+            body.append(box);
+
+            const list = h("div", "lg-tf-list");
+            list.id = "lgTfExportGuardList";
+            g.blockedItems.concat(g.okItems).forEach(it => {
+              const card = h("div", "lg-tf-item" + (it.autoOk ? "" : " invalid"));
+              card.dataset.autoOk = it.autoOk ? "1" : "0";
+              const head = h("div", "lg-tf-item-head");
+              head.append(h("span", "lg-tf-item-title", it.label));
+              head.append(h("span", "lg-tf-pill " + (it.autoOk ? "ok" : "warn"), it.autoOk ? "可补录后导入" : "不能自动导入"));
+              head.append(h("span", "lg-tf-pill", it.routeCount + " 条线路"));
+              card.append(head);
+              if (it.autoOk) {
+                if (!g.allBlocked) card.append(h("p", "lg-tf-hint", "只含名称、端口、目标地址等普通补录项，导入时按提示填写即可，不影响导入。"));
+              } else {
+                const ul = h("ul", "lg-tf-error-list");
+                it.reasons.forEach(r => ul.append(h("li", null, r.text)));
+                card.append(ul);
+              }
+              list.append(card);
+            });
+            body.append(list);
+
+            foot.append(status);
+            const backB = btn("返回重选服务", g.allBlocked ? "primary" : "", () => {
+              if (st.busy) return;
+              st.step = "choose"; st.error = null; st.guardInfo = null; st.pendingFile = null;
+              render();
+            });
+            backB.id = "lgTfGuardBackBtn";
+            foot.append(backB);
+            if (!g.allBlocked) {
+              const contB = btn("继续下载（含不能自动导入项）", "primary", () => {
+                if (st.step !== "guard" || st.busy || !st.pendingFile || !st.guardInfo || st.guardInfo.allBlocked) return;
+                deliverExportFile(st.pendingFile);
+              });
+              contB.id = "lgTfGuardContinueBtn";
+              foot.append(contB);
+            }
+            if (st.mode === "template") {
+              const persB = btn("手动改选本人迁移", "", () => {
+                if (st.busy) return;
+                st.mode = "personal"; st.step = "choose"; st.error = null; st.guardInfo = null; st.pendingFile = null;
+                render();
+              });
+              persB.id = "lgTfGuardPersonalBtn";
+              foot.append(persB);
+            }
+            const cancelB = btn("取消", "", () => closeExportNow());
+            foot.append(cancelB);
+            status.textContent = g.allBlocked ? "未下载" : "待确认是否下载";
             return;
           }
 
@@ -5717,21 +5876,35 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
           st.busy = false;
           const fileObj = resp && isPlainObject(resp.file) ? resp.file : null;
           try {
-            if (!fileObj || fileObj.format !== FORMAT || fileObj.version !== VERSION || !Array.isArray(fileObj.services)) {
-              throw new Error("后台返回的迁移文件不完整，未下载。请确认后台版本后重试。");
+            if (!fileObj || fileObj.format !== FORMAT || fileObj.version !== VERSION || !Array.isArray(fileObj.services) || !fileObj.services.length) {
+              throw new Error("后台返回的迁移文件不完整或为空，未下载。请确认后台版本后重试。");
             }
-            const text = JSON.stringify(fileObj, null, 2) + "\n";
-            const fileName = makeExportFilename(st.mode, fileObj.services.length);
-            triggerDownload(text, fileName);
-            st.resultName = fileName;
-            st.step = "done";
-            render();
+            const guard = analyzeExportGuard(fileObj, selectedNow);
+            if (guard.allBlocked || guard.hasPartial) {
+              st.pendingFile = fileObj;
+              st.guardInfo = guard;
+              st.step = "guard";
+              st.error = null;
+              render();
+              return;
+            }
+            deliverExportFile(fileObj);
           } catch (e) {
             st.error = e.message || String(e);
             render();
           }
         }
 
+        function deliverExportFile(fileObj) {
+          const text = JSON.stringify(fileObj, null, 2) + "\n";
+          const fileName = makeExportFilename(st.mode, fileObj.services.length);
+          triggerDownload(text, fileName);
+          st.pendingFile = null;
+          st.guardInfo = null;
+          st.resultName = fileName;
+          st.step = "done";
+          render();
+        }
         function triggerDownload(text, fileName) {
           if (downloadLinkHook) { downloadLinkHook(fileName, text, "application/json"); return; }
           if (!blobCtor || !urlApi || typeof urlApi.createObjectURL !== "function") throw new Error("当前环境不支持浏览器文件下载");

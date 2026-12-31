@@ -733,6 +733,11 @@ export async function goDashboard(env) {
   await env.waitFor(() => env.doc.getElementById("breadcrumb").textContent === "概览" && env.doc.querySelector(".dash-flow-section"), 2000);
   await env.settle(14);
 }
+function envSwitch(env, scope, mode) {
+  const btn = Array.from(scope.querySelectorAll(".segmented button")).find(b => b.dataset.mode === mode);
+  assert.ok(btn, "mode button missing: " + mode);
+  env.click(btn);
+}
 export function click(env, el, opts) { return env.click(el, opts); }
 
 // ---------------------------------------------------------------------------
@@ -1216,13 +1221,27 @@ test("图表/表格切换、窄屏强制表格、无请求空态", async () => {
   assert.equal(env.getPref("flowMode"), "graph");
   assert.equal(scope.querySelector(".flow-color").hidden, false);
 
-  // narrow viewport forces table even if preference says graph
+  // narrow viewport defaults to table without overwriting saved preference, and still lets user view & interact with graph
   const narrow = await bootPanel({ ...fixtureDetail(), width: 640, prefs: { flowMode: "graph" } });
   const nScope = await openService(narrow, "api");
-  assert.equal(narrow.doc.querySelector("#flowSection .flow-table") !== null, true, "narrow forces table");
-  assert.equal(flowCanvasIn(nScope), null, "narrow hides graph");
-  assert.equal(nScope.querySelector(".flow-color").hidden, true);
-  assert.equal(narrow.getPref("flowMode"), "graph", "narrow override does not overwrite saved preference");
+  assert.equal(narrow.doc.querySelector("#flowSection .flow-table") !== null, true, "narrow defaults to table");
+  assert.equal(flowCanvasIn(nScope), null, "table mode shows table instead of canvas");
+  assert.equal(nScope.querySelector(".flow-color").hidden, true, "color toggle hidden in table mode");
+  assert.equal(narrow.getPref("flowMode"), "graph", "narrow default table does not overwrite saved preference");
+  // Switch to graph explicitly on narrow -> graph renders inside inner horizontal scroller with interactions & color toggle
+  envSwitch(narrow, nScope, "graph");
+  await narrow.waitFor(() => flowCanvasIn(nScope), 1500);
+  await narrow.settle(6);
+  assert.ok(flowCanvasIn(nScope).parentNode.classList.contains("flow-scroll"), "narrow graph sits inside inner horizontal scroll container");
+  assert.ok(nScope.querySelector(".flow-color").hidden === false, "按调用方着色 available in narrow graph mode");
+  assert.ok(flowNodes(nScope).length >= 2, "narrow graph renders real nodes");
+  // Exact 680px boundary also behaves identically (no off-by-one gap between CSS max-width:680 and JS)
+  const exact680 = await bootPanel({ ...fixtureDetail(), width: 680, prefs: { flowMode: "graph" } });
+  const edgeScope = await openService(exact680, "api");
+  assert.ok(exact680.doc.querySelector("#flowSection .flow-table") !== null, "exact 680px matches CSS max-width boundary and defaults to table");
+  envSwitch(exact680, edgeScope, "graph");
+  await exact680.waitFor(() => flowCanvasIn(edgeScope), 1500);
+  assert.ok(flowCanvasIn(edgeScope), "680px boundary also allows viewing graph");
 
   // empty state (service with no requests), even when table mode saved
   const quietGroup = service("quiet", [upstream("alpha")]);

@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,12 +49,12 @@ type darwinTrayAgent struct {
 }
 
 type darwinBootstrapOps struct {
-	read    func(string) ([]byte, error)
-	command func(string, ...string) ([]byte, error)
-	query   func(string) (darwinTrayAgent, bool, error)
-	health  func(*client) bool
-	wait    func(*tray, string) error
-	now     func() time.Time
+	read            func(string) ([]byte, error)
+	command         func(string, ...string) ([]byte, error)
+	query           func(string) (darwinTrayAgent, bool, error)
+	portUnavailable func(string) bool
+	wait            func(*tray, string) error
+	now             func() time.Time
 }
 
 func init() {
@@ -150,7 +149,7 @@ func operateDarwinKernelMode(t *tray, explicitRestore, inspectOnly bool) (bool, 
 	if agentDir == "" {
 		agentDir = filepath.Join(home, "Library", "LaunchAgents")
 	}
-	ops := darwinBootstrapOps{read: os.ReadFile, command: runDarwinTrayCommand, health: kernelReachable, wait: waitDarwinKernel, now: time.Now}
+	ops := darwinBootstrapOps{read: os.ReadFile, command: runDarwinTrayCommand, portUnavailable: darwinPortUnavailable, wait: waitDarwinKernel, now: time.Now}
 	ops.query = func(label string) (darwinTrayAgent, bool, error) { return queryDarwinTrayAgent(label, ops.command) }
 	if inspectOnly {
 		return inspectDarwinRestore(t, kernel, darwinLaunchdLabel, agentDir, ops)
@@ -345,7 +344,7 @@ func inspectDarwinRestore(t *tray, kernel, label, agentDir string, ops darwinBoo
 	if err := yaml.Unmarshal(data, &partial); err != nil {
 		return false, err
 	}
-	if partial.Admin.Disabled || ops.health(t.cli) {
+	if partial.Admin.Disabled || t.bootstrapPortUnavailable(ops.portUnavailable) {
 		return false, nil
 	}
 	live, loaded, err := ops.query(label)
@@ -409,7 +408,7 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 	if partial.Admin.Disabled {
 		return false, fmt.Errorf("管理接口已禁用，内核不会被重启")
 	}
-	if !explicitRestore && ops.health(t.cli) {
+	if !explicitRestore && t.bootstrapPortUnavailable(ops.portUnavailable) {
 		state.failures, state.lastErr, state.terminal = 0, nil, nil
 		return false, nil
 	}
@@ -488,10 +487,11 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 		if !explicitRestore && (lockedExisting || configReadErr == nil || state.observed || loaded || markerState != "" || state.initialAttempt) {
 			return terminal(fmt.Errorf("启动失败：本安装的后台服务注册已移除，请在托盘菜单选择“恢复后台服务”；不会自动重装"))
 		}
+		// If already loaded, explicit restore only recreates registration.
+		if !loaded && t.bootstrapPortUnavailable(ops.portUnavailable) {
+			return false, fmt.Errorf("管理端口已占用或无法确认空闲，未启动服务")
+		}
 		if explicitRestore {
-			if !loaded && ops.health(t.cli) {
-				return false, fmt.Errorf("管理端口已有服务，未恢复")
-			}
 			// Unlike -install-if-missing, explicit -install is allowed to repair a
 			// missing registration after an upgrade or accidental plist removal.
 			if _, err := ops.command(kernel, "-config", config, "-install", "-restore-missing"); err != nil {
@@ -512,6 +512,12 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 		}
 		if loaded && live.PID > 0 {
 			return fail(fmt.Errorf("启动失败：内核运行中但管理接口不可用，不会停止或重装服务"))
+		}
+		if !loaded && t.activeGeneration == "" {
+			return false, fmt.Errorf("已有后台登记但未加载；旧端口可能仍有手工启动的内核，未自动启动。请先确认旧面板或用 -admin 指定旧端口；确认无旧实例后再按原安装方式显式启动")
+		}
+		if t.bootstrapPortUnavailable(ops.portUnavailable) {
+			return false, fmt.Errorf("管理端口已占用或无法确认空闲，未启动服务")
 		}
 		if loaded {
 			// Without -k, kickstart does not kill an already-running process.
@@ -536,11 +542,8 @@ func waitDarwinKernel(t *tray, statePath string) error {
 		if marker, err := os.ReadFile(statePath); err == nil && strings.TrimSpace(string(marker)) == "uninstalled" {
 			return fmt.Errorf("内核已被显式卸载，停止恢复")
 		}
-		fresh := loadSettings(t.settings.configPath, t.settings.adminOverride)
-		t.settings = fresh
-		t.cli.base = "http://" + fresh.adminAddr
-		t.cli.token = fresh.token
-		if kernelReachable(t.cli) && fresh.tokenErr == nil {
+		t.reloadLocalSettings()
+		if _, err := t.pollConnection(); err == nil {
 			return nil
 		}
 		if time.Now().After(deadline) {
@@ -548,13 +551,4 @@ func waitDarwinKernel(t *tray, statePath string) error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-}
-
-func kernelReachable(cli *client) bool {
-	resp, err := cli.http.Get(cli.base + "/__linkgate/v1/health")
-	if err != nil {
-		return false
-	}
-	_ = resp.Body.Close()
-	return resp.StatusCode >= http.StatusOK
 }

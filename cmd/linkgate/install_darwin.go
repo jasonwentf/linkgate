@@ -30,11 +30,16 @@ var darwinInstallIfMissing = flag.Bool("install-if-missing", false, "仅首次�
 
 var darwinRestoreMissing = flag.Bool("restore-missing", false, "恢复缺失的本安装 LaunchAgent（配合 -install）")
 var darwinPackageDetach = flag.Bool("package-detach", false, "移除本安装的 LaunchAgent，保留配置和卸载意图（配合 -uninstall）")
+var darwinScriptPrefix = flag.String("script-prefix", "", "脚本安装或卸载目录（配合 -install 或 -uninstall）")
+var darwinScriptTray = flag.String("script-tray", "", "脚本安装时已构建的托盘路径（内部参数）")
 
 func init() {
 	validateInstallModifiers = func(install, uninstall bool) error {
 		if (*darwinRestoreMissing && *darwinInstallIfMissing) || ((*darwinRestoreMissing || *darwinInstallIfMissing) && !install) || (*darwinPackageDetach && !uninstall) {
 			return fmt.Errorf("恢复/初始化参数须配合 -install；-package-detach 须配合 -uninstall")
+		}
+		if (*darwinScriptPrefix != "" && (!install && !uninstall || *darwinRestoreMissing || *darwinInstallIfMissing || *darwinPackageDetach)) || (*darwinScriptTray != "" && (*darwinScriptPrefix == "" || !install)) {
+			return fmt.Errorf("脚本安装参数不能与 App 恢复或 Homebrew 分离参数混用")
 		}
 		return nil
 	}
@@ -43,10 +48,14 @@ func init() {
 type darwinCommand func(string, ...string) ([]byte, error)
 
 type darwinAgentIdentity struct {
-	Program          string
-	Label            string
-	ProgramArguments []string
-	PID              int
+	Program              string
+	Label                string
+	ProgramArguments     []string
+	EnvironmentVariables map[string]string
+	BundleProgram        string
+	RootDirectory        string
+	UserName             string
+	PID                  int
 }
 
 type darwinInstallOps struct {
@@ -67,6 +76,9 @@ func runInstall(configPath string, uninstall bool) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
+	}
+	if *darwinScriptPrefix != "" {
+		return runDarwinScriptInstall(home, *darwinScriptPrefix, *darwinScriptTray, uninstall)
 	}
 	binary, err := os.Executable()
 	if err != nil {
@@ -335,19 +347,37 @@ func writeDarwinFile(path string, data []byte, mode os.FileMode) error {
 	return os.Rename(file.Name(), path)
 }
 
-func installDarwinAgent(configPath, binary, home, label, agentDir string, uninstall bool, ops darwinInstallOps) error {
+func lockDarwinInstall(agentDir, label string) (*os.File, error) {
 	if err := os.MkdirAll(agentDir, 0o700); err != nil {
-		return err
+		return nil, err
 	}
-	lock, err := os.OpenFile(filepath.Join(agentDir, "."+label+".install-lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := os.OpenFile(filepath.Join(agentDir, "."+label+".install-lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	info, err := lock.Stat()
+	if err == nil {
+		stat, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || int(stat.Uid) != os.Getuid() || stat.Nlink != 1 || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 {
+			err = fmt.Errorf("安装锁的文件类型、权限或归属不匹配")
+		}
+	}
+	if err == nil {
+		err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
+	}
+	if err != nil {
+		lock.Close()
+		return nil, err
+	}
+	return lock, nil
+}
+
+func installDarwinAgent(configPath, binary, home, label, agentDir string, uninstall bool, ops darwinInstallOps) error {
+	lock, err := lockDarwinInstall(agentDir, label)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		return err
-	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 	plistPath := filepath.Join(agentDir, label+".plist")
 	statePath := filepath.Join(filepath.Dir(configPath), "."+label+".install-state")
 	domain := "gui/" + strconv.Itoa(os.Getuid())
@@ -387,6 +417,31 @@ func installDarwinAgent(configPath, binary, home, label, agentDir string, uninst
 		return err
 	}
 	stateExists := err == nil
+	receipt, err := readScriptFile(scriptChannelReceipt(configPath))
+	if err != nil {
+		return err
+	}
+	transfer := false
+	if receipt.exists {
+		switch {
+		case receipt.mode == 0600 && bytes.Equal(receipt.data, scriptChannelReleased(configPath)):
+			// An explicit App install already accepted this handoff.
+		case receipt.mode == 0600 && bytes.Equal(receipt.data, scriptChannelContents(configPath)):
+			if uninstall || ops.initialOnly || ops.restoreMissing || strings.TrimSpace(string(oldState)) != "uninstalled" {
+				return fmt.Errorf("此配置属于脚本渠道；请先显式卸载脚本，再从 App 明确安装")
+			}
+			if _, trayLoaded, err := ops.query(darwinScriptTrayLabel); err != nil || trayLoaded {
+				return fmt.Errorf("脚本托盘仍运行或归属未知，未切换渠道")
+			}
+			if _, err := ops.read(filepath.Join(agentDir, darwinScriptTrayLabel+".plist")); !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("脚本托盘登记仍存在或无法核验，未切换渠道")
+			}
+			transfer = true
+		default:
+			return fmt.Errorf("脚本渠道收据无法核验，未修改服务")
+		}
+	}
+
 	// Only unattended initialization and missing-registration repair honor the
 	// uninstall veto. Bare -install is the user's new install intent; commit it
 	// to the marker only after the normal ownership checks and bootstrap succeed.
@@ -534,9 +589,15 @@ func installDarwinAgent(configPath, binary, home, label, agentDir string, uninst
 	if _, err := ops.command("/bin/launchctl", "bootstrap", domain, plistPath); err != nil {
 		return rollback(err, false)
 	}
-	if err := ops.write(statePath, []byte("installed\n"), 0o600); err != nil {
+	if err := ops.write(statePath, []byte("installed\n"), 0600); err != nil {
 		return rollback(err, true)
 	}
+	if transfer {
+		if err := ops.write(receipt.path, scriptChannelReleased(configPath), 0600); err != nil {
+			return rollback(err, true)
+		}
+	}
+
 	fmt.Println("Linkgate 内核 LaunchAgent 已启动")
 	return nil
 }

@@ -29,7 +29,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// version 可用 -ldflags "-X main.version=x.y.z" 覆盖；连上内核后以内核版本为准。
+// version is the tray build version, independent of the connected kernel.
 var version string
 
 func init() {
@@ -46,6 +46,8 @@ var iconLogo []byte
 
 //go:embed icons/tray-win.ico
 var iconWin []byte
+
+const darwinColdPortHelp = "若管理端口已保存但尚未重启，请从旧面板 URL 确认实际端口，再用 -admin 127.0.0.1:<旧端口> 打开托盘（IPv6 用 [::1]）；不会自动扫描或保存凭据。"
 
 const (
 	pollInterval        = 2 * time.Second
@@ -71,16 +73,19 @@ type group struct {
 }
 
 type status struct {
-	Version    string  `json:"version"`
-	UptimeSec  int64   `json:"uptime_seconds"`
-	ConfigPath string  `json:"config_path"`
-	Groups     []group `json:"groups"`
+	Version        string   `json:"version"`
+	UptimeSec      int64    `json:"uptime_seconds"`
+	ConfigPath     string   `json:"config_path"`
+	Groups         []group  `json:"groups"`
+	PendingRestart []string `json:"pending_restart"`
 }
 
 type client struct {
-	base  string // http://127.0.0.1:8766
-	token string
-	http  *http.Client
+	base      string // http://127.0.0.1:8766
+	token     string
+	http      *http.Client
+	verify    func(context.Context, string) error
+	transport func(time.Duration) *http.Client
 }
 
 func (c *client) do(method, path string, body []byte, out any) error {
@@ -92,8 +97,7 @@ func (c *client) do(method, path string, body []byte, out any) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("X-Linkgate-Token", c.token)
-	resp, err := c.http.Do(req)
+	resp, err := c.doAuthenticated(req)
 	if err != nil {
 		return err
 	}
@@ -113,6 +117,26 @@ func (c *client) do(method, path string, body []byte, out any) error {
 		return json.Unmarshal(b, out)
 	}
 	return nil
+}
+
+func (c client) withTimeout(timeout time.Duration) *http.Client {
+	if c.transport != nil {
+		return c.transport(timeout)
+	}
+	return newLocalHTTPClient(timeout)
+}
+
+func (c *client) doAuthenticated(req *http.Request) (*http.Response, error) {
+	if c.verify != nil {
+		if c.token == "" {
+			return nil, fmt.Errorf("管理令牌未就绪")
+		}
+		if err := c.verify(req.Context(), c.base); err != nil {
+			return nil, err
+		}
+	}
+	req.Header.Set("X-Linkgate-Token", c.token)
+	return c.http.Do(req)
 }
 
 func (c *client) status() (*status, error) {
@@ -139,6 +163,7 @@ type localSettings struct {
 	adminDisabled bool
 	configErr     error
 	token         string
+	tokenFile     string
 	tokenErr      error
 }
 
@@ -168,6 +193,10 @@ func loadSettings(configPath, adminOverride string) localSettings {
 }
 
 func readSettings(configPath, adminOverride string, initialize bool) localSettings {
+	return readSettingsWith(configPath, adminOverride, initialize, true, os.ReadFile)
+}
+
+func readSettingsWith(configPath, adminOverride string, initialize, readToken bool, readConfig func(string) ([]byte, error)) localSettings {
 	configPath = expand(configPath)
 	s := localSettings{configPath: configPath, adminOverride: adminOverride, adminAddr: "127.0.0.1:8766"}
 	var initErr error
@@ -186,7 +215,7 @@ func readSettings(configPath, adminOverride string, initialize bool) localSettin
 			Disabled  bool   `yaml:"disabled"`
 		} `yaml:"admin"`
 	}
-	b, err := os.ReadFile(configPath)
+	b, err := readConfig(configPath)
 	if err == nil {
 		err = yaml.Unmarshal(b, &partial)
 	}
@@ -212,6 +241,10 @@ func readSettings(configPath, adminOverride string, initialize bool) localSettin
 	// Wildcard listeners are accessed over loopback; keep the original bind address for bootstrap.
 	if host, port, err := net.SplitHostPort(s.adminAddr); err == nil {
 		switch host {
+		case "localhost":
+			if runtime.GOOS == "darwin" {
+				s.adminAddr = net.JoinHostPort("127.0.0.1", port)
+			}
 		case "", "0.0.0.0":
 			s.adminAddr = net.JoinHostPort("127.0.0.1", port)
 		case "::":
@@ -226,9 +259,11 @@ func readSettings(configPath, adminOverride string, initialize bool) localSettin
 			s.dataDir = filepath.Join(home, ".linkgate")
 		}
 	}
-	if t := strings.TrimSpace(os.Getenv("LINKGATE_TOKEN")); t != "" {
-		s.token = t
-		return s
+	if readToken {
+		if token := strings.TrimSpace(os.Getenv("LINKGATE_TOKEN")); token != "" {
+			s.token = token
+			return s
+		}
 	}
 	tokenPath := expand(partial.Admin.TokenFile)
 	if tokenPath == "" {
@@ -238,6 +273,10 @@ func readSettings(configPath, adminOverride string, initialize bool) localSettin
 			dataDir = filepath.Join(home, ".linkgate")
 		}
 		tokenPath = filepath.Join(dataDir, "admin.token")
+	}
+	s.tokenFile = tokenPath
+	if !readToken {
+		return s
 	}
 	tokenData, err := os.ReadFile(tokenPath)
 	if err != nil {
@@ -404,13 +443,33 @@ func openConfigFile(path string) error {
 
 // 平台钩子。只有 macOS 沿用既有 launchd 恢复；Windows 只在首次或手动重试时尝试。
 var (
-	bundleTray       = func() bool { return false }
-	bootstrapKernel  = func(t *tray) (bool, error) { return false, nil }
-	restoreKernel    = func(t *tray) (bool, error) { return false, fmt.Errorf("当前平台不支持恢复后台服务") }
-	canRestoreKernel = func(t *tray) (bool, error) { return false, nil }
-	stopKernel       = func(t *tray) error { return fmt.Errorf("无法确认内核归属，未停止") }
-	trayLog          = func(format string, args ...any) {}
+	bundleTray              = func() bool { return false }
+	bootstrapKernel         = func(t *tray) (bool, error) { return false, nil }
+	restoreKernel           = func(t *tray) (bool, error) { return false, fmt.Errorf("当前平台不支持恢复后台服务") }
+	canRestoreKernel        = func(t *tray) (bool, error) { return false, nil }
+	configureTrayConnection = func(*tray) {}
+	configureTrayOnce       func(*tray)
+	registrationText        func(*tray) string
+	verifyPanelTarget       func(*tray) error
+	prepareStopKernel       func(context.Context, *tray) (func() error, error)
+	confirmStopKernel       = func(context.Context) (bool, error) { return true, nil }
+	stopKernel              = func(t *tray) error { return fmt.Errorf("无法确认内核归属，未停止") }
+	trayLog                 = func(format string, args ...any) {}
 )
+
+type trayMenuRow struct {
+	*menuRow
+	item      *systray.MenuItem
+	ClickedCh <-chan struct{}
+}
+
+func wrapTrayMenu(item *systray.MenuItem, title, tooltip string) *trayMenuRow {
+	return &trayMenuRow{menuRow: newMenuRow(item, title, tooltip), item: item, ClickedCh: item.ClickedCh}
+}
+
+func addTrayMenu(title, tooltip string) *trayMenuRow {
+	return wrapTrayMenu(systray.AddMenuItem(title, tooltip), title, tooltip)
+}
 
 type tray struct {
 	settings localSettings
@@ -420,25 +479,33 @@ type tray struct {
 	kernelChild     *kernelChild
 	bootstrapNotice string
 
-	mTitle        *systray.MenuItem
-	mInfo         *systray.MenuItem
-	mGroups       []*systray.MenuItem
-	mServices     *systray.MenuItem
-	serviceRows   map[string]*systray.MenuItem
-	mRetry        *systray.MenuItem
-	mRestore      *systray.MenuItem
-	mRestoreInfo  *systray.MenuItem
-	restoreNotice string
-	mPanel        *systray.MenuItem
-	mReload       *systray.MenuItem
-	mConfig       *systray.MenuItem
-	mUpdate       *systray.MenuItem
-	mUpdateInfo   *systray.MenuItem
-	mRelease      *systray.MenuItem
-	mUpdateAction *systray.MenuItem
-	mUpdateNote   *systray.MenuItem
-	mQuit         *systray.MenuItem
-	mQuitStop     *systray.MenuItem
+	mTitle            *trayMenuRow
+	mRegistration     *trayMenuRow
+	iconTooltip       string
+	keepAuthenticated bool
+	activeSettings    localSettings
+	activeGeneration  string
+	prepareCandidate  func(context.Context, localSettings, string) (localSettings, string, func(time.Duration) *http.Client, error)
+	migrateConnection func(*tray) (*status, error)
+	connected         bool
+	mInfo             *trayMenuRow
+	mGroups           []*trayMenuRow
+	mServices         *trayMenuRow
+	serviceRows       map[string]*trayMenuRow
+	mRetry            *trayMenuRow
+	mRestore          *trayMenuRow
+	mRestoreInfo      *trayMenuRow
+	restoreNotice     string
+	mPanel            *trayMenuRow
+	mReload           *trayMenuRow
+	mConfig           *trayMenuRow
+	mUpdate           *trayMenuRow
+	mUpdateInfo       *trayMenuRow
+	mRelease          *trayMenuRow
+	mUpdateAction     *trayMenuRow
+	mUpdateNote       *trayMenuRow
+	mQuit             *trayMenuRow
+	mQuitStop         *trayMenuRow
 }
 
 func newLocalHTTPClient(timeout time.Duration) *http.Client {
@@ -450,18 +517,32 @@ func newLocalHTTPClient(timeout time.Duration) *http.Client {
 }
 
 func newTray(s localSettings) *tray {
-	return &tray{
+	t := &tray{
 		settings: s,
 		cli: &client{
 			base:  "http://" + s.adminAddr,
 			token: s.token,
 			http:  newLocalHTTPClient(1500 * time.Millisecond),
 		},
-		serviceRows: make(map[string]*systray.MenuItem),
+		serviceRows: make(map[string]*trayMenuRow),
 	}
+	configureTrayConnection(t)
+	return t
+}
+
+func (t *tray) openVerifiedPanel() error {
+	if verifyPanelTarget != nil {
+		if err := verifyPanelTarget(t); err != nil {
+			return err
+		}
+	}
+	return openPanel(t.panelURL())
 }
 
 func (t *tray) panelURL() string {
+	if t.keepAuthenticated { // The local panel sets its own cookie. Never put a token in a browser URL.
+		return t.cli.base + "/__linkgate/ui"
+	}
 	return t.cli.base + "/__linkgate/ui#token=" + url.QueryEscape(t.cli.token)
 }
 
@@ -476,50 +557,56 @@ func (t *tray) onReady() {
 		}
 		systray.SetIcon(icon)
 	}
-	systray.SetTooltip("Linkgate")
+	t.setIconTooltip("Linkgate")
 
-	t.mTitle = systray.AddMenuItem("Linkgate · "+version, "")
+	t.mTitle = addTrayMenu("Linkgate 菜单栏 · "+version, "")
 	t.mTitle.Disable()
-	t.mInfo = systray.AddMenuItem("未连接", "")
+	t.mInfo = addTrayMenu("未连接", "")
 	t.mInfo.Disable()
+	if registrationText != nil {
+		t.mRegistration = addTrayMenu("下次登录：登记未核实", "仅显示后台内核的登录登记，不代表当前正在转发")
+		t.mRegistration.Disable()
+	}
 	for i := 0; i < detailedServiceRows; i++ {
-		m := systray.AddMenuItem("", "")
+		m := addTrayMenu("", "")
 		m.Disable()
 		m.Hide()
 		t.mGroups = append(t.mGroups, m)
 	}
-	t.mServices = systray.AddMenuItem("服务", "展开查看所有服务的当前线路")
+	t.mServices = addTrayMenu("服务", "展开查看所有服务的当前线路")
 	t.mServices.Hide()
-	t.mRetry = systray.AddMenuItem("重试连接", "立即重新拉取内核状态")
+	t.mRetry = addTrayMenu("重试连接", "立即重新拉取内核状态")
 	if runtime.GOOS == "windows" {
 		t.mRetry.SetTooltip("重试连接；仅在管理端口空闲时启动内核")
 	}
 	if bundleTray() {
-		t.mRestore = systray.AddMenuItem("恢复后台服务", "仅恢复本安装的 LaunchAgent；不会恢复已明确卸载的服务")
+		t.mRestore = addTrayMenu("恢复后台服务", "仅恢复本安装的 LaunchAgent；不会恢复已明确卸载的服务")
 		t.mRestore.Hide()
-		t.mRestoreInfo = systray.AddMenuItem("", "")
+		t.mRestoreInfo = addTrayMenu("", "")
 		t.mRestoreInfo.Disable()
 		t.mRestoreInfo.Hide()
 	}
 	systray.AddSeparator()
-	t.mPanel = systray.AddMenuItem("打开面板", "")
-	t.mReload = systray.AddMenuItem("重新加载配置", "让内核重新读取配置文件并热加载")
-	t.mConfig = systray.AddMenuItem("打开配置文件", t.settings.configPath)
+	t.mPanel = addTrayMenu("打开面板", "")
+	t.mReload = addTrayMenu("重新加载配置", "让内核重新读取配置文件并热加载")
+	t.mConfig = addTrayMenu("打开配置文件", t.settings.configPath)
 	systray.AddSeparator()
-	t.mUpdate = systray.AddMenuItem("检查更新", "检查正式版；不会自动下载或安装")
-	t.mUpdateInfo = systray.AddMenuItem("", "")
+	t.mUpdate = addTrayMenu("检查更新", "检查正式版；不会自动下载或安装")
+	t.mUpdateInfo = addTrayMenu("", "")
 	t.mUpdateInfo.Disable()
 	t.mUpdateInfo.Hide()
-	t.mRelease = systray.AddMenuItem("", "在默认浏览器打开发布页")
+	t.mRelease = addTrayMenu("", "在默认浏览器打开发布页")
 	t.mRelease.Hide()
-	t.mUpdateAction = systray.AddMenuItem("", "")
+	t.mUpdateAction = addTrayMenu("", "")
 	t.mUpdateAction.Hide()
-	t.mUpdateNote = systray.AddMenuItem("", "")
+	t.mUpdateNote = addTrayMenu("", "")
 	t.mUpdateNote.Disable()
 	t.mUpdateNote.Hide()
 	systray.AddSeparator()
-	t.mQuit = systray.AddMenuItem("退出托盘", "只退出托盘，内核继续运行")
-	t.mQuitStop = systray.AddMenuItem("退出并停止内核", "停止当前安装的内核，会中断正在转发的请求")
+	t.mQuit = addTrayMenu("退出托盘", "只退出托盘，内核继续运行")
+	if runtime.GOOS != "darwin" || bundleTray() {
+		t.mQuitStop = addTrayMenu("停止转发并退出…", "中断正在转发的请求；不会卸载登录登记")
+	}
 
 	go t.loop()
 }
@@ -547,6 +634,10 @@ func (t *tray) captureClicks(ctx context.Context) <-chan trayAction {
 	if t.mRestore != nil {
 		restoreClicks = t.mRestore.ClickedCh
 	}
+	var stopClicks <-chan struct{}
+	if t.mQuitStop != nil {
+		stopClicks = t.mQuitStop.ClickedCh
+	}
 	go func() {
 		for {
 			var action trayAction
@@ -571,7 +662,7 @@ func (t *tray) captureClicks(ctx context.Context) <-chan trayAction {
 				action = showRelease
 			case <-t.mQuit.ClickedCh:
 				action = quitTray
-			case <-t.mQuitStop.ClickedCh:
+			case <-stopClicks:
 				action = quitAndStop
 			}
 			select {
@@ -596,22 +687,24 @@ func (t *tray) loop() {
 	var handoffAt time.Time
 	trayLog("托盘启动")
 	t.refresh(true)
-	update = localTrayTransaction(update, t.settings)
-	if update.Transaction != nil {
-		t.showUpdate(update)
-	}
+	update = localTrayTransaction(update, t.updateSettings())
+	t.showUpdate(update)
 	for {
 		select {
 		case <-tick.C:
+			wasConnected := t.connected
 			t.refresh(runtime.GOOS == "darwin" && !update.installing())
-			if !busyUpdate && (platformUpdateInstaller != nil || update.Transaction != nil) {
+			if wasConnected != t.connected {
+				t.showUpdate(update)
+			}
+			if !busyUpdate && (t.connected && platformUpdateInstaller != nil || update.Transaction != nil) {
 				if update.LocalAction == "handoff" && time.Since(handoffAt) > 60*time.Second {
 					update.LocalAction = ""
 					update.Notice = "本机执行器未开始切换；服务未执行重启，请检查后重试"
 				}
 				busyUpdate = true
-				c, previous, settings := *t.cli, update, t.settings
-				go func() { updateResults <- refreshTrayUpdate(ctx, c, previous, settings) }()
+				c, previous, settings, connected := *t.cli, update, t.updateSettings(), t.connected
+				go func() { updateResults <- refreshTrayUpdate(ctx, c, previous, settings, connected) }()
 			}
 		case update = <-updateResults:
 			busyUpdate = false
@@ -638,13 +731,16 @@ func (t *tray) loop() {
 				trayLog("菜单：恢复后台服务")
 				t.restoreBackgroundService()
 			case showPanel:
+				if !t.connected {
+					continue
+				}
 				trayLog("菜单：打开面板")
-				if err := openPanel(t.panelURL()); err != nil {
+				if err := t.openVerifiedPanel(); err != nil {
 					trayLog("打开面板失败")
 					t.setInfo("打开面板失败: " + err.Error())
 				}
 			case reloadConfig:
-				if update.installing() || update.LocalAction == "confirm" {
+				if !t.connected || update.installing() || update.LocalAction == "confirm" {
 					continue
 				}
 				trayLog("菜单：重新加载配置")
@@ -661,7 +757,7 @@ func (t *tray) loop() {
 					t.setInfo("打开配置文件失败: " + err.Error())
 				}
 			case checkUpdate:
-				if busyUpdate || update.State == "checking" || update.installing() || update.downloading() {
+				if !t.connected || busyUpdate || update.State == "checking" || update.installing() || update.downloading() {
 					continue
 				}
 				trayLog("菜单：检查更新")
@@ -671,15 +767,15 @@ func (t *tray) loop() {
 				c := *t.cli // Refresh may change its base or token while the worker is polling.
 				go func() { updateResults <- checkTrayUpdates(ctx, c) }()
 			case updateWorkflow:
-				if busyUpdate {
+				if busyUpdate || !t.connected {
 					continue
 				}
-				action, _ := update.action(t.settings)
+				action, _, _ := update.eligibility(t.updateSettings(), t.connected)
 				if action == "" {
 					continue
 				}
 				busyUpdate = true
-				previous, settings, c := update, t.settings, *t.cli
+				previous, settings, c := update, t.updateSettings(), *t.cli
 				update.LocalAction, update.Notice = action, ""
 				if action == "install" {
 					update.LocalAction = "confirm"
@@ -706,10 +802,12 @@ func (t *tray) loop() {
 					continue
 				}
 				trayLog("菜单：退出并停止内核")
-				if err := stopKernel(t); err != nil {
+				stopped, err := stopPreparedAfterConfirmation(ctx, t, confirmStopKernel, prepareStopKernel)
+				if err != nil {
 					trayLog("内核未停止")
-					t.mQuitStop.SetTitle(truncate("停止失败："+err.Error(), 60))
-					t.mQuitStop.SetTooltip(err.Error())
+					t.setInfo("停止失败：" + err.Error())
+				}
+				if !stopped {
 					continue
 				}
 				trayLog("内核已停止，退出托盘")
@@ -722,7 +820,7 @@ func (t *tray) loop() {
 
 func (t *tray) showUpdate(s trayUpdateStatus) {
 	info, release := s.menuText()
-	if s.State == "checking" || s.installing() || s.downloading() || s.LocalAction != "" {
+	if !t.connected || s.State == "checking" || s.installing() || s.downloading() || s.LocalAction != "" {
 		t.mUpdate.Disable()
 	} else {
 		t.mUpdate.Enable()
@@ -734,13 +832,14 @@ func (t *tray) showUpdate(s trayUpdateStatus) {
 	} else {
 		t.mUpdateInfo.Show()
 	}
-	if _, label := s.action(t.settings); label != "" {
+	_, label, note := s.eligibility(t.updateSettings(), t.connected)
+	if label != "" {
 		t.mUpdateAction.SetTitle(label)
 		t.mUpdateAction.Show()
 	} else {
 		t.mUpdateAction.Hide()
 	}
-	if note := s.availabilityNotice(t.settings); note != "" && (s.State == "available" || s.Transaction != nil && s.Transaction.Phase == app.UpdateVerified) {
+	if note != "" {
 		t.mUpdateNote.SetTitle(truncate(note, 88))
 		t.mUpdateNote.SetTooltip(note)
 		t.mUpdateNote.Show()
@@ -809,10 +908,57 @@ func (t *tray) setInfo(s string) {
 	t.mInfo.SetTooltip(s)
 }
 
+func stopPreparedAfterConfirmation(ctx context.Context, t *tray, confirm func(context.Context) (bool, error), prepare func(context.Context, *tray) (func() error, error)) (bool, error) {
+	if prepare == nil {
+		prepare = func(_ context.Context, t *tray) (func() error, error) {
+			return func() error { return stopKernel(t) }, nil
+		}
+	}
+	stop, err := prepare(ctx, t)
+	if err != nil {
+		return false, err
+	}
+	ok, err := confirm(ctx)
+	if err != nil || !ok {
+		return false, err
+	}
+	if err := stop(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (t *tray) setIconTooltip(value string) {
+	if t.iconTooltip != value {
+		systray.SetTooltip(value)
+		t.iconTooltip = value
+	}
+}
+
+func (t *tray) runningSettings() localSettings {
+	if t.keepAuthenticated && t.activeSettings.configPath != "" {
+		return t.activeSettings
+	}
+	return t.settings
+}
+
+func (t *tray) updateSettings() localSettings {
+	if t.keepAuthenticated {
+		return t.activeSettings
+	} // Never follow a newly staged data_dir for transactions.
+	return t.settings
+}
+
 func (t *tray) reloadLocalSettings() {
+	if t.keepAuthenticated {
+		t.settings = readSettingsWith(t.settings.configPath, t.settings.adminOverride, false, false, os.ReadFile)
+		return
+	}
 	fresh := loadSettings(t.settings.configPath, t.settings.adminOverride)
 	t.settings = fresh
-	t.cli.base, t.cli.token = "http://"+fresh.adminAddr, fresh.token
+	if !t.keepAuthenticated {
+		t.cli.base, t.cli.token = "http://"+fresh.adminAddr, fresh.token
+	}
 }
 
 func shouldBootstrap(err error, allow bool) bool {
@@ -820,25 +966,22 @@ func shouldBootstrap(err error, allow bool) bool {
 }
 
 func (t *tray) refresh(allowBootstrap bool) {
-	// Every poll re-reads both URL and token; Windows manual retry and periodic
-	// updates must observe edits, while bootstrap itself remains separately gated.
 	t.reloadLocalSettings()
-
-	var st *status
-	err := t.settings.configErr
-	if err == nil {
-		st, err = t.cli.status()
-	}
+	st, err := t.pollConnection()
 	if shouldBootstrap(err, allowBootstrap) {
 		if started, bootstrapErr := bootstrapKernel(t); bootstrapErr != nil {
 			err = bootstrapErr
 		} else if started {
-			st, err = t.cli.status()
+			st, err = t.pollConnection()
 		}
 	} else if err == nil && allowBootstrap && runtime.GOOS == "windows" {
 		trayLog("跳过内核启动：管理接口已连接")
 	}
+	t.connected = err == nil
 	t.updateRestoreMenu(err != nil)
+	if t.mRegistration != nil {
+		t.mRegistration.SetTitle(registrationText(t))
+	}
 	if err != nil {
 		msg := "未连接：" + shortErr(err)
 		if t.settings.configErr != nil {
@@ -851,7 +994,9 @@ func (t *tray) refresh(allowBootstrap bool) {
 				msg = t.bootstrapNotice
 			}
 		}
-		t.mTitle.SetTitle("Linkgate · " + version)
+		if t.keepAuthenticated && t.activeGeneration == "" && t.settings.configErr == nil {
+			msg += "\n" + darwinColdPortHelp
+		}
 		t.setInfo(msg)
 		for _, m := range t.mGroups {
 			m.Hide()
@@ -860,17 +1005,20 @@ func (t *tray) refresh(allowBootstrap bool) {
 		t.mRetry.Show()
 		t.mPanel.Disable()
 		t.mReload.Disable()
-		systray.SetTooltip(msg)
+		t.setIconTooltip(msg)
 		return
 	}
 
 	t.bootstrapNotice = ""
 	ver := st.Version
 	if ver == "" {
-		ver = version
+		ver = "未核实"
 	}
-	t.mTitle.SetTitle("Linkgate · " + ver)
-	t.mInfo.SetTitle("运行 " + formatUptime(st.UptimeSec))
+	pending := ""
+	if len(st.PendingRestart) > 0 || (t.keepAuthenticated && t.clientSettingsChanged()) {
+		pending = " · 有设置待重启"
+	}
+	t.mInfo.SetTitle("后台内核 · " + ver + pending)
 	t.mInfo.SetTooltip(st.ConfigPath)
 	t.mRetry.Hide()
 	t.mPanel.Enable()
@@ -884,7 +1032,7 @@ func (t *tray) refresh(allowBootstrap bool) {
 		seen[g.Name] = true
 		m := t.serviceRows[g.Name]
 		if m == nil {
-			m = t.mServices.AddSubMenuItem(line, groupTooltip(g))
+			m = wrapTrayMenu(t.mServices.item.AddSubMenuItem(truncate(line, 72), groupTooltip(g)), truncate(line, 72), groupTooltip(g))
 			m.Disable()
 			t.serviceRows[g.Name] = m
 		}
@@ -906,7 +1054,11 @@ func (t *tray) refresh(allowBootstrap bool) {
 	} else {
 		t.mServices.Hide()
 		for i, m := range t.mGroups {
-			if i < len(st.Groups) {
+			if i == 0 && len(st.Groups) == 0 {
+				m.SetTitle("暂无服务 · 在面板中添加")
+				m.SetTooltip("")
+				m.Show()
+			} else if i < len(st.Groups) {
 				m.SetTitle(truncate(groupSummary(st.Groups[i]), 72))
 				m.SetTooltip(groupTooltip(st.Groups[i]))
 				m.Show()
@@ -915,11 +1067,7 @@ func (t *tray) refresh(allowBootstrap bool) {
 			}
 		}
 	}
-	if len(st.Groups) == 0 {
-		t.mGroups[0].SetTitle("暂无服务 · 在面板中添加")
-		t.mGroups[0].Show()
-	}
-	systray.SetTooltip(strings.Join(tips, "\n"))
+	t.setIconTooltip(strings.Join(tips, "\n"))
 }
 
 func isUnauthorizedError(err error) bool {
@@ -964,16 +1112,22 @@ func main() {
 		return
 	}
 
-	s := loadSettings(expand(*configPath), *adminAddr)
+	s := readSettingsWith(expand(*configPath), *adminAddr, runtime.GOOS != "darwin", runtime.GOOS != "darwin", os.ReadFile)
 	t := newTray(s)
 
 	if *once {
-		st, err := t.cli.status()
+		if configureTrayOnce != nil {
+			configureTrayOnce(t)
+		}
+		st, err := t.pollOnce()
 		if err != nil {
 			if s.tokenErr != nil {
 				fmt.Fprintln(os.Stderr, s.tokenErr)
 			}
 			fmt.Fprintln(os.Stderr, "未连接:", err)
+			if t.keepAuthenticated && t.settings.configErr == nil {
+				fmt.Fprintln(os.Stderr, darwinColdPortHelp)
+			}
 			os.Exit(1)
 		}
 		fmt.Printf("Linkgate · %s  运行 %s\n", st.Version, formatUptime(st.UptimeSec))

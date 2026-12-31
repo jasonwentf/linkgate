@@ -14,6 +14,7 @@ import (
 func TestDarwinTerminalExpiresAfterMarkerAndPlistChange(t *testing.T) {
 	f := newDarwinBootstrapFixture(t, true)
 	f.loaded = false
+	f.tray.activeGeneration = "previous authenticated generation"
 	if err := os.WriteFile(f.marker, []byte("uninstalled\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -29,6 +30,7 @@ func TestDarwinTerminalExpiresAfterMarkerAndPlistChange(t *testing.T) {
 
 	f = newDarwinBootstrapFixture(t, true)
 	f.loaded = false
+	f.tray.activeGeneration = "previous authenticated generation"
 	if err := os.WriteFile(f.plist, []byte("invalid plist"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +63,7 @@ func TestDarwinTerminalExpiresAfterLiveOwnerOnlyChanges(t *testing.T) {
 			}
 			if change == "removed" {
 				f.loaded = false
+				f.tray.activeGeneration = "previous authenticated generation"
 			} else {
 				f.live.Program, f.live.PID = "", 0
 			}
@@ -157,7 +160,7 @@ func TestDarwinRestoreInspection(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "reachable":
-				f.ops.health = func(*client) bool { return true }
+				f.ops.portUnavailable = func(string) bool { return true }
 			case "domain-error":
 				f.ops.query = func(string) (darwinTrayAgent, bool, error) {
 					return darwinTrayAgent{}, false, errors.New("launchd 域不匹配")

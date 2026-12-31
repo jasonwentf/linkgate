@@ -36,28 +36,46 @@ const (
 var darwinUpdateID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 type darwinManualUpdate struct {
-	home, config, dataDir, base, token, port string
-	binDir, agentDir, kernelLabel, trayLabel string
-	command                                  func(context.Context, string, ...string) ([]byte, error)
+	home, config, dataDir, base, token, port, tokenPath string
+	binDir, agentDir, kernelLabel, trayLabel            string
+	command                                             func(context.Context, string, ...string) ([]byte, error)
 }
 
 func newDarwinManualUpdate(home, config, agentDir, kernelLabel, trayLabel string) (*darwinManualUpdate, error) {
+	u, err := newDarwinUpdatePaths(home, config, agentDir, kernelLabel, trayLabel)
+	if err != nil {
+		return nil, err
+	}
+	if err := u.readUpdateSettings(); err != nil {
+		return nil, err
+	}
+	if err := u.readCredential(); err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
+func newDarwinUpdatePaths(home, config, agentDir, kernelLabel, trayLabel string) (*darwinManualUpdate, error) {
 	config = filepath.Clean(app.ExpandPath(config))
 	if !filepath.IsAbs(config) {
 		return nil, fmt.Errorf("手工安装更新要求使用绝对配置路径")
 	}
 	u := &darwinManualUpdate{home: home, config: config, agentDir: agentDir, binDir: filepath.Join(home, ".linkgate", "bin"),
 		kernelLabel: kernelLabel, trayLabel: trayLabel, command: darwinUpdateCommand}
-	if _, err := darwinUpdateRegular(config, false); err != nil {
-		return nil, err
+	return u, nil
+}
+
+func (u *darwinManualUpdate) readUpdateSettings() error {
+	if _, err := darwinUpdateRegular(u.config, false); err != nil {
+		return err
 	}
-	cfg, err := app.Load(config)
+	cfg, err := app.Load(u.config)
 	if err != nil || cfg.Admin.Disabled || !filepath.IsAbs(cfg.DataDir) {
-		return nil, fmt.Errorf("无法核验配置或管理接口已禁用")
+		return fmt.Errorf("无法核验配置或管理接口已禁用")
 	}
 	host, port, err := net.SplitHostPort(cfg.Admin.Listen)
 	if err != nil {
-		return nil, fmt.Errorf("无法核验管理端口")
+		return fmt.Errorf("无法核验管理端口")
 	}
 	switch host {
 	case "", "localhost", "0.0.0.0":
@@ -66,31 +84,58 @@ func newDarwinManualUpdate(home, config, agentDir, kernelLabel, trayLabel string
 		host = "::1"
 	}
 	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-		return nil, fmt.Errorf("更新要求管理接口可通过本机回环访问")
+		return fmt.Errorf("更新要求管理接口可通过本机回环访问")
 	}
 	u.base, u.port, u.dataDir = "http://"+net.JoinHostPort(host, port), port, cfg.DataDir
 	tokenPath := app.ExpandPath(cfg.Admin.TokenFile)
 	if tokenPath == "" {
 		tokenPath = filepath.Join(u.dataDir, "admin.token")
 	}
-	info, err := darwinUpdateRegular(tokenPath, false)
+	u.tokenPath = tokenPath
+	return nil
+}
+
+func (u *darwinManualUpdate) readCredential() error {
+	info, err := darwinUpdateRegular(u.tokenPath, false)
 	if err != nil || info.Mode().Perm()&0o077 != 0 || info.Size() > 4096 {
-		return nil, fmt.Errorf("无法核验私有管理令牌文件")
+		return fmt.Errorf("无法核验私有管理令牌文件")
 	}
-	f, err := darwinUpdateOpen(tokenPath)
+	f, err := darwinUpdateOpen(u.tokenPath)
 	if err != nil {
-		return nil, fmt.Errorf("无法读取原管理令牌")
+		return fmt.Errorf("无法读取原管理令牌")
 	}
-	b, err := io.ReadAll(io.LimitReader(f, 4097))
-	f.Close()
-	u.token = strings.TrimSpace(string(b))
-	if err != nil || len(b) > 4096 || u.token == "" {
-		return nil, fmt.Errorf("无法读取原管理令牌")
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 4097))
+	u.token = strings.TrimSpace(string(data))
+	if err != nil || len(data) > 4096 || u.token == "" {
+		return fmt.Errorf("无法读取原管理令牌")
+	}
+	return nil
+}
+
+func (u *darwinManualUpdate) qualifySettings(s localSettings) error {
+	endpoint, err := normalizeDarwinAdmin(s.adminAddr)
+	if err != nil || "http://"+endpoint != u.base || s.dataDir != u.dataDir || s.tokenFile != u.tokenPath || s.token == "" {
+		return fmt.Errorf("管理地址、令牌路径或数据目录尚未生效；未读取新凭据")
+	}
+	return nil
+}
+
+func productionDarwinManualUpdate(config string) (*darwinManualUpdate, error) {
+	u, err := productionDarwinUpdatePaths(config)
+	if err != nil {
+		return nil, err
+	}
+	if err := u.readUpdateSettings(); err != nil {
+		return nil, err
+	}
+	if err := u.readCredential(); err != nil {
+		return nil, err
 	}
 	return u, nil
 }
 
-func productionDarwinManualUpdate(config string) (*darwinManualUpdate, error) {
+func productionDarwinUpdatePaths(config string) (*darwinManualUpdate, error) {
 	account, err := user.Current()
 	if err != nil {
 		return nil, fmt.Errorf("无法核验 macOS 用户目录")
@@ -102,7 +147,7 @@ func productionDarwinManualUpdate(config string) (*darwinManualUpdate, error) {
 	if arm, _ := unix.SysctlUint32("hw.optional.arm64"); arm == 1 && runtime.GOARCH != "arm64" {
 		return nil, fmt.Errorf("当前在 Rosetta 下运行；请从发布页安装原生 arm64 版本")
 	}
-	return newDarwinManualUpdate(home, config, filepath.Join(home, "Library", "LaunchAgents"), darwinLaunchdLabel, "dev.linkgate.tray")
+	return newDarwinUpdatePaths(home, config, filepath.Join(home, "Library", "LaunchAgents"), darwinLaunchdLabel, "dev.linkgate.tray")
 }
 
 func (u *darwinManualUpdate) gui(ctx context.Context) error {
@@ -120,32 +165,62 @@ func (u *darwinManualUpdate) marker() string {
 // darwinManualUpdateForTray is the platform handoff: call before offering the
 // local action, then repeat its checks when the user actually selects it.
 func darwinManualUpdateForTray(ctx context.Context, settings localSettings, installMethod string) (*darwinManualUpdate, error) {
+	u, state, err := darwinManualUpdateSource(ctx, settings, installMethod)
+	if err != nil {
+		return nil, err
+	}
+	if err := u.readUpdateSettings(); err != nil {
+		return nil, err
+	}
+	return qualifyDarwinUpdateInstall(ctx, u, state, settings)
+}
+
+func darwinManualUpdateSource(ctx context.Context, settings localSettings, installMethod string) (*darwinManualUpdate, darwinUpdateRuntime, error) {
+	var empty darwinUpdateRuntime
 	if installMethod == "brew" {
-		return nil, fmt.Errorf("由 Homebrew 管理，请运行 brew upgrade --cask linkgate")
+		return nil, empty, fmt.Errorf("由 Homebrew 管理，请运行 brew upgrade --cask linkgate")
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return nil, err
+		return nil, empty, err
 	}
 	if installMethod == "dmg" || bundledKernel(exe) != "" {
-		return nil, fmt.Errorf("Linkgate.app 请从官方发布页下载更新")
+		return nil, empty, fmt.Errorf("Linkgate.app 请从官方发布页下载更新")
 	}
-	u, err := productionDarwinManualUpdate(settings.configPath)
+	u, err := productionDarwinUpdatePaths(settings.configPath)
 	if err != nil {
-		return nil, err
+		return nil, empty, err
 	}
-	if exe != u.binary("linkgate-tray") || "http://"+settings.adminAddr != u.base || settings.token != u.token {
-		return nil, fmt.Errorf("不属于当前用户的手工二进制安装，请从官方发布页获取对应安装包")
+	if exe != u.binary("linkgate-tray") {
+		return nil, empty, fmt.Errorf("不属于当前用户的手工二进制安装，请从官方发布页获取对应安装包")
 	}
 	if err := u.gui(ctx); err != nil {
-		return nil, err
+		return nil, empty, err
 	}
 	state, err := u.inspect(ctx)
 	if err != nil {
+		return nil, empty, err
+	}
+	if state.tray.PID != os.Getpid() || state.kernel.PID <= 0 {
+		return nil, empty, fmt.Errorf("当前托盘或内核不是本安装的运行任务")
+	}
+	return u, state, nil
+}
+
+func qualifyDarwinUpdateInstall(ctx context.Context, u *darwinManualUpdate, state darwinUpdateRuntime, settings localSettings) (*darwinManualUpdate, error) {
+	if err := u.qualifySettings(settings); err != nil {
 		return nil, err
 	}
-	if state.tray.PID != os.Getpid() {
-		return nil, fmt.Errorf("当前托盘不是本安装的 LaunchAgent，未修改服务")
+	// Only a matched active tuple may reopen its private credential file; the
+	// worker's original transaction contract requires the same file and token.
+	if err := u.checkListener(ctx, state.kernel); err != nil {
+		return nil, err
+	}
+	if err := u.readCredential(); err != nil {
+		return nil, err
+	}
+	if u.token != settings.token {
+		return nil, fmt.Errorf("管理令牌文件已变化；暂不安装，仍可检查或下载更新")
 	}
 	if _, err := u.baseline(ctx, state); err != nil {
 		return nil, err

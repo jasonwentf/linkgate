@@ -912,29 +912,60 @@ await test("概览列表只用服务端服务计数：换线成功不误报失�
   assert.ok(resOf("no-stats").includes("请求计数未知"), "missing stats renders 未知: " + resOf("no-stats"));
 });
 
-await test("概览行入口与排序可见性：详情恒可见、上移下移仅在调整模式出现、无重叠列、无常驻说明、标题统一概览", async () => {
+await test("概览行入口与排序可见性：详情恒可见、共享重排仅单一入口、上下移仅在调整时出现、取消预览不丢冲突保护", async () => {
   const env = await bootPanel({ ...makeFixture(), indexFile: INDEX });
   const doc = env.doc;
   assert.equal(doc.getElementById("breadcrumb").textContent, "概览");
   assert.ok(!doc.getElementById("ovSummary").textContent.includes("点一行") && !doc.getElementById("ovSummary").textContent.includes("趋势与流向"));
-  assert.equal(Array.from(doc.querySelectorAll(".ov-row button")).filter(b => (b.getAttribute("aria-label") || "").startsWith("服务上移")).length, 0, "up/down arrows hidden outside adjust mode");
+  assert.equal(doc.getElementById("toggleOrderAdjust"), null, "redundant 调整顺序 button removed");
+  assert.ok(doc.getElementById("editSharedOrder"), "single 调整共享顺序 entry present");
 
-  // 详情 visible and inside independent side column, clickable
+  assert.equal(Array.from(doc.querySelectorAll(".ov-row button")).filter(b => (b.getAttribute("aria-label") || "").startsWith("服务上移")).length, 0);
   const detailBtn = doc.querySelector(".ov-row .ov-open-btn");
-  assert.ok(detailBtn && !detailBtn.hidden && detailBtn.textContent === "详情", "visible 详情 button exists");
-  assert.ok(detailBtn.closest(".ov-row-side") && detailBtn.closest(".ov-row-side") !== detailBtn.closest(".ov-row-main"), "详情 lives in side column, not overlapping main button");
-  assert.ok(!detailBtn.style.display || detailBtn.style.display !== "none");
+  assert.ok(detailBtn && !detailBtn.hidden && detailBtn.textContent === "详情" && detailBtn.closest(".ov-row-side"));
 
-  // Enter adjust mode -> arrows appear; exit -> disappear
-  click(env, doc.getElementById("toggleOrderAdjust"));
+  // Local view sort remains local-only (zero backend mutations)
+  const sortSel = doc.getElementById("serviceSort");
+  sortSel.value = "recent"; sortSel.onchange();
+  await env.settle(6);
+  assert.equal(env.mutations.length, 0, "local view sort writes zero backend requests");
+  sortSel.value = "config"; sortSel.onchange();
+  await env.settle(6);
+
+  // Enter shared reorder via the single entry -> confirm dialog -> arrows appear on list rows; cancel via bar aborts cleanly without PUT
+  click(env, doc.getElementById("editSharedOrder"));
+  await env.settle(6);
+  assert.equal(doc.getElementById("confirmation").open, true, "single shared-reorder entry asks confirmation");
+  click(env, doc.getElementById("confirmDelete"));
+  await env.settle(20);
+  const upBtns = () => Array.from(doc.querySelectorAll(".ov-row button")).filter(b => (b.getAttribute("aria-label") || "").startsWith("服务上移"));
+  assert.ok(upBtns().length > 0, "up/down appear after entering shared reorder mode");
+  assert.equal(doc.getElementById("toggleOrderAdjust"), null, "still no second order button after entering mode");
+
+  const ups = Array.from(doc.querySelectorAll(".ov-row button")).filter(b => (b.getAttribute("aria-label") || "").startsWith("服务上移"));
+  click(env, ups[1]);
   await env.settle(10);
-  assert.ok(Array.from(doc.querySelectorAll(".ov-row button")).some(b => (b.getAttribute("aria-label") || "").startsWith("服务上移")), "arrows appear in 调整顺序 mode");
-  assert.equal(doc.getElementById("breadcrumb").textContent, "概览");
-  click(env, doc.getElementById("toggleOrderAdjust"));
+  assert.equal(doc.getElementById("stagedOrderBar").hidden, false, "staged preview bar shown");
+  assert.equal(env.mutations.length, 0, "preview staging never writes backend");
+  click(env, doc.getElementById("stagedOrderCancel"));
   await env.settle(10);
-  assert.equal(Array.from(doc.querySelectorAll(".ov-row button")).filter(b => (b.getAttribute("aria-label") || "").startsWith("服务上移")).length, 0, "arrows hidden after exiting adjust mode");
+  assert.equal(upBtns().length, 0, "canceling preview exits adjust mode and hides arrows");
+  assert.equal(env.mutations.length, 0, "cancelled preview wrote zero backend requests");
+
+  // Cards also reachable in adjust mode via same single button and no second button
+  click(env, doc.getElementById("editSharedOrder"));
+  await env.settle(4);
+  click(env, doc.getElementById("confirmDelete"));
+  await env.settle(10);
+  const cardBtn = Array.from(doc.querySelectorAll("#overviewStyle button")).find(b => b.dataset.layout === "cards");
+  click(env, cardBtn);
+  await env.settle(10);
+  assert.ok(Array.from(doc.querySelectorAll(".overview-card button")).some(b => (b.getAttribute("aria-label") || "").startsWith("服务上移")), "cards reachable by shared reorder mode");
+  assert.equal(doc.getElementById("editSharedOrder").textContent, "退出调整");
+  click(env, doc.getElementById("editSharedOrder"));
+  await env.settle(10);
+  assert.equal(env.mutations.length, 0);
 });
-
 
 // ===========================================================================
 // Oracle adversarial settings interleavings (new PUT receipt + revision contract)
@@ -1235,6 +1266,116 @@ await test("窄窗单一顶部导航与正文满宽：媒体规则在最后不�
   await wide.settle(5);
   assert.equal(wDoc.getElementById("svcMaster").hidden, false, "wide: manual sidebar collapse shows internal service switcher");
   assert.equal(wDoc.querySelector(".svc-split").classList.contains("has-master"), true);
+});
+
+await test("小窗（390px / 680px）三类桑基图全部保留：内层横向滚动、图/表切换、锁定/选择/跳转/按调用方着色、无窄屏 display:none", async () => {
+  assert.ok(!/\.flow-canvas\s*\{\s*display:\s*none/.test(htmlSource), "no CSS rule hiding .flow-canvas via display:none");
+  assert.ok(!/\.dash-flow-section\s*\{\s*display:\s*none/.test(htmlSource), "no CSS rule hiding .dash-flow-section via display:none");
+  assert.ok(htmlSource.includes("overflow-x: auto") && htmlSource.includes(".flow-scroll"), "inner horizontal scroll CSS present");
+  assert.ok(htmlSource.includes("overflow-x: clip") || htmlSource.includes("overflow-x: hidden"), "page-level horizontal overflow clipped");
+
+  // Width 390px: overview global + per-service mini sankey all mounted inside .flow-scroll
+  const env = await bootPanel({ ...makeFixture(), indexFile: INDEX, width: 390 });
+  const doc = env.doc;
+  const dashSec = doc.querySelector(".dash-flow-section");
+  assert.ok(dashSec, "overview flow section present at 390px");
+  assert.ok(flowCanvasIn(dashSec), "global sankey canvas mounted at 390px");
+  assert.ok(flowCanvasIn(dashSec).closest(".flow-scroll"), "global sankey wrapped in inner .flow-scroll scroller");
+  assert.ok(flowCanvasIn(dashSec).closest(".flow-scroll").style.getPropertyValue("--flow-min-w"), "global scroller has sensible --flow-min-w minimum width");
+
+  // Per-service mini flows at 390px
+  click(env, Array.from(dashSec.querySelectorAll(".segmented button")).find(b => b.dataset.mode === "services"));
+  await env.waitFor(() => doc.querySelectorAll(".dash-flow-card").length === 2 && doc.querySelectorAll(".dash-flow-card .flow-scroll").length === 2, 1500);
+  assert.ok(doc.querySelectorAll(".dash-flow-card .flow-canvas").length === 2, "each mini service sankey canvas mounted at 390px");
+  assert.ok(doc.querySelector(".dash-flow-section .flow-color"), "overview 按调用方着色 toggle present at 390px");
+
+  // Service detail at 390px defaults table, switch to graph -> interactive graph inside .flow-scroll, lock & jump work
+  await openService(env, "alpha");
+  const flowSec = doc.getElementById("flowSection");
+  assert.ok(flowSec.querySelector(".flow-table"), "detail defaults to table at 390px");
+  click(env, Array.from(flowSec.querySelectorAll(".segmented button")).find(b => b.dataset.mode === "graph"));
+  await env.waitFor(() => flowCanvasIn(flowSec), 1500);
+  await env.settle(8);
+  const c = flowCanvasIn(flowSec);
+  assert.ok(c.closest(".flow-scroll"), "detail graph inside inner horizontal scroller");
+  assert.equal(flowSec.querySelector(".flow-color").hidden, false, "详情按调用方着色开关在窄屏图模式可见");
+  const colorInput = flowSec.querySelector(".flow-color input");
+  colorInput.checked = true; env.emit(colorInput, "change");
+  await env.settle(8);
+  assert.equal(env.getPref("flowColorBy"), "caller", "按调用方着色 toggled at narrow width");
+
+  const lineNode = Array.from(flowSec.querySelectorAll(".flow-node.line")).find(n => !n.classList.contains("virtual"));
+  click(env, lineNode);
+  await new Promise(r => setTimeout(r, 310));
+  await env.settle(4);
+  assert.ok(flowSec.querySelectorAll(".flow-node.locked").length === 1 || flowSec.querySelector(".flow-detail").textContent.includes("已锁定"), "lock/selection works in narrow graph");
+  env.keyWin("Escape");
+  await env.settle(5);
+  assert.equal(flowSec.querySelectorAll(".flow-node.locked").length, 0, "Esc unlock works in narrow graph");
+
+  const cardsBefore = doc.querySelectorAll(".route").length;
+  env.dblclick(lineNode);
+  await env.settle(10);
+  assert.ok(doc.querySelector(".route.flash") || doc.querySelectorAll(".route").length === cardsBefore, "double-click line node locates card without navigation error");
+  assert.equal(doc.getElementById("breadcrumb").textContent, "alpha");
+
+  env.sandbox.innerWidth = 681;
+  env.window.dispatchEvent(new env.sandbox.Event("resize"));
+  await env.settle(20);
+  assert.ok(flowCanvasIn(doc.getElementById("flowSection")) || doc.querySelector("#flowSection .flow-table"), "crossing 681px threshold renders valid view without error");
+  assert.deepEqual(env.errors, []);
+});
+
+await test("短高窗口（842×304）侧栏：服务列表容器自身滚动且 disclosure 裁切溢出，添加服务/设置不缩不盖", async () => {
+  assert.ok(/\.services-disclosure\s*\{[^}]*flex:\s*1 1 0;[^}]*overflow:\s*hidden/.test(htmlSource), "services-disclosure bounds & clips its list child");
+  assert.ok(/\.service-list\s*\{[^}]*overflow-y:\s*auto;[^}]*min-height:\s*0/.test(htmlSource), "service-list is the scrolling container with min-height 0");
+  assert.ok(/\.sidebar-add\s*\{[^}]*flex-shrink:\s*0/.test(htmlSource), "添加服务 never shrinks into list");
+  assert.ok(/@media\s*\(max-height:\s*420px\)/.test(htmlSource), "short-height compact sidebar padding present");
+});
+
+await test("容器不足切紧凑两行（防居中裁字与跨行错位）、调整模式不遮挡、桑基内滚自然短提示且可滑", async () => {
+  assert.ok(/\.ov-list\s*\{[^}]*container-type:\s*inline-size/.test(htmlSource), ".ov-list is a container query container");
+  assert.ok(/\.ov-row-main\s*\{[^}]*justify-content:\s*stretch[^}]*grid-template-columns:\s*minmax\(0,1\.05fr\)\s+minmax\(0,1fr\)\s+minmax\(0,1\.15fr\)/.test(htmlSource), "wide rows use stretch (never centered overflow) and zero-min tracks aligned per row");
+  assert.ok(/\.ov-row-line\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0,1fr\)\s+auto/.test(htmlSource), "row uses 2-track grid separating main from side");
+  const posWideRule = htmlSource.lastIndexOf(".ov-row-line { display: grid;");
+  const posContainer = htmlSource.lastIndexOf("@container ovlist (max-width: 780px)");
+  assert.ok(posContainer > posWideRule, "compact @container rules come AFTER wide base rules so they win");
+  const containerRule = htmlSource.slice(posContainer, htmlSource.indexOf("</style>"));
+  assert.ok(containerRule.includes(".ov-row-res { grid-column: 1 / -1; grid-row: 2; }") && containerRule.includes(".ov-row-side .ov-order-tools { order: 2; flex: none; }"), "compact two-row layout & non-overlapping adjust tools specified");
+
+  // DOM structure in normal + adjust mode with long attention copy: note truncated, tools & 详情 in own flex-none slots
+  const f = makeFixture();
+  f.status.groups[0].upstreams[1].down_since = new Date(Date.now() - 120e3).toISOString();
+  f.status.groups[0].upstreams[1].status = "unhealthy";
+  const env = await bootPanel({ ...f, indexFile: INDEX });
+  const doc = env.doc;
+  const rowSide = doc.querySelector(".ov-row-side");
+  assert.ok(rowSide && rowSide.classList.contains("ov-row-side"));
+  const detailBtn = doc.querySelector(".ov-row .ov-open-btn");
+  assert.ok(detailBtn && !detailBtn.hidden && detailBtn.closest(".ov-row-side") === rowSide);
+  assert.equal(doc.getElementById("toggleOrderAdjust"), null, "still single order entry");
+
+  // Enter adjust via single entry
+  click(env, doc.getElementById("editSharedOrder"));
+  await env.settle(5);
+  click(env, doc.getElementById("confirmDelete"));
+  await env.settle(10);
+  const tools = doc.querySelector(".ov-row-side .ov-order-tools");
+  assert.ok(tools && tools.contains(tools.querySelector("button")), "adjust tools in flex-none group inside side");
+  assert.ok(!tools.hidden && !doc.querySelector(".ov-row .ov-open-btn").hidden, "both arrows and 详情 visible simultaneously");
+  click(env, doc.getElementById("stagedOrderCancel"));
+  await env.settle(8);
+
+  // Narrow flow hint & scrollability
+  const narrow = await bootPanel({ ...makeFixture(), indexFile: INDEX, width: 390 });
+  const sc = narrow.doc.querySelector(".flow-scroll");
+  assert.ok(sc, "narrow overview has .flow-scroll");
+  assert.ok(parseInt(sc.style.getPropertyValue("--flow-min-w"), 10) >= 400 && /overflow-x:\s*auto/.test(htmlSource), "flow canvas has explicit scroll min-width and inner overflow-x:auto");
+  assert.ok(sc.querySelector(".flow-canvas"), "canvas inside scroller");
+  const hint = narrow.doc.querySelector(".flow-scroll-hint");
+  assert.ok(hint && hint.textContent.length <= 8 && hint.textContent.includes("滑动"), "short natural slide hint text: " + hint?.textContent);
+  assert.ok(/@media\s*\(max-width:\s*680px\)\s*\{\s*\.flow-scroll-hint\s*\{\s*display:\s*block/.test(htmlSource), "hint shown on narrow <=680px and hidden on wide");
+  assert.ok(htmlSource.includes("overscroll-behavior-x: contain") && htmlSource.includes("touch-action: pan-x pan-y"), "inner touch/pointer horizontal scrolling enabled without page bounce");
 });
 
 console.log(`\n通过 ${passed} / ${passed + failed}${failed ? `，失败 ${failed}` : ""}`);

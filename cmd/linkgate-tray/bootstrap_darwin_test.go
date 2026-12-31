@@ -5,8 +5,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -50,7 +48,7 @@ func newDarwinBootstrapFixture(t *testing.T, existing bool) *darwinBootstrapFixt
 			t.Fatal(err)
 		}
 	}
-	f.ops = darwinBootstrapOps{read: os.ReadFile, health: func(*client) bool { return false },
+	f.ops = darwinBootstrapOps{read: os.ReadFile, portUnavailable: func(string) bool { return false },
 		wait: func(*tray, string) error { return nil }, now: func() time.Time { return f.now }}
 	f.ops.query = func(string) (darwinTrayAgent, bool, error) { f.queries++; return f.live, f.loaded, nil }
 	f.ops.command = func(name string, args ...string) ([]byte, error) {
@@ -117,6 +115,16 @@ func TestDarwinBootstrapInitializesOnlyOnce(t *testing.T) {
 	}
 	if f.state.failures != darwinRecoveryLimit || f.state.terminal == nil {
 		t.Fatal("recovery has no upper bound")
+	}
+}
+
+func TestDarwinBootstrapRechecksPortBeforeStarting(t *testing.T) {
+	f := newDarwinBootstrapFixture(t, false)
+	f.tray.settings.adminListen, f.tray.settings.adminAddr = "127.0.0.1:18766", "127.0.0.1:18766"
+	checks := 0
+	f.ops.portUnavailable = func(string) bool { checks++; return checks > 1 }
+	if started, err := f.ensure(); started || err == nil || len(f.calls) != 0 || checks != 2 {
+		t.Fatalf("started=%v err=%v mutation calls=%v checks=%d", started, err, f.calls, checks)
 	}
 }
 
@@ -249,6 +257,7 @@ func TestDarwinRecoveryUsesOwnedLaunchdStateWithoutBootout(t *testing.T) {
 	for _, loaded := range []bool{false, true} {
 		t.Run(map[bool]string{false: "unloaded", true: "loaded-stopped"}[loaded], func(t *testing.T) {
 			f := newDarwinBootstrapFixture(t, true)
+			f.tray.activeGeneration = "previous authenticated generation"
 			f.loaded, f.live.PID = loaded, 0
 			if started, err := f.ensure(); !started || err != nil {
 				t.Fatalf("recovery: %v %v", started, err)
@@ -271,6 +280,7 @@ func TestDarwinRecoveryUsesOwnedLaunchdStateWithoutBootout(t *testing.T) {
 
 func TestDarwinRecoveryStopsAfterThreeFailures(t *testing.T) {
 	f := newDarwinBootstrapFixture(t, true)
+	f.tray.activeGeneration = "previous authenticated generation"
 	f.loaded = false
 	f.ops.command = func(name string, args ...string) ([]byte, error) {
 		f.calls = append(f.calls, args)
@@ -315,19 +325,6 @@ func TestBundledKernelOnlyInsideApp(t *testing.T) {
 	}
 	if bundledKernel("/tmp/linkgate-tray") != "" {
 		t.Fatal("standalone mistaken for app")
-	}
-}
-
-func TestDarwinHealthDoesNotRequireToken(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/__linkgate/v1/health" || r.Header.Get("X-Linkgate-Token") != "" {
-			t.Error("unexpected health request")
-		}
-		w.WriteHeader(http.StatusUnauthorized)
-	}))
-	defer server.Close()
-	if !kernelReachable(&client{base: server.URL, http: &http.Client{Timeout: time.Second}}) {
-		t.Fatal("responding server treated as dead")
 	}
 }
 

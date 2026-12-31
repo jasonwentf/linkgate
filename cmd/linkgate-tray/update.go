@@ -92,7 +92,7 @@ func (s trayUpdateStatus) menuText() (string, string) {
 func checkTrayUpdates(ctx context.Context, c client) trayUpdateStatus {
 	ctx, cancel := context.WithTimeout(ctx, updateCheckDeadline)
 	defer cancel()
-	c.http = newLocalHTTPClient(updateHTTPTimeout)
+	c.http = c.withTimeout(updateHTTPTimeout)
 	defer c.http.CloseIdleConnections()
 	return pollTrayUpdate(ctx, c)
 }
@@ -128,8 +128,7 @@ func requestTrayUpdate(ctx context.Context, c client, method, path string) (tray
 	if err != nil {
 		return updateFailure("parse", "管理接口地址无效"), 0
 	}
-	req.Header.Set("X-Linkgate-Token", c.token)
-	resp, err := c.http.Do(req)
+	resp, err := c.doAuthenticated(req)
 	if err != nil {
 		return updateFailure("network", "无法连接内核或请求超时"), 0
 	}
