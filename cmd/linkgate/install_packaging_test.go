@@ -88,7 +88,7 @@ func TestInnoInstallerStaticContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(data)
+	text := strings.ReplaceAll(string(data), "\r\n", "\n")
 	for _, want := range []string{"PrivilegesRequired=lowest", `DefaultDirName={localappdata}\Linkgate`, "AppId={{", "OutputBaseFilename=Linkgate-Setup-{#MyAppVersion}-win64", "[Tasks]", "立即启动 Linkgate 并打开面板", "#ifdef LinkgateAcceptCustomRoot\nDisableDirPage=no\n#else\nDisableDirPage=yes\n#endif", "UsePreviousAppDir=no", "CurUninstallStepChanged", "-Phase Uninstall", "if FileExists(ExpandConstant('{app}\\linkgate.exe'))", "PrepareToInstall", "ewWaitUntilTerminated", "CurStep = ssInstall", "DeinitializeSetup", "{code:TrayArguments}"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing Inno contract: %s", want)
@@ -133,7 +133,7 @@ func TestInnoInstallerStaticContract(t *testing.T) {
 	if strings.Contains(text, "CurStep = ssPostInstall then begin") {
 		t.Fatal("critical configuration must not run in the nonfatal post-install hook")
 	}
-	_, taskSection, _ := strings.Cut(strings.ReplaceAll(text, "\r\n", "\n"), "\n[Tasks]\n")
+	_, taskSection, _ := strings.Cut(text, "\n[Tasks]\n")
 	taskSection, _, _ = strings.Cut(taskSection, "\n[")
 	var tasks []string
 	for _, line := range strings.Split(taskSection, "\n") {

@@ -177,7 +177,9 @@ func TestTLSFailureReasonStableAndDoesNotLeakCertificateNames(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	defer server.Close()
 	cfg := testConfig(UpstreamConfig{Name: "route", URL: server.URL})
-	result := (httpHealthProbe{}).Run(context.Background(), cfg, &cfg.Groups[0], cfg.Groups[0].Upstreams[0], ProbeConfig{Type: "http", Timeout: Duration{100 * time.Millisecond}})
+	// Allow for a cold system root store under -race. The adjacent deadline
+	// test covers timing; this test must reach certificate verification.
+	result := (httpHealthProbe{}).Run(context.Background(), cfg, &cfg.Groups[0], cfg.Groups[0].Upstreams[0], ProbeConfig{Type: "http", Timeout: Duration{5 * time.Second}})
 	if result.Reach || result.Reason != string(CertificateReasonSelfSignedLeaf) {
 		t.Fatalf("TLS probe result = %+v", result)
 	}

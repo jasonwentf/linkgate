@@ -1,0 +1,205 @@
+name: Windows QA
+
+'on':
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full 40-character commit SHA of the intended default-branch revision
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linkgate-windows-qa
+  cancel-in-progress: false
+
+jobs:
+  windows-qa:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CGO_ENABLED: '0'
+      GOARCH: amd64
+      GOTOOLCHAIN: local
+    steps:
+      - name: Require GitHub-hosted Windows and the exact dispatch SHA
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows') {
+            throw 'Windows QA requires a disposable GitHub-hosted Windows runner.'
+          }
+          if (-not $env:DEFAULT_BRANCH -or $env:GITHUB_REF -cne "refs/heads/$env:DEFAULT_BRANCH") {
+            throw 'Windows QA requires the exact default-branch ref.'
+          }
+          if ($env:EXPECTED_SHA -cnotmatch '\A[0-9a-fA-F]{40}\z' -or $env:EXPECTED_SHA -cne $env:GITHUB_SHA) {
+            throw 'expected_sha must exactly equal the full 40-character dispatch SHA (github.sha).'
+          }
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify checked-out revision and resolve the QA version
+        run: |
+          $head = git rev-parse --verify HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch.' }
+          $source = Get-Content -LiteralPath internal/app/version.go -Raw
+          $decls = [regex]::Matches($source, '(?m)^[ \t]*var[ \t]+Version[ \t]*=[^\r\n]*')
+          if ($decls.Count -ne 1) { throw 'Expected exactly one var Version assignment in internal/app/version.go.' }
+          $version = [regex]::Match($decls[0].Value, '\A[ \t]*var[ \t]+Version[ \t]*=[ \t]*"(?<version>0\.4\.(?<patch>0|[1-9][0-9]{0,4})-dev)"[ \t]*\z')
+          if (-not $version.Success -or [int]$version.Groups['patch'].Value -gt 65535) {
+            throw 'Expected a clean 0.4.x-dev Go version literal with a Windows-compatible patch number.'
+          }
+          "LINKGATE_RELEASE_VERSION=$($version.Groups['version'].Value)" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Generate resources, test Go, and build Windows binaries
+        run: |
+          go run ./tools/genicons
+          if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed.' }
+          go run ./tools/genversion -version $env:LINKGATE_RELEASE_VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Version resource generation failed.' }
+          go test ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Go tests failed.' }
+
+          New-Item -ItemType Directory bin/windows-setup | Out-Null
+          $flags = "-s -w -X linkgate/internal/app.Version=$env:LINKGATE_RELEASE_VERSION -X main.version=$env:LINKGATE_RELEASE_VERSION"
+          go build -trimpath -ldflags $flags -o bin/windows-setup/linkgate.exe ./cmd/linkgate
+          if ($LASTEXITCODE -ne 0) { throw 'Kernel build failed.' }
+          go build -trimpath -ldflags "$flags -H=windowsgui" -o bin/windows-setup/linkgate-tray.exe ./cmd/linkgate-tray
+          if ($LASTEXITCODE -ne 0) { throw 'Tray build failed.' }
+
+          foreach ($name in @('linkgate', 'linkgate-tray')) {
+            $info = (Get-Item -LiteralPath "bin/windows-setup/$name.exe").VersionInfo
+            if ($info.FileVersion -cne $env:LINKGATE_RELEASE_VERSION -or $info.ProductVersion -cne $env:LINKGATE_RELEASE_VERSION) {
+              throw "$name has incorrect Windows version resources."
+            }
+          }
+          $env:LINKGATE_WINDOWS_BINARY_DIR = (Resolve-Path -LiteralPath bin/windows-setup).Path
+          go test ./tools/genversion -run '^TestWindowsExecutables$' -count=1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PE/resource verification failed.' }
+
+      - name: Check PowerShell syntax, helpers, transactions, and 5.1 diagnostics
+        run: |
+          pwsh -NoProfile -NonInteractive -File deploy/windows/scripts_test.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'PowerShell parser/helper tests failed.' }
+          pwsh -NoProfile -NonInteractive -File deploy/windows/transactions_test.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'PowerShell transaction tests failed.' }
+          powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File deploy/windows/diagnostics_test.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 diagnostic tests failed.' }
+
+      - name: Compile plain and opt-in root QA v3 installers and verify descriptions
+        run: |
+          function Find-Inno6 {
+            foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+              if (-not $base) { continue }
+              $dir = Join-Path $base 'Inno Setup 6'
+              $exe = Join-Path $dir 'ISCC.exe'
+              if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or
+                  -not (Test-Path -LiteralPath (Join-Path $dir 'Default.isl') -PathType Leaf)) { continue }
+              $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+              if ($info.FileMajorPart -eq 6 -and $info.FileMinorPart -ge 3) { return $exe }
+            }
+          }
+
+          # x64compatible requires 6.3+; keep to Inno 6 for the existing Pascal script.
+          $iscc = Find-Inno6
+          if (-not $iscc) {
+            choco install innosetup --version=6.4.3 --no-progress --yes
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup 6.4.3 provisioning failed.' }
+            $iscc = Find-Inno6
+          }
+          if (-not $iscc) { throw 'No complete Inno Setup 6.3+ (6.x) installation was found.' }
+          Write-Host "Using Inno Setup $([Diagnostics.FileVersionInfo]::GetVersionInfo($iscc).FileVersion)"
+
+          $out = Join-Path $env:RUNNER_TEMP 'linkgate-windows-qa'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $bin = (Resolve-Path -LiteralPath bin/windows-setup).Path
+          $iss = (Resolve-Path -LiteralPath deploy/windows/linkgate.iss).Path
+          $switches = @("/DMyAppVersion=$env:LINKGATE_RELEASE_VERSION", "/DBinaryDir=$bin", "/O$out")
+          $plain = "Linkgate-Setup-$env:LINKGATE_RELEASE_VERSION-win64.exe"
+          $qa = "Linkgate-Setup-$env:LINKGATE_RELEASE_VERSION-win64-root-qa-v3.exe"
+
+          & $iscc @switches $iss
+          if ($LASTEXITCODE -ne 0) { throw 'Plain Inno compilation failed.' }
+          $plainPath = (Get-Item -LiteralPath (Join-Path $out $plain)).FullName
+          $plainHash = (Get-FileHash -LiteralPath $plainPath -Algorithm SHA256).Hash
+
+          & $iscc @switches '/DLinkgateAcceptCustomRoot=1' $iss
+          if ($LASTEXITCODE -ne 0) { throw 'Root QA v3 Inno compilation failed.' }
+          $qaPath = (Get-Item -LiteralPath (Join-Path $out $qa)).FullName
+          if ((Get-FileHash -LiteralPath $plainPath -Algorithm SHA256).Hash -cne $plainHash) {
+            throw 'The QA compilation changed the plain installer.'
+          }
+
+          $plainDescription = [Diagnostics.FileVersionInfo]::GetVersionInfo($plainPath).FileDescription
+          $qaDescription = [Diagnostics.FileVersionInfo]::GetVersionInfo($qaPath).FileDescription
+          # Only the QA marker is a contract; the plain build inherits Inno's description.
+          $qaMarker = 'Linkgate Windows Root QA Contract v3'
+          if ($plainDescription -ieq $qaMarker) {
+            throw 'The plain installer unexpectedly has the root QA v3 FileDescription marker.'
+          }
+          if ($qaDescription -cne $qaMarker) {
+            throw "Incorrect root QA v3 FileDescription: '$qaDescription'."
+          }
+          Write-Host "Installer FileDescription: plain='$plainDescription'; QA='$qaDescription'."
+
+      - name: Smoke-test the plain installer only on the disposable runner
+        timeout-minutes: 12
+        run: |
+          # The existing smoke rejects a non-default silent /DIR before testing the default install.
+          # QA v3 is never executed; its custom root is for interactive validation only.
+          $setup = (Resolve-Path -LiteralPath (Join-Path $env:RUNNER_TEMP "linkgate-windows-qa/Linkgate-Setup-$env:LINKGATE_RELEASE_VERSION-win64.exe")).Path
+          pwsh -NoProfile -NonInteractive -File deploy/windows/installer_smoke_test.ps1 -Installer $setup
+          if ($LASTEXITCODE -ne 0) { throw 'Plain silent installer smoke failed; no QA artifact will be uploaded.' }
+
+      - name: Write SHA256 sidecars and check the artifact whitelist
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'linkgate-windows-qa'
+          $names = @(
+            "Linkgate-Setup-$env:LINKGATE_RELEASE_VERSION-win64.exe"
+            "Linkgate-Setup-$env:LINKGATE_RELEASE_VERSION-win64-root-qa-v3.exe"
+          )
+          $expected = @($names)
+          foreach ($name in $names) {
+            $path = Join-Path $out $name
+            $sidecar = "$path.sha256"
+            if (Test-Path -LiteralPath $sidecar) { throw "Unexpected preexisting sidecar for $name." }
+            $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $name" | Set-Content -LiteralPath $sidecar -Encoding ascii
+            $expected += "$name.sha256"
+          }
+          $items = @(Get-ChildItem -LiteralPath $out -Force)
+          if ($items.Count -ne $expected.Count) { throw 'Unexpected file count in the QA artifact directory.' }
+          foreach ($item in $items) {
+            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Name -cnotin $expected) {
+              throw "Unexpected artifact entry: $($item.Name)."
+            }
+          }
+
+      - name: Upload the two installers and their SHA256 files (QA only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: linkgate-windows-qa-${{ env.LINKGATE_RELEASE_VERSION }}-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/linkgate-windows-qa/Linkgate-Setup-${{ env.LINKGATE_RELEASE_VERSION }}-win64.exe
+            ${{ runner.temp }}/linkgate-windows-qa/Linkgate-Setup-${{ env.LINKGATE_RELEASE_VERSION }}-win64.exe.sha256
+            ${{ runner.temp }}/linkgate-windows-qa/Linkgate-Setup-${{ env.LINKGATE_RELEASE_VERSION }}-win64-root-qa-v3.exe
+            ${{ runner.temp }}/linkgate-windows-qa/Linkgate-Setup-${{ env.LINKGATE_RELEASE_VERSION }}-win64-root-qa-v3.exe.sha256
