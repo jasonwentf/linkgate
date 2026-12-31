@@ -147,6 +147,12 @@ function Assert-SilentInstallation([bool]$Autostart) {
 
 $cleanupNeeded = $true
 try {
+    $otherRoot = Join-Path $logDir '非默认 Programs'
+    $log = Invoke-TestSetup 'reject-explicit-nondefault-silent' ('/DIR="' + $otherRoot + '"') $true
+    if (-not (Select-String -LiteralPath $log -Pattern '不适用静默或一键安装' -Quiet) -or
+        (Test-Path -LiteralPath $otherRoot) -or (Test-Path -LiteralPath $installDir) -or (Test-Path -LiteralPath $startup)) {
+        throw '静默 /DIR 被回退或修改了安装文件及启动项。'
+    }
     $null = Invoke-TestSetup 'defaults'
     Assert-SilentInstallation $true
     '# installer-smoke-preserve-config' | Add-Content -LiteralPath $config -Encoding UTF8

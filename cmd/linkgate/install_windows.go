@@ -88,6 +88,7 @@ type windowsState struct {
 	Processes     []windowsProcess `json:"Processes"`
 	TrayProcesses []windowsProcess `json:"TrayProcesses"`
 	TrayTarget    string           `json:"TrayTarget"`
+	TrayArguments string           `json:"TrayArguments"`
 }
 
 func inspectWindowsInstall(values map[string]string) (windowsState, error) {
@@ -124,12 +125,18 @@ function Read-LinkgateProcesses([string]$Name, [string]$Expected) {
 $processes = @(Read-LinkgateProcesses 'linkgate.exe' $env:LINKGATE_INSTALL_EXE)
 $trays = @(Read-LinkgateProcesses 'linkgate-tray.exe' $env:LINKGATE_INSTALL_TRAY)
 $session = [System.Diagnostics.Process]::GetCurrentProcess().SessionId
-$trayTarget = ''
+$trayTarget, $trayArguments = '', ''
 $shortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Linkgate Tray.lnk'
-if (Test-Path -LiteralPath $shortcut) { $trayTarget = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath }
+if (Test-Path -LiteralPath $shortcut) {
+    $item = Get-Item -LiteralPath $shortcut -Force
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw '登录启动项不是普通快捷方式，未做修改。' }
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+    $trayTarget = [string]$link.TargetPath; $trayArguments = [string]$link.Arguments
+    if (-not $trayTarget) { throw '无法核验登录启动项，未做修改。' }
+}
 # -NonInteractive 的 powershell.exe 会把管道输出序列化成 CLIXML；
 # JSON 必须经 [Console]::WriteLine 直写 stdout 绕开序列化。
-[Console]::WriteLine((@{ SID = $sid; SessionID = $session; Task = $task; Processes = $processes; TrayProcesses = $trays; TrayTarget = $trayTarget } | ConvertTo-Json -Depth 5 -Compress))
+[Console]::WriteLine((@{ SID = $sid; SessionID = $session; Task = $task; Processes = $processes; TrayProcesses = $trays; TrayTarget = $trayTarget; TrayArguments = $trayArguments } | ConvertTo-Json -Depth 5 -Compress))
 `, values)
 	var state windowsState
 	if err == nil {
@@ -282,10 +289,121 @@ func windowsUninstallConfig(dir, requested string, task *windowsTask, explicit b
 	return requested, nil
 }
 
-func validateWindowsInstallConfig(configPath string, running, preflight bool) (*app.Config, error) {
+// winkernel.Command and the wizard's tray/shortcut all run from the final
+// install directory; a preflight candidate's temporary CWD is irrelevant.
+func installerDataPath(cwd, path string) (string, error) {
+	path = app.ExpandPath(path)
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path), nil
+	}
+	if filepath.VolumeName(path) != "" || strings.HasPrefix(path, `\`) || strings.HasPrefix(path, "/") {
+		return "", fmt.Errorf("无法从程序工作目录核验盘符相对或根相对数据路径")
+	}
+	return filepath.Join(cwd, path), nil
+}
+
+// Follow existing prefixes too: a junction or DOS alias outside the spelling
+// of {app} must not put user data into the archive/delete set.
+func installerPhysicalDataPath(path string) (string, error) {
+	if path == "" {
+		return "", nil
+	}
+	var tail []string
+	for {
+		resolved, err := filepath.EvalSymlinks(path)
+		if err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, tail[i])
+			}
+			return resolved, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
+			return "", fmt.Errorf("数据路径的重解析目标不可核验")
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			return "", err
+		}
+		tail = append(tail, filepath.Base(path))
+		path = parent
+	}
+}
+
+func checkInstallerData(dir, config string, cfg *app.Config, uninstall bool) error {
+	return validateInstallerDataPaths(dir, config, cfg, uninstall, installerPhysicalDataPath)
+}
+
+func validateInstallerDataPaths(dir, config string, cfg *app.Config, uninstall bool, physical func(string) (string, error)) error {
+	data := cfg.DataDir
+	if data == "" {
+		data = filepath.Dir(app.DefaultPath())
+	}
+	token := cfg.Admin.TokenFile
+	if token == "" {
+		token = filepath.Join(data, "admin.token")
+	}
+	buffer := cfg.Buffer.TempDir
+	if buffer == "" {
+		buffer = os.TempDir()
+	}
+	paths := []struct{ name, path string }{
+		{"配置文件", config}, {"配置备份", config + ".bak"}, {"数据目录", data},
+		{"管理令牌", token}, {"内核日志", cfg.Log.File}, {"请求暂存", buffer},
+	}
+	for _, entry := range paths {
+		if entry.path == "" {
+			continue
+		}
+		path, err := installerDataPath(dir, entry.path)
+		if err != nil {
+			return err
+		}
+		resolved, err := physical(path)
+		if err != nil {
+			return fmt.Errorf("%s的实际位置无法核验，未继续操作：%w", entry.name, err)
+		}
+		for _, candidate := range []string{path, resolved} {
+			if !uninstall && rootsOverlap(dir, candidate) {
+				return fmt.Errorf("%s与程序目录重叠；请把程序装在独立目录，安装器不会移动数据", entry.name)
+			}
+			if uninstall && (sameWindowsPath(dir, candidate) && entry.name != "数据目录" && entry.name != "请求暂存" || installerOwnedPath(dir, candidate)) {
+				return fmt.Errorf("%s与安装器将处理的文件重叠；请先保全数据，不会移动或删除它", entry.name)
+			}
+		}
+	}
+	return nil
+}
+
+func installerOwnedPath(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, `..\`) {
+		return false
+	}
+	first, _, _ := strings.Cut(strings.ToLower(rel), `\`)
+	_, known := customInstallerEntries[first]
+	return known || looksLikeUninstallerFile(first) || first == installerArchiveName
+}
+
+func validateWindowsInstallConfig(configPath, customDir string, running, preflight bool, keepConfig bool) (*app.Config, error) {
 	cfg, err := app.Load(configPath)
 	if errors.Is(err, os.ErrNotExist) {
+		if customDir != "" {
+			if err := checkInstallerData(customDir, configPath, app.Default(), false); err != nil {
+				return nil, err
+			}
+		}
+		if keepConfig {
+			return nil, fmt.Errorf("已登记的配置缺失，不会重新生成或移动配置")
+		}
 		if preflight {
+			if !running {
+				// A fresh install still has to reject a claimed default port
+				// before reserving the root, not after copying its files.
+				return nil, checkWindowsPorts(app.Default())
+			}
 			return nil, nil
 		}
 		if err := writeExample(configPath); err != nil {
@@ -295,6 +413,11 @@ func validateWindowsInstallConfig(configPath string, running, preflight bool) (*
 	}
 	if err != nil {
 		return nil, fmt.Errorf("配置校验失败，请修正配置后重试: %w", err)
+	}
+	if customDir != "" {
+		if err := checkInstallerData(customDir, configPath, cfg, false); err != nil {
+			return nil, err
+		}
 	}
 	if cfg.Admin.Disabled && windowsInstall.autostart {
 		return nil, fmt.Errorf("配置已禁用管理接口，托盘无法判断内核是否运行。请启用管理接口或取消登录自启后重试；未修改启动项或计划任务")
@@ -323,6 +446,27 @@ function Assert-LinkgateProcessOwner($Process, [bool]$AllowTaskSession) {
 }
 `
 
+const windowsAssertCustomShortcut = `
+function Assert-CustomShortcut($Path, $Shell) {
+    if ($env:LINKGATE_INSTALL_STRICT_SHORTCUT -ne 'true') { return }
+    $item = Get-Item -LiteralPath $Path -Force
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw '登录启动项类型已变化，拒绝修改。' }
+    $link = $Shell.CreateShortcut($Path)
+    if ($link.TargetPath -ne $env:LINKGATE_INSTALL_TRAY -or
+        $link.Arguments -cne ('-config "' + $env:LINKGATE_INSTALL_CONFIG + '"')) {
+        throw '登录启动项目标或配置已变化，拒绝修改。'
+    }
+}
+`
+
+// The outer Inno hook treats this as a successful cleanup with retained
+// remnants, unlike an error from uninstallWindows itself.
+type installerArchiveRetainedError struct{ err error }
+
+func (e *installerArchiveRetainedError) Error() string {
+	return "启动项已清理，未能归档全部安装器残留：" + e.err.Error()
+}
+
 func runInstall(configPath string, uninstall bool) error {
 	var executable string
 	var err error
@@ -339,6 +483,14 @@ func runInstall(configPath string, uninstall bool) error {
 		return err
 	}
 	directory := filepath.Dir(executable)
+	if *rootPhase != "" {
+		// Pass the original path, not filepath.Abs's normalized form.
+		ticket, err := installerRootPhase(windowsInstall.targetDir, *rootPhase, *rootTicket, *rootCustom)
+		if err == nil {
+			fmt.Println(ticket)
+		}
+		return err
+	}
 	configPath, err = filepath.Abs(app.ExpandPath(configPath))
 	if err != nil {
 		return err
@@ -355,6 +507,10 @@ func runInstall(configPath string, uninstall bool) error {
 			fmt.Println("只读计划：核对旧实例、任务与配置 → 缺配置则初始化 → 校验配置和端口 → 停用、停止并注销本安装的旧任务 → 按选项创建托盘启动项及立即启动；不注册计划任务")
 		}
 		return nil
+	}
+	custom, err := guardDirectWindowsInstall(directory, windowsInstall.preflight, uninstall)
+	if err != nil {
+		return err
 	}
 	values := map[string]string{"EXE": executable, "DIR": directory, "TRAY": filepath.Join(directory, "linkgate-tray.exe")}
 	state, err := inspectWindowsInstall(values)
@@ -377,6 +533,13 @@ func runInstall(configPath string, uninstall bool) error {
 	if err := verifyWindowsProcessOwners(state.TrayProcesses, values["TRAY"], state.SID, state.SessionID, false); err != nil {
 		return err
 	}
+	if !uninstall {
+		for _, p := range state.TrayProcesses {
+			if !sameWindowsPath(p.Path, values["TRAY"]) {
+				return fmt.Errorf("检测到其他目录或无法核验路径的 Linkgate 托盘，未修改启动项")
+			}
+		}
+	}
 	processes := state.Processes
 	if uninstall {
 		processes = nil
@@ -385,10 +548,29 @@ func runInstall(configPath string, uninstall bool) error {
 				processes = append(processes, process)
 			}
 		}
-		if state.Task != nil || len(processes) > 0 {
+		if custom || state.Task != nil || len(processes) > 0 {
 			configPath, err = windowsUninstallConfig(directory, configPath, state.Task, windowsFlagExplicit(flag.CommandLine, "config"))
 			if err != nil {
 				return err
+			}
+		}
+	}
+	keepConfig := false
+	customDir := ""
+	if custom {
+		customDir = directory
+		if state.Task != nil {
+			return fmt.Errorf("非默认向导安装不使用计划任务；发现外来任务，未做修改")
+		}
+		if state.TrayTarget != "" && (!sameWindowsPath(state.TrayTarget, values["TRAY"]) || state.TrayArguments != `-config "`+configPath+`"`) {
+			return fmt.Errorf("登录启动项的程序或配置归属不符，未做修改")
+		}
+		if old, readErr := readWindowsInstallMetadata(directory); readErr != nil {
+			return readErr
+		} else if old != nil {
+			keepConfig = true
+			if !sameWindowsPath(old.Config, configPath) {
+				return fmt.Errorf("已登记配置不匹配，不会更改路径")
 			}
 		}
 	}
@@ -400,14 +582,43 @@ func runInstall(configPath string, uninstall bool) error {
 		return err
 	}
 	values["CONFIG"], values["SID"] = configPath, state.SID
+	values["STRICT_SHORTCUT"] = strconv.FormatBool(custom)
 	values["ALLOW_TASK_SESSION"] = strconv.FormatBool(allowTaskSession)
 	if uninstall {
+		var archive *uninstallArchive
+		var archiveErr error
+		if custom && *archiveUninstall {
+			// Safety of the files Inno will delete is independent of whether
+			// optional installer remnants can be archived.
+			cfg, loadErr := app.Load(configPath)
+			if loadErr != nil {
+				return fmt.Errorf("不能核验卸载是否与数据重叠：%w", loadErr)
+			}
+			if err := checkInstallerData(directory, configPath, cfg, true); err != nil {
+				return err
+			}
+			archive, archiveErr = planUninstallArchive(directory, configPath)
+			if archive != nil {
+				defer archive.close()
+			}
+		}
 		values["KERNEL_PID"], values["KERNEL_COMMAND_LINE"] = "", ""
 		if running {
 			values["KERNEL_PID"] = strconv.Itoa(processes[0].PID)
 			values["KERNEL_COMMAND_LINE"] = processes[0].CommandLine
 		}
-		return uninstallWindows(state, values)
+		if err := uninstallWindows(state, values); err != nil {
+			return err
+		}
+		if archive != nil {
+			archiveErr = archive.move()
+		}
+		if archiveErr != nil {
+			// Foreign or unprovable remnants are never adopted. Inno can still
+			// remove its recorded files, and a later install won't take them over.
+			return &installerArchiveRetainedError{err: archiveErr}
+		}
+		return nil
 	}
 	if state.TrayTarget != "" && !sameWindowsPath(state.TrayTarget, values["TRAY"]) {
 		return fmt.Errorf("Linkgate 托盘启动项属于其他安装目录，请先从原安装目录卸载；未做修改")
@@ -417,7 +628,7 @@ func runInstall(configPath string, uninstall bool) error {
 			return fmt.Errorf("找不到托盘程序，请使用完整 Windows 安装包: %w", err)
 		}
 	}
-	cfg, err := validateWindowsInstallConfig(configPath, running, windowsInstall.preflight)
+	cfg, err := validateWindowsInstallConfig(configPath, customDir, running, windowsInstall.preflight, keepConfig)
 	if err != nil || windowsInstall.preflight {
 		return err
 	}
@@ -427,11 +638,12 @@ func runInstall(configPath string, uninstall bool) error {
 	values["REGISTRATION_METHOD"] = windowsTrayRegistration
 	values["WITH_TRAY"] = strconv.FormatBool(windowsInstall.tray)
 	values["AUTOSTART"] = strconv.FormatBool(windowsInstall.autostart)
-	_, err = windowsPowerShell(`
+	_, err = windowsPowerShell(windowsAssertCustomShortcut+`
 $startup = [Environment]::GetFolderPath('Startup')
 $shortcut = Join-Path $startup 'Linkgate Tray.lnk'
 $ws = New-Object -ComObject WScript.Shell
 if (Test-Path -LiteralPath $shortcut) {
+    Assert-CustomShortcut $shortcut $ws
     $current = $ws.CreateShortcut($shortcut).TargetPath
     if ($current.Replace('/', '\') -ne $env:LINKGATE_INSTALL_TRAY.Replace('/', '\')) { throw '托盘启动项属于其他安装，拒绝覆盖。' }
 }
@@ -550,7 +762,7 @@ func uninstallWindows(state windowsState, values map[string]string) error {
 	if err := removeWindowsLegacyTask(state, values); err != nil {
 		return err
 	}
-	_, err := windowsPowerShell(windowsAssertProcessOwner+`
+	_, err := windowsPowerShell(windowsAssertProcessOwner+windowsAssertCustomShortcut+`
 $allowTaskSession = $env:LINKGATE_INSTALL_ALLOW_TASK_SESSION -eq 'true'
 $kernels = @(Get-CimInstance Win32_Process -Filter "Name='linkgate.exe'" | Where-Object {
     $_.ProcessId -ne [int]$env:LINKGATE_INSTALL_SELF -and $_.ExecutablePath -eq $env:LINKGATE_INSTALL_EXE
@@ -565,6 +777,7 @@ foreach ($kernel in $kernels) {
 $shortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Linkgate Tray.lnk'
 if (Test-Path -LiteralPath $shortcut) {
     $ws = New-Object -ComObject WScript.Shell
+    Assert-CustomShortcut $shortcut $ws
     if ($ws.CreateShortcut($shortcut).TargetPath -eq $env:LINKGATE_INSTALL_TRAY) { Remove-Item -LiteralPath $shortcut }
 }
 $trays = @(Get-Process -Name 'linkgate-tray' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:LINKGATE_INSTALL_TRAY })

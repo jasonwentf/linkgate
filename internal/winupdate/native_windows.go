@@ -82,6 +82,18 @@ func noReparse(filename string) bool {
 }
 
 func CheckAvailable(config string) error {
+	// A separate non-default binding is a hard deny, even if an old package
+	// has since overwritten the AppId registration with the default location.
+	binding, err := registry.OpenKey(registry.CURRENT_USER, `Software\Linkgate\Installer`, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err == nil {
+		_, _, valueErr := binding.GetStringValue("RootBinding")
+		binding.Close()
+		if !errors.Is(valueErr, registry.ErrNotExist) {
+			return ErrIdentity
+		}
+	} else if !errors.Is(err, registry.ErrNotExist) {
+		return ErrIdentity
+	}
 	executable, err := os.Executable()
 	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Linkgate")
 	if err != nil || os.Getenv("LOCALAPPDATA") == "" || !nativeAMD64() || windows.GetCurrentProcessToken().IsElevated() ||

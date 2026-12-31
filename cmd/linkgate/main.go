@@ -24,12 +24,16 @@ var (
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "linkgate:", err)
+		if platformInstallExitCode != nil {
+			os.Exit(platformInstallExitCode(err))
+		}
 		os.Exit(1)
 	}
 }
 
 // Platform-specific modifiers must not accidentally fall through to serving traffic.
 var validateInstallModifiers func(install, uninstall bool) error
+var platformInstallExitCode func(error) int
 
 func run() error {
 	configPath := flag.String("config", app.DefaultPath(), "配置文件路径（默认 ~/.linkgate/config.yaml）")

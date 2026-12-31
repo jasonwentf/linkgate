@@ -1,11 +1,14 @@
 ﻿# Inno 隐藏执行桥：Prepare 只读预检；Configure 快照并提交；Launch 不回滚。
 param(
-    [ValidateSet('Prepare', 'Configure', 'Rollback', 'Launch', 'Uninstall')][string]$Phase,
+    [ValidateSet('Discover', 'Preview', 'Prepare', 'Reserve', 'Configure', 'Rollback', 'Launch', 'Uninstall')][string]$Phase,
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$SnapshotDir,
     [string]$SourceDir = $PSScriptRoot,
     [string]$OptionsFile,
     [switch]$UpdateTransaction,
+    [switch]$AllowCustomRoot,
+    [string]$RootTicket,
+    [string]$BoundRoot,
     [ValidateSet('true', 'false', 'keep')][string]$Autostart = 'keep',
     [ValidateSet('true', 'false')][string]$OpenPanel = 'false',
     [Parameter(Mandatory = $true)][string]$ErrorFile
@@ -96,7 +99,7 @@ function Resolve-InstallerAutostart {
 function Read-InstallerOptions([string]$Path) {
     $options = @{}
     foreach ($line in Get-Content -LiteralPath $Path) {
-        if ($line -match '^(Config|Autostart)=(.*)$') { $options[$Matches[1]] = $Matches[2] }
+        if ($line -match '^(Config|Autostart|RootTicket|BoundRoot)=(.*)$') { $options[$Matches[1]] = $Matches[2] }
     }
     if (-not $options.Config -or $options.Autostart -notin @('true', 'false')) {
         throw '预检的安装选项无效，未继续安装。'
@@ -128,12 +131,17 @@ function Assert-LinkgateRegistration {
 }
 
 function Test-InstallerPreflight {
-    param([string]$SourceDir, [string]$InstallDir, [string]$Config, [string]$Autostart)
+    param([string]$SourceDir, [string]$InstallDir, [string]$Config, [string]$Autostart, [string]$Identity, [switch]$Reserved)
     # 候选程序在临时目录运行；归属核验必须使用最终安装目录，不是候选程序路径。
-    $null = Invoke-LinkgateInstallerCommand (Join-Path $SourceDir 'linkgate.exe') @(
+    $preflightArgs = @(
         '-install', '-install-preflight', '-install-dir', $InstallDir, '-config', $Config,
         '-install-start=false', "-install-autostart=$Autostart", '-install-tray=true'
     )
+    if ($Identity -and $Identity -ne 'default') {
+        if ($Reserved) { $preflightArgs += @('-install-root-binding', $Identity) }
+        else { $preflightArgs += @('-install-allow-custom-root', '-install-root-ticket', $Identity) }
+    }
+    $null = Invoke-LinkgateInstallerCommand (Join-Path $SourceDir 'linkgate.exe') $preflightArgs
 }
 
 function Test-InstallerFallbackUninstall([string]$InstallDir) {
@@ -157,14 +165,77 @@ function Test-InstallerFallbackUninstall([string]$InstallDir) {
     }
 }
 
-$allowInstallDiagnostic = $Phase -in @('Launch', 'Rollback')
+function Invoke-InstallerRoot {
+    param([string]$Action, [string]$Ticket = '')
+    $rootArgs = @('-install', '-install-preflight', '-install-dir', $InstallDir, '-install-root-phase', $Action)
+    if ($AllowCustomRoot -and -not $UpdateTransaction) { $rootArgs += '-install-allow-custom-root' }
+    if ($Ticket) { $rootArgs += @('-install-root-ticket', $Ticket) }
+    return (Invoke-LinkgateInstallerCommand (Join-Path $SourceDir 'linkgate.exe') $rootArgs).Trim()
+}
+
+function Assert-InstallerSnapshotPath([string]$InstallDir, [string]$SnapshotDir, [switch]$Existing) {
+    # Only a direct child of the validated backups directory may be used.
+    $parent = Join-Path $InstallDir 'backups'
+    if ([IO.Path]::GetDirectoryName($SnapshotDir) -ne $parent -or (Split-Path -Leaf $SnapshotDir) -notmatch '^setup-[0-9-]+(?:-next)*$') {
+        throw '快照路径与本次安装不匹配。'
+    }
+    foreach ($path in @($parent, $SnapshotDir)) {
+        if (Test-Path -LiteralPath $path) {
+            $item = Get-Item -LiteralPath $path -Force
+            if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw '安装快照包含重解析点或类型冲突，未做修改。'
+            }
+        } elseif ($Existing) { throw '安装快照缺失，未做修改。' }
+    }
+    if ($Existing) {
+        # Restoration only reads files produced by this transaction, never a link.
+        foreach ($item in @(Get-ChildItem -LiteralPath $SnapshotDir -Force)) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw '安装快照包含重解析点，未恢复。' }
+        }
+    } elseif (Test-Path -LiteralPath $SnapshotDir) { throw '安装快照已存在，不会覆盖。' }
+}
+
+function Start-InstallerRollbackAttempt([string]$Path) {
+    # CreateNew is also the cross-entry lock. Flush the marker before ANY
+    # restore step can suspend startup, stop processes or copy back files.
+    $marker = [IO.File]::Open($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+    try {
+        $marker.WriteByte(1)
+        $marker.Flush($true)
+    } finally { $marker.Dispose() }
+}
+
+function Invoke-InstallerRollbackOnce([string]$InstallDir, [string]$SnapshotDir, [string]$BoundRoot) {
+    $done = Join-Path $SnapshotDir 'restored.txt'
+    if (Test-Path -LiteralPath $done) { return }
+    $attempt = Join-Path $SnapshotDir 'restore-attempted.txt'
+    if (Test-Path -LiteralPath $attempt) { throw '自动恢复已尝试，禁止再次停机；请保留快照并手工修复。' }
+    if ($BoundRoot -ne 'default') {
+        $null = Invoke-InstallerRoot 'guard' $BoundRoot
+        Assert-InstallerSnapshotPath $InstallDir $SnapshotDir -Existing
+        $snapshot = Read-LinkgateSnapshot $InstallDir $SnapshotDir
+        if (-not $snapshot.PSObject.Properties['RootStamp'] -or $snapshot.RootStamp -ne $BoundRoot) {
+            throw '快照的卷或目录身份不一致，请保留快照并手工修复。'
+        }
+    }
+    Start-InstallerRollbackAttempt $attempt
+    Restore-LinkgateSnapshot $InstallDir $SnapshotDir
+    'restored' | Set-Content -LiteralPath $done
+}
+
+$allowInstallDiagnostic = $false
 try {
     [Console]::OutputEncoding = [Text.Encoding]::UTF8
     . (Join-Path $PSScriptRoot 'common.ps1')
     . (Join-Path $PSScriptRoot 'transaction.ps1')
     if ($UpdateTransaction) { . (Join-Path $PSScriptRoot 'update-functions.ps1') }
-    $InstallDir = [IO.Path]::GetFullPath($InstallDir)
     $kernel = Join-Path $InstallDir 'linkgate.exe'
+    if ($Phase -eq 'Discover') {
+        $discovery = Invoke-InstallerRoot 'discover'
+        if ($discovery -notmatch '^(fresh|registered)\|(.+)$') { throw '无法核验安装位置。' }
+        @('[Discovery]', "State=$($Matches[1])", "Root=$($Matches[2])") | Set-Content -LiteralPath $OptionsFile -Encoding Unicode
+        exit 0
+    }
     if ($Phase -eq 'Uninstall') {
         # 唯一卸载入口：EXE 存在则检查返回码；缺失时按 SID/目录清启动项。
         if (Test-Path -LiteralPath $kernel) {
@@ -177,35 +248,76 @@ try {
         }
         exit 0
     }
+    if ($Phase -eq 'Preview') {
+        $ticket = Invoke-InstallerRoot 'inspect'
+        $config = [IO.Path]::GetFullPath((Get-LinkgateConfig $InstallDir))
+        @('[Install]', "Config=$config", "RootTicket=$ticket") | Set-Content -LiteralPath $OptionsFile -Encoding Unicode
+        exit 0
+    }
     if ($Phase -eq 'Prepare') {
-        if ($InstallDir -ne [IO.Path]::GetFullPath((Get-LinkgateInstallDir))) { throw '向导只支持当前用户的默认 Linkgate 安装目录。' }
+        $ticket = Invoke-InstallerRoot 'inspect'
+        if ($RootTicket -and $RootTicket -ne $ticket) { throw '选择后目录身份已变化，请取消并重新核验；不会换盘。' }
         $autostartChoice = Resolve-InstallerAutostart $InstallDir $Autostart
         $config = [IO.Path]::GetFullPath((Get-LinkgateConfig $InstallDir))
-        Test-InstallerPreflight $SourceDir $InstallDir $config $autostartChoice
-        @('[Install]', "Config=$config", "Autostart=$autostartChoice") |
+        if ($ticket -ne 'default' -and (Test-Path -LiteralPath (Join-Path $InstallDir 'install-state.json')) -and
+            -not (Test-Path -LiteralPath $config -PathType Leaf)) { throw '已登记的配置文件缺失，不会重新生成配置或令牌。' }
+        Test-InstallerPreflight $SourceDir $InstallDir $config $autostartChoice $ticket
+        @('[Install]', "Config=$config", "Autostart=$autostartChoice", "RootTicket=$ticket") |
+            Set-Content -LiteralPath $OptionsFile -Encoding Unicode
+    } elseif ($Phase -eq 'Reserve') {
+        $options = Read-InstallerOptions $OptionsFile
+        if ($options.ContainsKey('RootTicket')) {
+            $bound = Invoke-InstallerRoot 'reserve' $options.RootTicket
+        } elseif ($InstallDir -ne (Get-LinkgateInstallDir) -or $AllowCustomRoot) {
+            throw '缺少预检目录身份；未继续安装。'
+        } else {
+            # Legacy default-root callers still receive a fresh read-only check.
+            $bound = Invoke-InstallerRoot 'inspect'
+        }
+        @('[Install]', "Config=$($options.Config)", "Autostart=$($options.Autostart)", "BoundRoot=$bound") |
             Set-Content -LiteralPath $OptionsFile -Encoding Unicode
     } elseif ($Phase -eq 'Rollback') {
-        if (-not (Test-Path -LiteralPath (Join-Path $SnapshotDir 'restored.txt'))) {
-            Restore-LinkgateSnapshot $InstallDir $SnapshotDir
-            'restored' | Set-Content -LiteralPath (Join-Path $SnapshotDir 'restored.txt')
-        }
+        if (-not $BoundRoot) { throw '缺少本次提交身份，未执行恢复。' }
+        Invoke-InstallerRollbackOnce $InstallDir $SnapshotDir $BoundRoot
     } elseif ($Phase -eq 'Configure') {
         $options = Read-InstallerOptions $OptionsFile
+        if ($options.ContainsKey('BoundRoot') -and $options.BoundRoot -ne 'default') {
+            $null = Invoke-InstallerRoot 'reserved' $options.BoundRoot
+        }
         if ([IO.Path]::GetFullPath((Get-LinkgateConfig $InstallDir)) -ne $options.Config) {
             throw '预检后配置路径已变化，请重新运行安装器。'
         }
         # 在快照和回滚作用域之外复核。拒绝时不得触发任何停机或回滚动作。
-        Test-InstallerPreflight $SourceDir $InstallDir $options.Config $options.Autostart
+        # Recheck even when called outside the wizard. The normal path was
+        # reserved by ssInstall, which holds all custom path handles until exit.
+        if ($options.ContainsKey('BoundRoot')) {
+            $bound = $options.BoundRoot
+        } elseif ($InstallDir -ne (Get-LinkgateInstallDir) -or $AllowCustomRoot) {
+            throw '缺少预检目录身份；未继续安装。'
+        } else {
+            $bound = Invoke-InstallerRoot 'inspect'
+        }
+        Test-InstallerPreflight $SourceDir $InstallDir $options.Config $options.Autostart $bound -Reserved
+        if ($bound -ne 'default') {
+            Assert-InstallerSnapshotPath $InstallDir $SnapshotDir
+            if ((Test-Path -LiteralPath (Join-Path $InstallDir 'install-state.json')) -and
+                -not (Test-Path -LiteralPath $options.Config -PathType Leaf)) { throw '已登记配置缺失，未停止旧进程。' }
+        }
         # 停机前采样原运行状态；安装器不由旧托盘发起或要求它提前退出。
         if ($UpdateTransaction) {
             Assert-LinkgateUpdateSnapshot $InstallDir $SnapshotDir $options.Config
         } else {
-            $null = New-LinkgateSnapshot $InstallDir $SnapshotDir $options.Config
+            $uninstallerBase = Invoke-InstallerRoot 'uninstaller' $bound
+            $null = New-LinkgateSnapshot $InstallDir $SnapshotDir $options.Config -RootStamp $bound -UninstallerBase $uninstallerBase
         }
-        $allowInstallDiagnostic = $true
+        $allowInstallDiagnostic = $bound -eq 'default'
         # ssInstall 在 Inno 自动复制前触发；此处显式复制 EXE，再交给 Inno 记录文件。
+        $null = Invoke-InstallerRoot 'guard' $bound
+        $strictShortcutConfig = if ($bound -ne 'default') { $options.Config } else { '' }
+        Test-LinkgateOwnedShortcut $InstallDir $strictShortcutConfig
+        if (-not $UpdateTransaction) { 'started' | Set-Content -LiteralPath (Join-Path $SnapshotDir 'mutation.txt') }
         try {
-            Suspend-LinkgateStartupShortcut $InstallDir $SnapshotDir
+            Suspend-LinkgateStartupShortcut $InstallDir $SnapshotDir -Config $strictShortcutConfig
             Stop-LinkgateInstallation $InstallDir
             if ($UpdateTransaction) { Wait-LinkgateUpdateHandles $InstallDir }
             New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
@@ -213,7 +325,9 @@ try {
                 Copy-Item -LiteralPath (Join-Path $SourceDir $name) -Destination (Join-Path $InstallDir $name) -Force
             }
             # 旧任务只由 helper 停用，配置/端口通过校验后由内核安装命令注销。
-            $output = Invoke-LinkgateInstallerCommand $kernel @('-install', '-config', $options.Config, '-install-start=false', "-install-autostart=$($options.Autostart)", '-install-tray=true')
+            $installArgs = @('-install', '-config', $options.Config, '-install-start=false', "-install-autostart=$($options.Autostart)", '-install-tray=true')
+            if ($bound -ne 'default') { $installArgs += @('-install-root-binding', $bound) }
+            $output = Invoke-LinkgateInstallerCommand $kernel $installArgs
             Assert-LinkgateRegistration $InstallDir $options
             Move-LinkgateRetiredScripts $InstallDir $SnapshotDir
             if ($UpdateTransaction) {
@@ -231,14 +345,14 @@ try {
         } catch {
             $failure = $_.Exception.Message
             if ($UpdateTransaction) { throw '更新安装失败；独立执行器将从离线快照核验并恢复。' }
-            try {
-                Restore-LinkgateSnapshot $InstallDir $SnapshotDir
-                'restored' | Set-Content -LiteralPath (Join-Path $SnapshotDir 'restored.txt')
-            } catch { throw "安装提交失败：$failure；恢复失败：$($_.Exception.Message)。快照：$SnapshotDir" }
+            try { Invoke-InstallerRollbackOnce $InstallDir $SnapshotDir $bound } catch { throw "安装提交失败：$failure；恢复失败：$($_.Exception.Message)。快照：$SnapshotDir" }
             throw "安装提交失败，原任务、快捷方式、EXE、元数据及运行状态已恢复：$failure。快照：$SnapshotDir"
         }
     } else {
         $options = Read-InstallerOptions $OptionsFile
+        if ($options.ContainsKey('BoundRoot') -and $options.BoundRoot -ne 'default') {
+            $null = Invoke-InstallerRoot 'guard' $options.BoundRoot
+        } else { $allowInstallDiagnostic = $true }
         $output = Invoke-LinkgateInstallerCommand $kernel @('-install', '-config', $options.Config, '-install-start=true', "-install-open-panel=$OpenPanel", "-install-autostart=$($options.Autostart)", '-install-tray=true')
         Assert-LinkgateRegistration $InstallDir $options
         if (@(Get-LinkgateProcesses $InstallDir 'linkgate-tray').Count -ne 1 -or
@@ -249,7 +363,11 @@ try {
     exit 0
 } catch {
     $message = $_.Exception.Message
-    Save-InstallerError $message $ErrorFile $InstallDir -OutsideInstallDir:(-not $allowInstallDiagnostic)
+    if ($Phase -in @('Discover', 'Preview')) {
+        try { @('[Diagnostic]', ('Message=' + (($message -split '\r?\n' | Select-Object -Last 1).Trim()))) | Set-Content -LiteralPath $ErrorFile -Encoding Unicode } catch { }
+    } else {
+        Save-InstallerError $message $ErrorFile $InstallDir -OutsideInstallDir:(-not $allowInstallDiagnostic)
+    }
     [Console]::Error.WriteLine($message)
     exit 1
 }

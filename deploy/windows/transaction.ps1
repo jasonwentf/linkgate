@@ -3,11 +3,19 @@ function Get-LinkgateStartupShortcut {
     return Join-Path ([Environment]::GetFolderPath('Startup')) 'Linkgate Tray.lnk'
 }
 
-function Test-LinkgateOwnedShortcut([string]$InstallDir) {
+function Test-LinkgateOwnedShortcut([string]$InstallDir, [string]$Config = '') {
     $shortcut = Get-LinkgateStartupShortcut
     if (Test-Path -LiteralPath $shortcut) {
         $ws = New-Object -ComObject WScript.Shell
-        if ($ws.CreateShortcut($shortcut).TargetPath -ne (Join-Path $InstallDir 'linkgate-tray.exe')) {
+        if ($Config) {
+            $item = Get-Item -LiteralPath $shortcut -Force
+            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw '托盘启动项不是普通快捷方式，未做修改。'
+            }
+        }
+        $link = $ws.CreateShortcut($shortcut)
+        if ($link.TargetPath -ne (Join-Path $InstallDir 'linkgate-tray.exe') -or
+            ($Config -and $link.Arguments -cne ('-config "' + $Config + '"'))) {
             throw '托盘启动项属于其他安装目录，未做修改。'
         }
     }
@@ -17,8 +25,10 @@ function Get-LinkgateRetiredScripts {
     return @('update.ps1', 'update.bat', 'check-update.bat')
 }
 
-function Get-LinkgateSnapshotFiles {
-    return @('linkgate.exe', 'linkgate-tray.exe', 'install-state.json', 'common.ps1', 'transaction.ps1', 'setup-helper.ps1', 'update-functions.ps1', 'unins000.exe', 'unins000.dat', 'unins000.msg') + @(Get-LinkgateRetiredScripts)
+function Get-LinkgateSnapshotFiles([string]$UninstallerBase = 'unins000') {
+    if ($UninstallerBase -cnotmatch '^unins[0-9]{3}$') { throw '安装快照的卸载文件名无效。' }
+    return @('linkgate.exe', 'linkgate-tray.exe', 'install-state.json', 'common.ps1', 'transaction.ps1', 'setup-helper.ps1', 'update-functions.ps1',
+        ($UninstallerBase + '.exe'), ($UninstallerBase + '.dat'), ($UninstallerBase + '.msg')) + @(Get-LinkgateRetiredScripts)
 }
 
 function Move-LinkgateRetiredScripts([string]$InstallDir, [string]$SnapshotDir) {
@@ -30,20 +40,20 @@ function Move-LinkgateRetiredScripts([string]$InstallDir, [string]$SnapshotDir) 
     }
 }
 
-function Suspend-LinkgateStartupShortcut([string]$InstallDir, [string]$SnapshotDir, [string]$Name = 'paused-tray.lnk') {
-    Test-LinkgateOwnedShortcut $InstallDir
+function Suspend-LinkgateStartupShortcut([string]$InstallDir, [string]$SnapshotDir, [string]$Name = 'paused-tray.lnk', [string]$Config = '') {
+    Test-LinkgateOwnedShortcut $InstallDir $Config
     $shortcut = Get-LinkgateStartupShortcut
     if (Test-Path -LiteralPath $shortcut) {
         Move-Item -LiteralPath $shortcut -Destination (Join-Path $SnapshotDir $Name)
     }
 }
 
-function New-LinkgateSnapshot([string]$InstallDir, [string]$SnapshotDir, [string]$Config) {
+function New-LinkgateSnapshot([string]$InstallDir, [string]$SnapshotDir, [string]$Config, [string]$RootStamp = '', [string]$UninstallerBase = 'unins000') {
     $task = Get-LinkgateTask $InstallDir
     Test-LinkgateOwnedShortcut $InstallDir
     $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $shortcut = Get-LinkgateStartupShortcut
-    $files = @(Get-LinkgateSnapshotFiles)
+    $files = @(Get-LinkgateSnapshotFiles $UninstallerBase)
     $present = @()
     $installedState = Get-LinkgateInstalledState $InstallDir
     $traySupervised = $null -ne $installedState -and $installedState.PSObject.Properties['RegistrationMethod'] -and
@@ -77,6 +87,8 @@ function New-LinkgateSnapshot([string]$InstallDir, [string]$SnapshotDir, [string
     }
     $state = @{
         SID = $sid; InstallDir = [IO.Path]::GetFullPath($InstallDir); Config = $Config
+        RootStamp = $(if ($RootStamp -ne 'default') { $RootStamp } else { '' })
+        UninstallerBase = $UninstallerBase
         Files = $files; Present = $present; HadTask = ($null -ne $task); HadShortcut = $hadShortcut
         TaskEnabled = $taskEnabled; TaskRunning = $taskRunning
         KernelRunning = ($kernels.Count -gt 0); TrayRunning = ($trays.Count -gt 0); TraySupervised = $traySupervised
@@ -91,7 +103,8 @@ function Read-LinkgateSnapshot([string]$InstallDir, [string]$SnapshotDir) {
     if ($state.SID -ne $sid -or $state.InstallDir -ne [IO.Path]::GetFullPath($InstallDir)) {
         throw '快照用户或安装目录不匹配，拒绝恢复。'
     }
-    $allowed = @(Get-LinkgateSnapshotFiles)
+    $uninstallerBase = if ($state.PSObject.Properties['UninstallerBase']) { [string]$state.UninstallerBase } else { 'unins000' }
+    $allowed = @(Get-LinkgateSnapshotFiles $uninstallerBase)
     foreach ($name in @($state.Files) + @($state.Present)) {
         if ($name -notin $allowed) { throw '快照包含未知文件，拒绝恢复。' }
     }
@@ -165,7 +178,8 @@ function Restore-LinkgateSnapshot([string]$InstallDir, [string]$SnapshotDir) {
             throw '快照后旧任务已变化，拒绝覆盖；请保留快照。'
         }
     }
-    Suspend-LinkgateStartupShortcut $InstallDir $SnapshotDir ('replaced-tray-' + [guid]::NewGuid().ToString('N') + '.lnk')
+    $strictConfig = if ($state.PSObject.Properties['RootStamp'] -and $state.RootStamp) { $state.Config } else { '' }
+    Suspend-LinkgateStartupShortcut $InstallDir $SnapshotDir ('replaced-tray-' + [guid]::NewGuid().ToString('N') + '.lnk') -Config $strictConfig
     Stop-LinkgateInstallation $InstallDir -RemoveTask:(-not $state.HadTask)
     # 本轮新增文件归档到快照中，不删除用户配置、日志或令牌。
     $replaced = Join-Path $SnapshotDir ('replaced-' + [guid]::NewGuid().ToString('N'))

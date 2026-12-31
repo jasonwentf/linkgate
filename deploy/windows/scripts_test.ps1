@@ -10,7 +10,7 @@ foreach ($file in @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1')) {
 }
 . (Join-Path $PSScriptRoot 'common.ps1')
 $helper = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'setup-helper.ps1'), [ref]$tokens, [ref]$errors)
-foreach ($name in @('Resolve-InstallerAutostart', 'Assert-LinkgateRegistration')) {
+foreach ($name in @('Resolve-InstallerAutostart', 'Assert-LinkgateRegistration', 'Invoke-InstallerRoot', 'Assert-InstallerSnapshotPath', 'Test-InstallerPreflight', 'Invoke-InstallerRollbackOnce')) {
     $node = $helper.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $false)
     $body = $node.Body.Extent.Text
     Set-Item -Path "Function:$name" -Value ([scriptblock]::Create($body.Substring(1, $body.Length - 2)))
@@ -73,3 +73,92 @@ if ((Resolve-InstallerAutostart $install 'false') -ne 'false' -or (Resolve-Insta
     throw 'An explicit user choice should resolve incompatible legacy metadata.'
 }
 Write-Host 'PASS: PowerShell parser, config recovery, task ownership, startup migration, and tray registration validation.'
+
+# Assert argument flow without invoking candidate binaries or touching Windows state.
+function Invoke-LinkgateInstallerCommand {
+    param([string]$Binary, [string[]]$Arguments)
+    $script:recorded = $Arguments
+    if ($Binary -ne (Join-Path $SourceDir 'linkgate.exe')) { throw 'Root check must run the temporary candidate.' }
+    return "fixture-stamp`r`n"
+}
+$InstallDir = Join-Path $install '测试 with space'
+$SourceDir = Join-Path $install 'signed-payload-fixture'
+$AllowCustomRoot = $true
+$UpdateTransaction = $false
+if ((Invoke-InstallerRoot 'reserve' 'missing;volume-id') -ne 'fixture-stamp' -or
+    $script:recorded -notcontains '-install-allow-custom-root' -or
+    $script:recorded -notcontains 'missing;volume-id' -or $script:recorded -notcontains $InstallDir) {
+    throw 'The explicit test gate, root or identity ticket did not reach the candidate.'
+}
+$UpdateTransaction = $true
+$null = Invoke-InstallerRoot 'inspect'
+if ($script:recorded -contains '-install-allow-custom-root') { throw 'A one-click update acquired the opt-in root gate.' }
+$UpdateTransaction = $false
+$AllowCustomRoot = $false
+$null = Invoke-InstallerRoot 'inspect'
+if ($script:recorded -contains '-install-allow-custom-root') { throw 'The release accepted a non-default root.' }
+
+$script:items = @{}
+function Test-Path { param($LiteralPath) return $script:items.ContainsKey($LiteralPath) }
+function Get-Item { param($LiteralPath, [switch]$Force) return $script:items[$LiteralPath] }
+$backup = Join-Path $InstallDir 'backups'
+$snapshot = Join-Path $backup 'setup-20261231-120000-000'
+Assert-InstallerSnapshotPath $InstallDir $snapshot
+function Assert-RejectedSnapshot([string]$Path) {
+    $accepted = $false
+    try { Assert-InstallerSnapshotPath $InstallDir $Path; $accepted = $true } catch { }
+    if ($accepted) { throw 'Accepted an unsafe snapshot path.' }
+}
+Assert-RejectedSnapshot (Join-Path $install 'setup-123')
+$script:items[$backup] = @{ PSIsContainer = $true; Attributes = [IO.FileAttributes]::ReparsePoint }
+Assert-RejectedSnapshot $snapshot
+$script:items[$backup].Attributes = [IO.FileAttributes]::Directory
+$script:items[$snapshot] = @{ PSIsContainer = $true; Attributes = [IO.FileAttributes]::Directory }
+Assert-RejectedSnapshot $snapshot
+Write-Host 'PASS: custom root gate, update deny, ticket forwarding and snapshot path rejection.'
+
+Test-InstallerPreflight $SourceDir $InstallDir 'C:\Fixture\config.yaml' 'true' 'missing;parent'
+if ($script:recorded -notcontains '-install-root-ticket' -or $script:recorded -notcontains 'missing;parent' -or
+    $script:recorded -notcontains '-install-allow-custom-root') { throw 'Preflight lost the fresh-root ticket.' }
+Test-InstallerPreflight $SourceDir $InstallDir 'C:\Fixture\config.yaml' 'true' 'reserved;root' -Reserved
+if ($script:recorded -notcontains '-install-root-binding' -or $script:recorded -notcontains 'reserved;root' -or
+    $script:recorded -contains '-install-root-ticket') { throw 'Configure preflight lost the reserved-root binding.' }
+
+$script:items = @{}
+$script:restoreCalls = 0
+$script:failRestore = $true
+function Start-InstallerRollbackAttempt([string]$Path) {
+    if ($script:items.ContainsKey($Path)) { throw 'Duplicate marker.' }
+    $script:items[$Path] = $true
+}
+function Restore-LinkgateSnapshot([string]$Path, [string]$SnapshotDir) {
+    if (-not $script:items.ContainsKey((Join-Path $SnapshotDir 'restore-attempted.txt'))) { throw 'Attempt not persisted before restore.' }
+    $script:restoreCalls++
+    if ($script:failRestore) { throw 'Injected restore failure.' }
+}
+function Set-Content { param([Parameter(ValueFromPipeline = $true)]$Value, $LiteralPath) process { $script:items[$LiteralPath] = $true } }
+try { Invoke-InstallerRollbackOnce $InstallDir $snapshot 'default' } catch {
+    if ($_.Exception.Message -ne 'Injected restore failure.') { throw }
+}
+$rejected = $false
+try { Invoke-InstallerRollbackOnce $InstallDir $snapshot 'default' } catch { $rejected = $_.Exception.Message -like '*禁止再次停机*' }
+if (-not $rejected -or $script:restoreCalls -ne 1) { throw 'Restore retried after a partial failure.' }
+$second = Join-Path $backup 'setup-20261231-120001-000'
+$script:failRestore = $false
+Invoke-InstallerRollbackOnce $InstallDir $second 'default'
+Invoke-InstallerRollbackOnce $InstallDir $second 'default'
+if ($script:restoreCalls -ne 2 -or -not $script:items.ContainsKey((Join-Path $second 'restored.txt'))) {
+    throw 'An already restored install was restored again.'
+}
+Write-Host 'PASS: initial/reserved identity and one-shot rollback with injected failure.'
+
+# Validate the manifest allowlist through pure helpers; no setup is launched.
+. (Join-Path $PSScriptRoot 'transaction.ps1')
+$registeredFiles = @(Get-LinkgateSnapshotFiles 'unins007')
+if ($registeredFiles -notcontains 'unins007.exe' -or $registeredFiles -notcontains 'unins007.dat' -or
+    $registeredFiles -notcontains 'unins007.msg' -or $registeredFiles -contains 'unins000.exe') {
+    throw 'Snapshots did not use the validated nonzero uninstaller pair.'
+}
+$rejected = $false
+try { $null = Get-LinkgateSnapshotFiles '..\unins007' } catch { $rejected = $true }
+if (-not $rejected) { throw 'Snapshot accepted an uninstaller path instead of a basename.' }

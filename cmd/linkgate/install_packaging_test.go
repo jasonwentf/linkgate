@@ -89,10 +89,43 @@ func TestInnoInstallerStaticContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	for _, want := range []string{"PrivilegesRequired=lowest", `DefaultDirName={localappdata}\Linkgate`, "AppId={{", "OutputBaseFilename=Linkgate-Setup-{#MyAppVersion}-win64", "[Tasks]", "立即启动 Linkgate 并打开面板", "DisableDirPage=yes", "UsePreviousAppDir=no", "CurUninstallStepChanged", "-Phase Uninstall", "if FileExists(ExpandConstant('{app}\\linkgate.exe'))", "PrepareToInstall", "ewWaitUntilTerminated", "CurStep = ssInstall", "DeinitializeSetup", "{code:TrayArguments}"} {
+	for _, want := range []string{"PrivilegesRequired=lowest", `DefaultDirName={localappdata}\Linkgate`, "AppId={{", "OutputBaseFilename=Linkgate-Setup-{#MyAppVersion}-win64", "[Tasks]", "立即启动 Linkgate 并打开面板", "#ifdef LinkgateAcceptCustomRoot\nDisableDirPage=no\n#else\nDisableDirPage=yes\n#endif", "UsePreviousAppDir=no", "CurUninstallStepChanged", "-Phase Uninstall", "if FileExists(ExpandConstant('{app}\\linkgate.exe'))", "PrepareToInstall", "ewWaitUntilTerminated", "CurStep = ssInstall", "DeinitializeSetup", "{code:TrayArguments}"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing Inno contract: %s", want)
 		}
+	}
+	for _, want := range []string{
+		"function InitializeSetup", "function UpdateReadyMemo", "function NextButtonClick", "WizardForm.DirEdit.Text := RegisteredRoot",
+		"WizardSilent and (CompareText(Target", "RunHelper('Reserve'", "PinCustomRoot(ExpandConstant('{app}'), BoundRoot)",
+		"ValueName: \"RootBinding\"", "Flags: uninsdeletevalue", "已安装，未回滚", "只能用支持选盘的向导手工原位升级",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing custom root contract: %s", want)
+		}
+	}
+	qaBlock := "#ifdef LinkgateAcceptCustomRoot\nOutputBaseFilename=Linkgate-Setup-{#MyAppVersion}-win64-root-qa-v3"
+	qaStart := strings.Index(text, qaBlock)
+	if qaStart < 0 {
+		t.Fatal("missing opt-in QA v3 output name")
+	}
+	qa, _, _ := strings.Cut(text[qaStart:], "\n#else")
+	if !strings.Contains(qa, "VersionInfoDescription=Linkgate Windows Root QA Contract v3") || strings.Count(text, "VersionInfoDescription=Linkgate Windows Root QA Contract v3") != 1 {
+		t.Fatal("missing opt-in QA v3 PE contract")
+	}
+	_, uninstall, _ := strings.Cut(text, "procedure CurUninstallStepChanged")
+	if !strings.Contains(uninstall, "KernelArgs := '-uninstall';\n    if CustomUninstall then KernelArgs := KernelArgs + ' -install-archive-uninstall';") ||
+		!strings.Contains(uninstall, "if CustomUninstall and (ExitCode = 23) then") || !strings.Contains(uninstall, "else if ExitCode <> 0 then") {
+		t.Fatal("default uninstall must not archive, custom may retain remnants, unsafe cleanup must still fail")
+	}
+	if !strings.Contains(text, "RunningUninstaller := ExpandConstant('{uninstallexe}')") || !strings.Contains(text, "'UninstallString', RegisteredCommand") {
+		t.Fatal("custom uninstall must compare its executable against the registered command")
+	}
+	if strings.Contains(text, "#define LinkgateAcceptCustomRoot") || strings.Contains(text, "Target := ExpandConstant('{localappdata}") {
+		t.Fatal("custom root was enabled by default or silently redirected")
+	}
+	reserve, pin, configure := strings.Index(text, "RunHelper('Reserve'"), strings.Index(text, "if not PinCustomRoot(ExpandConstant('{app}')"), strings.Index(text, "RunHelper('Configure'")
+	if reserve < 0 || pin <= reserve || configure <= pin {
+		t.Fatal("root must be reserved and held before Configure and automatic Inno file writes")
 	}
 	if strings.Contains(text, "\n[UninstallRun]\n") {
 		t.Fatal("uninstall must have only one checked event entry")
@@ -140,6 +173,14 @@ func TestWindowsInstallerTransactionContract(t *testing.T) {
 	stop := strings.Index(configure, "Stop-LinkgateInstallation")
 	if snapshot < 0 || stop <= snapshot {
 		t.Fatal("configuration must snapshot original state before stopping it")
+	}
+	attempt := strings.Index(helper, "    Start-InstallerRollbackAttempt $attempt")
+	restore := strings.Index(helper, "    Restore-LinkgateSnapshot $InstallDir $SnapshotDir")
+	if attempt < 0 || restore <= attempt || !strings.Contains(helper, "[IO.FileMode]::CreateNew") || !strings.Contains(helper, "$marker.Flush($true)") {
+		t.Fatal("restore must persist its one-shot marker before changing state")
+	}
+	if strings.Count(helper, "Invoke-InstallerRollbackOnce $InstallDir $SnapshotDir") != 2 {
+		t.Fatal("Configure and exit must use the same rollback gate")
 	}
 	if !strings.Contains(helper, "Restore-LinkgateSnapshot $InstallDir $SnapshotDir") {
 		t.Fatal("configuration failure lacks rollback")
