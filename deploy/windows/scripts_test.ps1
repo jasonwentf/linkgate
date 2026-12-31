@@ -2,18 +2,20 @@
 param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$asts = @{}
 foreach ($file in @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1')) {
     $tokens = $null
     $errors = $null
-    $null = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+    $asts[$file.Name] = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
     if ($errors.Count -gt 0) { throw ($errors | Out-String) }
 }
 . (Join-Path $PSScriptRoot 'common.ps1')
-$helper = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'setup-helper.ps1'), [ref]$tokens, [ref]$errors)
+$helper = $asts['setup-helper.ps1']
 foreach ($name in @('Resolve-InstallerAutostart', 'Assert-LinkgateRegistration', 'Invoke-InstallerRoot', 'Assert-InstallerSnapshotPath', 'Test-InstallerPreflight', 'Invoke-InstallerRollbackOnce')) {
-    $node = $helper.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $false)
-    $body = $node.Body.Extent.Text
-    Set-Item -Path "Function:$name" -Value ([scriptblock]::Create($body.Substring(1, $body.Length - 2)))
+    $nodes = @($helper.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $false))
+    if ($nodes.Count -ne 1) { throw "Expected exactly one installer helper function: $name." }
+    # Import only the declaration, including inline parameters, never the script entry point.
+    . ([scriptblock]::Create($nodes[0].Extent.Text))
 }
 
 $testSid = 'S-1-5-21-test-only'
@@ -32,8 +34,10 @@ function Test-Path {
     if ($LiteralPath -eq (Get-LinkgateStartupShortcut)) { return $script:hasShortcut }
     throw 'Unexpected path in test.'
 }
-$taskBody = (Get-Command Get-LinkgateTask).ScriptBlock.ToString().Replace('[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value', '$testSid')
-Set-Item -Path Function:Get-LinkgateTask -Value ([scriptblock]::Create($taskBody))
+$identity = '[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value'
+$nodes = @($asts['common.ps1'].FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-LinkgateTask' }, $false))
+if ($nodes.Count -ne 1 -or -not $nodes[0].Extent.Text.Contains($identity)) { throw 'Cannot mock the SID for Get-LinkgateTask.' }
+. ([scriptblock]::Create($nodes[0].Extent.Text.Replace($identity, '$testSid')))
 
 if ((Resolve-InstallerAutostart $install 'keep') -ne 'true') { throw 'Fresh silent install should default to login startup.' }
 $script:hasKernel = $true
@@ -53,7 +57,10 @@ if ((Resolve-InstallerAutostart $install 'keep') -ne 'true') { throw 'Existing s
 $script:hasShortcut = $false
 $script:task.Actions[0].Execute = 'another-installation.exe'
 $rejected = $false
-try { $null = Get-LinkgateTask $install } catch { $rejected = $true }
+try { $null = Get-LinkgateTask $install } catch {
+    if ($_.Exception.Message -cne 'The Linkgate task belongs to another installation/user; no changes made.') { throw }
+    $rejected = $true
+}
 if (-not $rejected) { throw 'Accepted a task targeting another installation.' }
 $script:task = $null
 
@@ -63,7 +70,10 @@ if ((Resolve-InstallerAutostart $install 'keep') -ne 'false') { throw 'Silent re
 Assert-LinkgateRegistration $install @{ Config = 'custom-config.yaml'; Autostart = 'false' }
 $script:state.RegistrationDiagnostic = 'retired-field'
 $rejected = $false
-try { Assert-LinkgateRegistration $install @{ Config = 'custom-config.yaml'; Autostart = 'false' } } catch { $rejected = $true }
+try { Assert-LinkgateRegistration $install @{ Config = 'custom-config.yaml'; Autostart = 'false' } } catch {
+    if ($_.Exception.Message -cne '安装状态不符合托盘启动模型。') { throw }
+    $rejected = $true
+}
 if (-not $rejected) { throw 'Accepted retired registration metadata.' }
 $script:state = @{ Config = 'custom-config.yaml'; Autostart = $true; Tray = $false }
 $rejected = $false
@@ -104,17 +114,19 @@ function Get-Item { param($LiteralPath, [switch]$Force) return $script:items[$Li
 $backup = Join-Path $InstallDir 'backups'
 $snapshot = Join-Path $backup 'setup-20261231-120000-000'
 Assert-InstallerSnapshotPath $InstallDir $snapshot
-function Assert-RejectedSnapshot([string]$Path) {
+function Assert-RejectedSnapshot([string]$Path, [string]$ExpectedMessage) {
     $accepted = $false
-    try { Assert-InstallerSnapshotPath $InstallDir $Path; $accepted = $true } catch { }
+    try { Assert-InstallerSnapshotPath $InstallDir $Path; $accepted = $true } catch {
+        if ($_.Exception.Message -cne $ExpectedMessage) { throw }
+    }
     if ($accepted) { throw 'Accepted an unsafe snapshot path.' }
 }
-Assert-RejectedSnapshot (Join-Path $install 'setup-123')
+Assert-RejectedSnapshot (Join-Path $install 'setup-123') '快照路径与本次安装不匹配。'
 $script:items[$backup] = @{ PSIsContainer = $true; Attributes = [IO.FileAttributes]::ReparsePoint }
-Assert-RejectedSnapshot $snapshot
+Assert-RejectedSnapshot $snapshot '安装快照包含重解析点或类型冲突，未做修改。'
 $script:items[$backup].Attributes = [IO.FileAttributes]::Directory
 $script:items[$snapshot] = @{ PSIsContainer = $true; Attributes = [IO.FileAttributes]::Directory }
-Assert-RejectedSnapshot $snapshot
+Assert-RejectedSnapshot $snapshot '安装快照已存在，不会覆盖。'
 Write-Host 'PASS: custom root gate, update deny, ticket forwarding and snapshot path rejection.'
 
 Test-InstallerPreflight $SourceDir $InstallDir 'C:\Fixture\config.yaml' 'true' 'missing;parent'
@@ -160,5 +172,8 @@ if ($registeredFiles -notcontains 'unins007.exe' -or $registeredFiles -notcontai
     throw 'Snapshots did not use the validated nonzero uninstaller pair.'
 }
 $rejected = $false
-try { $null = Get-LinkgateSnapshotFiles '..\unins007' } catch { $rejected = $true }
+try { $null = Get-LinkgateSnapshotFiles '..\unins007' } catch {
+    if ($_.Exception.Message -cne '安装快照的卸载文件名无效。') { throw }
+    $rejected = $true
+}
 if (-not $rejected) { throw 'Snapshot accepted an uninstaller path instead of a basename.' }

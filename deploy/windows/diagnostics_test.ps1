@@ -6,13 +6,11 @@ $tokens = $null
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'setup-helper.ps1'), [ref]$tokens, [ref]$errors)
 if ($errors.Count -gt 0) { throw ($errors | Out-String) }
-$names = @('ConvertTo-InstallerArgument', 'Invoke-LinkgateInstallerCommand', 'Save-InstallerError')
-$functions = $ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in $names }, $false)
-foreach ($definition in $functions) {
-    $body = $definition.Body.Extent.Text
-    Set-Item -Path ('Function:' + $definition.Name) -Value ([scriptblock]::Create($body.Substring(1, $body.Length - 2)))
+foreach ($name in @('ConvertTo-InstallerArgument', 'Invoke-LinkgateInstallerCommand', 'Save-InstallerError')) {
+    $nodes = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $false))
+    if ($nodes.Count -ne 1) { throw "Expected exactly one diagnostic helper function: $name." }
+    . ([scriptblock]::Create($nodes[0].Extent.Text))
 }
-if ($functions.Count -ne $names.Count) { throw 'Diagnostic helper functions missing.' }
 $root = Join-Path ([IO.Path]::GetTempPath()) ('linkgate-diagnostics-test-' + [guid]::NewGuid().ToString('N'))
 $session = Join-Path $root 'is-test.tmp'
 New-Item -ItemType Directory -Path $session | Out-Null

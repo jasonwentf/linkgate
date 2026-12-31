@@ -3,9 +3,19 @@ param()
 . (Join-Path $PSScriptRoot 'common.ps1')
 . (Join-Path $PSScriptRoot 'transaction.ps1')
 $testSid = 'S-1-5-21-test-only'
-foreach ($name in @('Get-LinkgateTask', 'New-LinkgateSnapshot', 'Read-LinkgateSnapshot')) {
-    $body = (Get-Command $name).ScriptBlock.ToString().Replace('[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value', '$testSid')
-    Set-Item -Path "Function:$name" -Value ([scriptblock]::Create($body))
+$identity = '[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value'
+foreach ($file in @('common.ps1', 'transaction.ps1')) {
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file), [ref]$tokens, [ref]$errors)
+    if ($errors.Count -gt 0) { throw ($errors | Out-String) }
+    $names = if ($file -eq 'common.ps1') { 'Get-LinkgateTask' } else { 'New-LinkgateSnapshot', 'Read-LinkgateSnapshot' }
+    foreach ($name in $names) {
+        $nodes = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $false))
+        if ($nodes.Count -ne 1 -or -not $nodes[0].Extent.Text.Contains($identity)) { throw "Cannot mock the SID for $name." }
+        # Preserve signature/defaults; replace only Windows identity lookup.
+        . ([scriptblock]::Create($nodes[0].Extent.Text.Replace($identity, '$testSid')))
+    }
 }
 $root = Join-Path ([IO.Path]::GetTempPath()) ('linkgate-transaction-test-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null
@@ -113,7 +123,10 @@ foreach ($taskState in @('Running', 'Disabled', 'Ready')) {
     $state.SID = 'foreign-sid'
     $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $snapshot 'snapshot.json') -Encoding UTF8
     $rejected = $false
-    try { Restore-LinkgateSnapshot $script:install $snapshot } catch { $rejected = $true }
+    try { Restore-LinkgateSnapshot $script:install $snapshot } catch {
+        if ($_.Exception.Message -cne '快照用户或安装目录不匹配，拒绝恢复。') { throw }
+        $rejected = $true
+    }
     if (-not $rejected -or $script:events.Count -ne 0) { throw 'Foreign snapshot mutated the installation.' }
 }
 Set-Fixture 'fresh' '' $false
@@ -145,7 +158,10 @@ foreach ($wasTrayRunning in @($true, $false)) {
         $script:kernelRunning = $false
         $script:events.Clear()
         $rejected = $false
-        try { $null = New-LinkgateSnapshot $script:install (Join-Path $root 'unrestorable-snapshot') $config } catch { $rejected = $true }
+        try { $null = New-LinkgateSnapshot $script:install (Join-Path $root 'unrestorable-snapshot') $config } catch {
+            if ($_.Exception.Message -cne '旧版托盘与内核状态无法无损恢复。请先退出托盘，并从原安装清理残留任务后再尝试升级。') { throw }
+            $rejected = $true
+        }
         if (-not $rejected -or $script:events.Count -ne 0) { throw 'Snapshot allowed upgrade to revive a stopped kernel on rollback.' }
     }
 }

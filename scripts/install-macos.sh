@@ -11,7 +11,14 @@ PREFIX="${1:-$HOME/.linkgate}"
 umask 077
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/linkgate-install.XXXXXXXX")"
 # Only remove the exact files generated in this private staging directory.
-trap 'for f in "$STAGE/linkgate" "$STAGE/linkgate-tray"; do if [[ -f "$f" ]]; then /bin/rm -- "$f"; fi; done; /bin/rmdir -- "$STAGE"' EXIT
+cleanup_stage() {
+  local f
+  for f in "$STAGE/linkgate" "$STAGE/linkgate-tray"; do
+    if [[ -f "$f" ]]; then /bin/rm -- "$f"; fi
+  done
+  /bin/rmdir -- "$STAGE"
+}
+trap cleanup_stage EXIT
 cd "$ROOT"
 CGO_ENABLED=0 go build -trimpath -o "$STAGE/linkgate" ./cmd/linkgate
 args=()
