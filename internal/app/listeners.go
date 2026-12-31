@@ -63,6 +63,10 @@ func (e *ListenConflictError) Error() string {
 func (e *ListenConflictError) Unwrap() error { return e.Err }
 
 func (m *ListenerManager) Prepare(specs []ListenerSpec) (*ListenerPlan, error) {
+	return m.prepare(specs, true)
+}
+
+func (m *ListenerManager) prepare(specs []ListenerSpec, verboseErrors bool) (*ListenerPlan, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
@@ -82,7 +86,9 @@ func (m *ListenerManager) Prepare(specs []ListenerSpec) (*ListenerPlan, error) {
 		ln, err := net.Listen("tcp", s.Address)
 		if err != nil {
 			p.Abort()
-			m.log.Warn("listener preflight failed; configuration unchanged", "group", s.Name, "err", err)
+			if verboseErrors {
+				m.log.Warn("listener preflight failed; configuration unchanged", "group", s.Name, "err", err)
+			}
 			return nil, &ListenConflictError{s.Name, s.Address, err}
 		}
 		p.opened[s.Address] = &managedListener{spec: s, handler: s.Handler, ln: ln}

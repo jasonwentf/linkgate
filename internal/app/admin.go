@@ -129,6 +129,9 @@ func (a *AdminServer) Handler() http.Handler {
 	mux.HandleFunc("/__linkgate/v1/ui/order", a.auth(a.handleUIOrder))
 	mux.HandleFunc("/__linkgate/v1/config", a.auth(a.handleConfig))
 	mux.HandleFunc("/__linkgate/v1/config/preview", a.auth(a.handleConfigPreview))
+	for _, action := range []string{"export", "preview", "apply"} {
+		mux.HandleFunc("/__linkgate/v1/transfer/"+action, a.auth(a.handleTransfer(action)))
+	}
 	mux.HandleFunc("/__linkgate/v1/groups", a.auth(a.handleGroups))
 	mux.HandleFunc("/__linkgate/v1/groups/", a.auth(a.handleGroupUpstreams))
 	mux.HandleFunc("/__linkgate/v1/probe", a.auth(a.handleProbe))

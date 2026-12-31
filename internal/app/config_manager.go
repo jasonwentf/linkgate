@@ -16,21 +16,22 @@ import (
 // ConfigManager is the single serialized writer for YAML, CRUD and reloads.
 // Only preparation and disk I/O can fail. Publication under gate is infallible.
 type ConfigManager struct {
-	mu         sync.Mutex
-	gate       *sync.RWMutex
-	closed     bool
-	path       string
-	raw        []byte
-	instance   string
-	generation uint64
-	cfg        *Config // live generation
-	saved      *Config // last accepted disk configuration, including pending restart
-	engine     *Engine
-	store      *Store
-	monitor    *HealthMonitor
-	admin      *AdminServer
-	listeners  *ListenerManager
-	events     *EventLog
+	mu          sync.Mutex
+	gate        *sync.RWMutex
+	closed      bool
+	path        string
+	raw         []byte
+	instance    string
+	transferKey string // separate from the public configuration revision
+	generation  uint64
+	cfg         *Config // live generation
+	saved       *Config // last accepted disk configuration, including pending restart
+	engine      *Engine
+	store       *Store
+	monitor     *HealthMonitor
+	admin       *AdminServer
+	listeners   *ListenerManager
+	events      *EventLog
 }
 
 // errManagerClosed 表示配置管理器已经进入关闭流程，拒绝新的写事务。
@@ -52,7 +53,7 @@ func NewConfigManager(path string, cfg *Config, engine *Engine, store *Store, mo
 	if cfg.loadedYAML != nil && !bytes.Equal(raw, cfg.loadedYAML) {
 		return nil, errors.New("启动期间磁盘配置已变更，未接受新配置")
 	}
-	m := &ConfigManager{path: path, raw: raw, instance: rand.Text(), generation: 1, cfg: cfg, saved: cfg, engine: engine, store: store, monitor: monitor,
+	m := &ConfigManager{path: path, raw: raw, instance: rand.Text(), transferKey: rand.Text(), generation: 1, cfg: cfg, saved: cfg, engine: engine, store: store, monitor: monitor,
 		events: events, gate: engine.gate, listeners: NewListenerManager(log)}
 	return m, nil
 }
@@ -310,6 +311,10 @@ func wholeConfigLive(current, accepted, next *Config) (*Config, error) {
 }
 
 func (m *ConfigManager) publish(raw []byte, next, saved *Config, save bool) error {
+	return m.publishWithOptions(raw, next, saved, save, true, nil)
+}
+
+func (m *ConfigManager) publishWithOptions(raw []byte, next, saved *Config, save, verboseListenerErrors bool, precommit func() error) error {
 	if next != saved {
 		// Restart fields may affect validation (e.g. a live listen address can
 		// conflict with a new group). Both configs use the same CA snapshot.
@@ -327,15 +332,22 @@ func (m *ConfigManager) publish(raw []byte, next, saved *Config, save bool) erro
 			closeGroupTransports(groups)
 		}
 	}()
-	plan, err := m.listeners.Prepare(m.specs(next, groups))
+	plan, err := m.listeners.prepare(m.specs(next, groups), verboseListenerErrors)
 	if err != nil {
-		m.events.Add(Event{Level: "warn", Kind: "config", Message: "监听预检失败，配置未变: " + err.Error()})
+		if verboseListenerErrors {
+			m.events.Add(Event{Level: "warn", Kind: "config", Message: "监听预检失败，配置未变: " + err.Error()})
+		}
 		return err
 	}
 	defer plan.Abort()
 
 	m.gate.Lock()
 	defer m.gate.Unlock()
+	if precommit != nil {
+		if err := precommit(); err != nil {
+			return err
+		}
+	}
 	if save {
 		if err := saveConfigFile(m.path, raw, m.raw); err != nil {
 			return fmt.Errorf("保存配置失败（运行态未变）: %w", err)

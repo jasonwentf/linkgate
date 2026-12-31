@@ -739,6 +739,230 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
   #settingsPage .settings-nav { position: static !important; flex-direction: row !important; }
   #settingsPage .settings-section .fields { grid-template-columns: minmax(0,1fr); }
 }
+/* Linkgate 配置迁移界面样式：只使用 lg-tf- 前缀类名与宿主既有 CSS 变量，不依赖外部资源。 */
+.lg-tf-card,
+.lg-tf-section {
+  background: var(--surface);
+  border-radius: var(--r-card, 14px);
+  padding: 18px 20px 16px;
+  box-shadow: var(--card-shadow, 0 1px 2px rgba(0,0,0,.04));
+  min-width: 0;
+  color: var(--text);
+}
+.lg-tf-section { background: transparent; box-shadow: none; padding: 4px 0 0; }
+.lg-tf-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
+  text-align: left;
+}
+.lg-tf-entry-main { min-width: 0; flex: 1 1 260px; }
+.lg-tf-entry-title { font-size: 14px; font-weight: 600; margin: 0; }
+.lg-tf-entry-desc { color: var(--muted); font-size: 12px; margin: 4px 0 0; line-height: 1.55; }
+.lg-tf-entry-actions,
+.lg-tf-actions,
+.lg-tf-row-actions,
+.lg-tf-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lg-tf-actions { margin-top: 14px; }
+.lg-tf-spacer { flex: 1 1 auto; }
+
+/* 原生 modal dialog：与 index.html 的弹窗结构（dialog-head / form-body / dialog-foot / error-box）一致 */
+dialog.lg-tf-dialog {
+  width: min(860px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: min(88vh, 900px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-dialog, 16px);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow, 0 24px 80px rgba(0,0,0,.2));
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+dialog.lg-tf-dialog[open] { display: flex; }
+dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
+.lg-tf-dialog .dialog-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 24px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.lg-tf-dialog .dialog-head h2 { margin: 0 0 4px; font-size: 17px; }
+.lg-tf-dialog .dialog-head p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.lg-tf-dialog .lg-tf-body {
+  padding: 16px 24px 18px;
+  overflow: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.lg-tf-dialog .dialog-foot {
+  display: flex;
+  position: static;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 24px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.lg-tf-steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lg-tf-step {
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--field);
+  color: var(--muted);
+}
+.lg-tf-step.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.lg-tf-step.done { color: var(--text); }
+
+.lg-tf-panel {
+  background: var(--field);
+  border-radius: var(--r-ctl, 8px);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.lg-tf-panel-title { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+.lg-tf-hint, .lg-tf-note { color: var(--muted); font-size: 12px; line-height: 1.55; margin: 6px 0 0; }
+.lg-tf-note.warn { color: var(--warn); }
+.lg-tf-note.good { color: var(--ok); }
+.lg-tf-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.lg-tf-item {
+  background: var(--surface);
+  border-radius: var(--r-ctl, 8px);
+  padding: 12px 14px;
+  min-width: 0;
+}
+.lg-tf-item.skipped { opacity: .72; }
+.lg-tf-item.invalid { box-shadow: inset 0 0 0 1.5px var(--err); }
+.lg-tf-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lg-tf-item-title { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; min-width: 0; }
+.lg-tf-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--field);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.lg-tf-pill.ok { color: var(--ok); background: var(--ok-soft); }
+.lg-tf-pill.warn { color: var(--warn); background: var(--warn-soft); }
+.lg-tf-pill.err { color: var(--err); background: var(--err-soft); }
+.lg-tf-pill.accent { color: var(--accent); background: var(--accent-soft); }
+.lg-tf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 12px;
+  margin-top: 10px;
+}
+.lg-tf-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lg-tf-field > label, .lg-tf-label { font-size: 12px; color: var(--muted); }
+.lg-tf-field input[type="text"],
+.lg-tf-field input[type="number"],
+.lg-tf-field select {
+  width: 100%;
+  min-height: 32px;
+  border: 0;
+  border-radius: var(--r-ctl, 8px);
+  background: var(--field);
+  color: var(--text);
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.lg-tf-field input[aria-invalid="true"], .lg-tf-field select[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--err); }
+.lg-tf-field input:focus-visible, .lg-tf-field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lg-tf-check {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.45;
+  cursor: pointer;
+  min-height: 24px;
+  padding-top: 2px;
+}
+.lg-tf-check input[type="checkbox"], .lg-tf-check input[type="radio"] { margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+.lg-tf-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
+.lg-tf-radio-group { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.lg-tf-route-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.lg-tf-route-box { background: var(--field); border-radius: var(--r-ctl, 8px); padding: 10px 12px; }
+.lg-tf-route-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.lg-tf-file-btn { position: relative; overflow: hidden; }
+.lg-tf-file-btn input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
+}
+.lg-tf-file-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lg-tf-file-meta { font-size: 12px; color: var(--muted); margin-top: 8px; overflow-wrap: anywhere; }
+.lg-tf-code {
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 11px;
+  color: var(--muted);
+}
+.lg-tf-error-list, .lg-tf-warn-list { margin: 8px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.55; }
+.lg-tf-error-list { color: var(--err); }
+.lg-tf-warn-list { color: var(--warn); }
+.lg-tf-banner {
+  border-radius: var(--r-ctl, 8px);
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  margin-bottom: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.lg-tf-banner.err { background: var(--err-soft); color: var(--err); }
+.lg-tf-banner.warn { background: var(--warn-soft); color: var(--warn); }
+.lg-tf-banner.ok { background: var(--ok-soft); color: var(--ok); }
+.lg-tf-status { font-size: 12px; color: var(--muted); margin-right: auto; overflow-wrap: anywhere; }
+.lg-tf-summary-grid { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; margin-top: 6px; }
+.lg-tf-summary-grid b { font-weight: 600; }
+.lg-tf-post-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+@media (max-width: 680px) {
+  .lg-tf-dialog .dialog-head, .lg-tf-dialog .lg-tf-body, .lg-tf-dialog .dialog-foot { padding-left: 16px; padding-right: 16px; }
+  .lg-tf-entry-actions { width: 100%; }
+  .lg-tf-entry-actions > button { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-tf-dialog *, .lg-tf-card *, .lg-tf-section * { transition: none !important; animation: none !important; }
+}
 </style>
 </head>
 <body>
@@ -1112,7 +1336,7 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
   function buildDetail(g) {
     parkSettings();
     let root = $("serviceDetail"); root.replaceChildren(); cards = new Map(); detailName = g?.name || null; svcMasterSig = "";
-    if (!g) { const e = make("div", "empty"); e.append(make("h2", null, "接入第一个服务"), make("p", null, "先填你现在用的地址，再把生成的本机地址填回工具。"), button("添加服务", "primary", () => openQuickService())); const legacyB = button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)); e.append(legacyB); root.append(e); $("breadcrumb").textContent = "概览"; return; }
+    if (!g) { const e = make("div", "empty"); e.append(make("h2", null, "接入第一个服务"), make("p", null, "先填你现在用的地址，再把生成的本机地址填回工具。"), button("添加服务", "primary", () => openQuickService())); const legacyB = button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)); const detailImp = button("从迁移文件导入", "quiet small", () => transferUI.openImport()); detailImp.id = "detailImportBtn"; e.append(legacyB, detailImp); root.append(e); $("breadcrumb").textContent = "概览"; return; }
     $("breadcrumb").textContent = g.name;
     // C shared master-detail shell: persistent service switcher on left, active service detail on right.
     const back = button("← 返回概览", "quiet small back-to-overview", () => selectView(null)); back.id = "backToOverview";
@@ -1131,7 +1355,8 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
     tools.append(iconButton("edit", "编辑服务", () => openEditor("service", g.name)), iconButton("trash", "删除服务", () => confirmDelete("service", g.name))); heading.append(intro, tools); paneRoot.append(heading);
     const section = make("div", "section-heading"), count = make("span", "caption"); count.id = "routeCount";
     const add = button("+ 添加线路", "primary", () => openEditor("route", g.name)); add.id = "addRoute";
-    section.append(make("h2", null, "线路"), count, make("span", "spacer"), add); paneRoot.append(section);
+    const exportSvcBtn = button("导出此服务", "quiet small", () => transferUI.openExport({ service: g.name })); exportSvcBtn.id = "serviceExportBtn"; exportSvcBtn.title = "导出「" + g.name + "」配置";
+    section.append(make("h2", null, "线路"), count, make("span", "spacer"), exportSvcBtn, add); paneRoot.append(section);
     paneRoot.append(make("p", "section-hint", "上面的线路优先尝试；上下箭头调整优先级（按 10、20、30… 重排）"));
     const onb = make("section", "route-hint"); onb.id = "qsOnboarding"; onb.style.margin = "0 0 16px"; onb.hidden = true; paneRoot.append(onb);
     const routes = make("div", "routes"); routes.id = "routes"; paneRoot.append(routes);
@@ -1966,7 +2191,7 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
         const empty = make("div", "empty flow-empty"); empty.id = "overviewEmpty";
         const addQuick = button("添加服务", "primary", () => openQuickService()); addQuick.disabled = !connected || mutationBusy;
         const onlyLocal = button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)); onlyLocal.disabled = !connected || mutationBusy;
-        const btnRow = make("div", "migration-actions"); btnRow.style.justifyContent = "center"; btnRow.append(addQuick, onlyLocal);
+        const btnRow = make("div", "migration-actions"); btnRow.style.justifyContent = "center"; const ovImpBtn = button("从迁移文件导入", "quiet", () => transferUI.openImport()); ovImpBtn.id = "overviewImportBtn"; ovImpBtn.disabled = !connected; btnRow.append(addQuick, onlyLocal, ovImpBtn);
         empty.append(make("h2", null, "接入第一个服务"), make("p", null, "先填你现在用的地址，再把生成的本机地址填回工具。"), btnRow);
         replacePreservingFocus(dashNodes.collection, [empty]);
       }
@@ -4060,6 +4285,13 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
       row.append(yamlBtn, reloadBtn);
       mig.append(make("legend", null, "配置与迁移"), make("p", "migration-note", "整份 YAML 覆盖全部服务与线路：保存前先纯预览影响，只有移除服务或新关闭证书身份校验才需再次确认，全程核对初读版本防止覆盖他处改动。若你只想调整某个服务或线路，请回到概览或该服务详情编辑。"), row);
       fields.append(mig);
+      const tfSec = make("fieldset", "settings-section"), tfRow = make("div", "migration-actions");
+      tfSec.id = "settingsTransferSection";
+      const expBtn = button("导出服务配置", null, () => transferUI.openExport()); expBtn.id = "settingsExportServices";
+      const impBtn = button("导入服务配置", "primary", () => transferUI.openImport()); impBtn.id = "settingsImportServices";
+      tfRow.append(expBtn, impBtn);
+      tfSec.append(make("legend", null, "按服务导入与导出"), make("p", "section-desc", "按服务导出模板或本人迁移文件，或从迁移文件新增服务。默认不带目标地址与密钥，导入先预览核对再确认。"), tfRow);
+      fields.append(tfSec);
     }
     if (sectionKey === "about") {
       fields.append(updateSection()); loadUpdate();
@@ -4391,6 +4623,2262 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
     } catch (e) { $("reloadDialogError").textContent = e.message; $("reloadDialogError").hidden = false; $("reloadResult").textContent = e.message; $("reloadResult").className = "result bad"; }
     finally { mutationBusy = false; loading($("reloadDialogAccept"), false, "从磁盘应用配置"); $("reloadDialogCancel").disabled = false; updateConnection(connected, $("conntext").textContent); await poll(); }
   };
+  /*
+   * Linkgate 配置迁移界面（原生 HTML/CSS/JS，无三方依赖，可直接内嵌进单 HTML 面板）。
+   *
+   * 在面板主脚本 IIFE 内嵌作用域挂载，复用面板现有的 api / json（自动携带令牌、Content-Type、
+   * If-Match、no-store 与错误解析）：
+   *   const transferUI = LinkgateTransfer.mount({
+   *     api, json,
+   *     getGroups: groups,                          // 当前服务列表 [{name, listen, ...}]
+   *     selectView,                                 // 可选：完成后“查看服务”跳转 (name) => Promise|void
+   *     openManualCreate: () => openQuickService(), // 可选：“在本机手动添加”入口
+   *     confirmDiscard,                             // 可选：放弃未应用输入前确认 (copy, fn) => void
+   *     onApplied: async names => { configChanged(); await poll(); },
+   *     onNotice: notice                            // 可选：(text, isError?) => void
+   *   });
+   *   transferUI.renderSettingsEntry(el)            // 设置分组容器 -> “配置迁移”入口卡片
+   *   transferUI.renderServiceEntry(el, name)       // 服务页 -> 导出此服务 / 导入服务
+   *   transferUI.renderEmptyEntry(el)               // 空服务态 -> 从迁移文件导入
+   *   transferUI.openExport({ service })            // 直接打开导出弹窗（可选预选服务）
+   *   transferUI.openImport(fileOrText?)            // 直接打开导入弹窗（可选传入 File 或 JSON 文本）
+   */
+  (function (global) {
+    "use strict";
+
+    const FORMAT = "linkgate-transfer";
+    const VERSION = 2;
+    const MAX_FILE_BYTES = 1024 * 1024; // 1 MiB，与后台单次请求上限一致
+    const MAX_SERVICES = 64;
+    const MAX_ROUTES_PER_SERVICE = 64;
+    const MAX_ROUTES_TOTAL = 512;
+    const DEFAULT_API_BASE = "/__linkgate/v1";
+    const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+    let mountedInstance = null; // mount() 单例：同一窗口只挂载一次
+
+    // 提示文案规范：说清是什么、能做什么；对不可自动迁移的复杂配置只给「跳过」或「本机手动重建」，
+    // 不引导“先导入再补头/证书”，不在界面暴露内部字段名、错误代号或开发约定。
+    const CODE_INFO = {
+      port_required: { label: "需要填写监听端口", hint: "请填写 1–65535 之间未占用的本机端口，或跳过此服务。" },
+      invalid_port: { label: "监听端口无效", hint: "端口需为 1–65535 的整数，请修改后重新预览。" },
+      port_conflict: { label: "监听端口已被占用或冲突", hint: "该端口与本机已有服务冲突，请换一个端口重新预览，或跳过此服务。" },
+      name_conflict: { label: "与本机已有服务同名", hint: "本机同名服务不会被覆盖。请改一个新名称重新预览，或跳过此服务。" },
+      invalid_name: { label: "服务名称无效", hint: "名称不能为空、首尾不能有空格，也不能包含 / ? # \\ 等字符，请修改后重新预览。" },
+      invalid_or_duplicate_route_name: { label: "线路名称无效或重复", hint: "同一服务下的线路名称不能重复。请跳过此服务并在本机手动重建。" },
+      url_required: { label: "需要补录目标地址", hint: "请填 http(s):// 完整地址（原线路带路径时须含非根路径），不含账号密码、? 或 #。" },
+      invalid_url: { label: "目标地址格式不符合要求", hint: "请改为有效的 http:// 或 https:// 地址，去掉用户名密码、查询参数（?）或片段（#）后重新预览。" },
+      strip_prefix_required: { label: "需要填写去掉的路径前缀", hint: "原服务配置了路径前缀处理，请填写要去掉的前缀（如 /api）。" },
+      invalid_strip_prefix: { label: "路径前缀格式不正确", hint: "请以 / 开头（如 /api），不要含空格、? 或 #。" },
+      probe_path_required: { label: "需要补录健康检查路径", hint: "请填写以 / 开头的健康检查路径（如 /health）。" },
+      invalid_probe_path: { label: "健康检查路径格式不正确", hint: "路径需以 / 开头，不含空格、? 或 #。" },
+      no_enabled_routes: { label: "没有可转发流量的启用线路", hint: "该服务所有线路都处于停用状态，为避免添加无法正常使用的服务，不能导入。请跳过此服务，或在本机手动重建并启用线路。" },
+      paused_target_conflict: { label: "目标地址与本机已暂停的线路冲突", hint: "该目标与本机正在临时暂停的线路相同，系统已阻止导入。请改填其他目标地址后重新预览，或跳过此服务。" },
+      local_forwarding_loop: { label: "目标地址指向本机入口，会造成转发绕圈", hint: "该地址指向 Linkgate 本机正在监听的地址，导入后请求会在本机循环。请改填实际后端的目标地址后重新预览，或跳过此服务。" },
+      headers_unsupported: { label: "服务自定义请求头不支持自动迁移", hint: "原服务带有自定义请求头，无法随文件安全迁移。请跳过此服务，或在本机手动重建并配置请求头。" },
+      route_headers_unsupported: { label: "线路自定义请求头不支持自动迁移", hint: "该线路带有自定义请求头，无法随文件安全迁移。请跳过此服务，或在本机手动重建并配置。" },
+      rules_unsupported: { label: "服务规则配置不支持自动迁移", hint: "原服务的分流或访问规则未随文件迁移。请跳过此服务，或在本机手动重建并配置。" },
+      tls_ca: { label: "私有证书配置不支持自动迁移", hint: "证书文件不随文件迁移。请跳过此服务，或在本机准备证书后手动重建。" },
+      trust_unsupported: { label: "自定义证书信任配置不支持自动迁移", hint: "原线路使用了私有证书信任设置，无法自动迁移。请跳过此服务，或在本机准备好证书后手动重建。" },
+      tls_verification_unsupported: { label: "服务器身份校验设置不支持自动迁移", hint: "原线路关闭了服务器身份校验，导入不会带入该设置。请跳过此服务并修复服务端证书，或在本机手动配置。" },
+      host_override_unsupported: { label: "Host 或证书名称覆盖不支持自动迁移", hint: "原线路设置了主机头或证书名称覆盖，无法自动迁移。请跳过此服务，或在本机手动重建并配置。" },
+      custom_kind_unsupported: { label: "自定义通道类型不支持自动迁移", hint: "该线路使用了自定义通道标签，无法保证相同转发策略。请跳过此服务，或在本机手动重建。" },
+      probe_method_unsupported: { label: "探针请求方法不支持自动迁移", hint: "原线路的探针方法不在自动迁移支持范围内。请跳过此服务，或在本机手动重建并配置探针。" },
+      url_parts_unsupported: { label: "原目标地址包含无法安全迁移的部分", hint: "原地址含有无法自动剥离的复杂部分。请跳过此服务并在本机手动重建，或仅在下方补录干净的协议与主机地址（以预览通过为准）。" },
+      probe_expect_status_conflict: { label: "探针期望状态码与本机设置不一致", hint: "直接迁移会改变原线路的健康判定标准。请跳过此服务并在本机手动重建，或调整后重新预览。" },
+      custom_headers: { label: "原服务含自定义请求头（未随文件迁移）", hint: "请求头可能包含密钥或身份信息，不随文件迁移。请跳过此服务并在本机手动重建。" },
+      tls_ca_file: { label: "原服务引用私有证书（未随文件迁移）", hint: "证书不跨机器自动迁移。请跳过此服务并在本机手动重建。" },
+      tls_skip_verify: { label: "原配置关闭了服务器身份校验（不导入）", hint: "导入不会关闭服务器身份校验。请跳过此服务并修复服务端证书。" },
+      unsupported_transfer_version: { label: "文件版本不受支持", hint: "请把 Linkgate 更新到最新版本，或让对方重新导出。" }
+    };
+
+    const WARNING_TEXT = {
+      will_listen_loopback: "添加后会在本机回环地址开始监听（只允许这台电脑上的程序访问）。",
+      inherits_destination_globals: "新服务沿用本机当前的超时、探针等全局设置，不采用导出方的全局设置。",
+      os_port_unchecked: "预览未在操作系统中实际占用端口；如果应用时端口被其他程序占用，本次会整体失败且不会写入。",
+      automatic_probes_after_apply: "应用后，后台健康探针（如已开启）会开始检查新线路的目标地址。",
+      probe_timeout_pinned: "部分线路的探针超时已按其自身配置固定，不随全局超时调整。"
+    };
+
+    // 即使后端放进 warnings 或未来版本扩展返回，也必须在本地硬阻断、绝不偷偷导入的代码。
+    const HARD_BLOCK_CODES = new Set(["paused_target_conflict", "no_enabled_routes", "local_forwarding_loop"]);
+    const SUPPLEMENT_CODES = new Set(["url_required", "probe_path_required", "strip_prefix_required", "port_required"]);
+
+    function isSupplementReq(req) {
+      return !!req && typeof req.code === "string" && req.blocking !== true && SUPPLEMENT_CODES.has(req.code);
+    }
+    function isManualOnlyReq(req) {
+      return !!req && !isSupplementReq(req);
+    }
+    function isRebuildIssue(code) {
+      const s = String(code || "");
+      return /_unsupported$/.test(s) || s === "probe_expect_status_conflict" ||
+        s === "no_enabled_routes" || s === "invalid_or_duplicate_route_name";
+    }
+
+    function codeInfo(code) {
+      if (CODE_INFO[code]) return CODE_INFO[code];
+      if (String(code || "").endsWith("_unsupported")) {
+        return { label: "包含不支持自动迁移的配置", hint: "此项无法通过补录解决。请跳过此服务（不影响其他服务），或在本机手动重建。" };
+      }
+      return { label: "此项暂不能直接导入", hint: "你可以调整名称、端口或目标地址后重新预览；若仍不通过，直接点「跳过此服务」即可，不影响其他勾选服务。" };
+    }
+
+    // 防御性脱敏：去除文本里 URL 的路径、查询、片段与用户名密码，避免后端夹带信息直接展示。
+    function safeErrorText(text) {
+      let s = String(text || "");
+      s = s.replace(/\b(https?:\/\/)[^\s/"'?#@]*@([^\s/"'?#]+)(?:[^\s"'<>]*)?/gi, "$1$2");
+      s = s.replace(/\b(https?:\/\/)([^\s/"'?#]+)[^\s"'<>]*/gi, "$1$2");
+      return s.slice(0, 300);
+    }
+
+    function backendErrorMessage(err) {
+      const code = err?.data?.error || err?.message || "";
+      const map = {
+        revision_required: "缺少配置版本凭据，本次未执行。请重新读取版本后再试。",
+        stale_revision: "另一窗口改过配置，本次未执行。你的选择与输入已保留，请核对最新配置后重新操作。",
+        preview_mismatch: "文件或选择项与上次预览不一致，本次未写入。请重新生成影响预览。",
+        preview_not_ready: "当前选择尚未满足全部导入条件，本次未写入。请重新生成预览并处理提示项。",
+        preview_pause_changed: "预览后本机线路的暂停状态发生了变化，为避免影响已暂停线路，本次未写入。你的输入已保留，请重新预览核对。",
+        listen_unavailable: "监听端口已被其他程序占用，本次未添加任何服务。请返回修改端口后重新预览。",
+        transfer_save_failed: "写入配置或备份失败，本次未生效。你的输入已保留，请检查磁盘空间与目录权限后再试。",
+        transfer_unavailable: "当前后台暂不支持配置迁移功能，请升级后台后重试。",
+        unsupported_transfer_version: "该迁移文件版本不受当前后台支持，请更新 Linkgate 后重试。",
+        invalid_transfer_format: "文件格式不是 Linkgate 迁移文件。",
+        invalid_transfer_file: "迁移文件内容未通过校验（可能已损坏或被修改），请让对方重新导出原文件。",
+        invalid_transfer_choices: "导入选择项不符合要求，请重新选择服务后预览。",
+        invalid_transfer_json_or_fields: "文件包含当前版本不支持的字段，请确认双方 Linkgate 版本一致。",
+        invalid_transfer_merge: "合并后的配置未通过校验，本次未写入。请减少同时导入的冲突项或改为本机手动重建。",
+        invalid_export_selection: "所选导出服务已不存在或选择无效，请重新选择要导出的服务。",
+        invalid_export_mode: "导出模式无效，请切换模式后重试。",
+        transfer_limit: "本次处理的服务或线路数量超过单次上限，请减少数量后分批操作。",
+        unsupported_retained_name: "部分服务或线路名称不适合保留在本人迁移文件中，请改用模板模式导出。"
+      };
+      if (map[code]) return map[code];
+      if (err && (err.status === 412 || err.status === 428)) return map.stale_revision;
+      if (err && err.status === 413) return map.transfer_limit;
+      // 后端若是可读的中文说明（不含代码代号），脱敏后原文展示；否则给通用可恢复提示，绝不回显内部 code。
+      if (typeof code === "string" && /[一-龥]/.test(code) && !code.includes("http")) return safeErrorText(code);
+      return "后台未完成本次操作，未写入任何配置。你的选择或输入已保留，请稍后重试；若多次失败，可改为跳过问题项或在本机手动添加。";
+    }
+
+    function isPlainObject(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
+    function hasOwn(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); }
+
+    // 严格 JSON 解析：在 JSON.parse 吞掉重复键之前拦截所有重复键（任意嵌套层级），
+    // 同时拒绝 __proto__/constructor/prototype 键、超深嵌套与超大输入。
+    function parseStrictJSON(text) {
+      if (typeof text !== "string") throw new Error("文件内容不是文本");
+      if (text.length > MAX_FILE_BYTES) throw new Error("文件超过 1 MB 大小上限，请分批导出导入");
+      let i = 0;
+      const n = text.length;
+      const ws = () => { while (i < n && (text[i] === " " || text[i] === "\t" || text[i] === "\n" || text[i] === "\r")) i++; };
+      function parseString() {
+        if (text[i] !== '"') throw new Error("文件不是有效的迁移文件（字符串格式错误）");
+        const start = i++;
+        while (i < n) {
+          const ch = text[i++];
+          if (ch === '"') {
+            try { return JSON.parse(text.slice(start, i)); } catch (_) { throw new Error("文件字符串转义不正确"); }
+          }
+          if (ch.charCodeAt(0) < 0x20) throw new Error("文件包含未转义的控制字符");
+          if (ch === "\\") {
+            if (i >= n) break;
+            const esc = text[i++];
+            if (esc === "u") {
+              if (!/^[0-9a-fA-F]{4}$/.test(text.slice(i, i + 4))) throw new Error("文件字符编码格式不正确");
+              i += 4;
+            } else if (!'"\\/bfnrt'.includes(esc)) {
+              throw new Error("文件包含非法转义符");
+            }
+          }
+        }
+        throw new Error("文件字符串未闭合");
+      }
+      function parseValue(depth) {
+        if (depth > 12) throw new Error("文件嵌套层级过深（最大 12 层）");
+        ws();
+        if (i >= n) throw new Error("文件内容不完整");
+        const ch = text[i];
+        if (ch === "{") {
+          i++; ws();
+          const obj = Object.create(null);
+          const seen = new Set();
+          if (text[i] === "}") { i++; return obj; }
+          for (;;) {
+            ws();
+            const key = parseString();
+            if (key === "__proto__" || key === "constructor" || key === "prototype") throw new Error("文件包含不允许的字段名");
+            if (seen.has(key)) throw new Error("文件包含重复的键，文件可能已损坏或被篡改");
+            seen.add(key);
+            ws();
+            if (text[i] !== ":") throw new Error("文件格式不正确（缺少冒号）");
+            i++;
+            obj[key] = parseValue(depth + 1);
+            ws();
+            if (text[i] === "}") { i++; return obj; }
+            if (text[i] !== ",") throw new Error("文件格式不正确（缺少逗号）");
+            i++;
+          }
+        }
+        if (ch === "[") {
+          i++; ws();
+          const arr = [];
+          if (text[i] === "]") { i++; return arr; }
+          for (;;) {
+            arr.push(parseValue(depth + 1));
+            ws();
+            if (text[i] === "]") { i++; return arr; }
+            if (text[i] !== ",") throw new Error("文件格式不正确（数组缺少逗号）");
+            i++;
+          }
+        }
+        if (ch === '"') return parseString();
+        if (text.startsWith("true", i)) { i += 4; return true; }
+        if (text.startsWith("false", i)) { i += 5; return false; }
+        if (text.startsWith("null", i)) { i += 4; return null; }
+        const numMatch = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i, i + 64));
+        if (numMatch) {
+          i += numMatch[0].length;
+          const v = Number(numMatch[0]);
+          if (!Number.isFinite(v)) throw new Error("数值超出范围");
+          return v;
+        }
+        throw new Error("文件不是有效的 JSON 迁移文件");
+      }
+      const value = parseValue(0);
+      ws();
+      if (i !== n) throw new Error("文件末尾有多余内容，可能不是标准迁移文件");
+      return value;
+    }
+
+    const SERVICE_KEYS = new Set(["id", "name", "port", "path_mode", "http", "policy", "routes", "requirements"]);
+    const ROUTE_KEYS = new Set(["id", "name", "origin", "kind", "enabled", "priority", "keep_client_host", "connect_timeout", "response_header_timeout", "max_body_bytes", "failure_statuses", "policy", "probe"]);
+    const PROBE_KEYS = new Set(["type", "method", "timeout", "timeout_source", "timeout_policy", "expect_policy", "expect_status", "suppress_on_recent_success"]);
+    // 与迁移接口的需求清单定义一致：code -> 线路级标记与固定 blocking 语义。
+    const REQ_SPECS = {
+      strip_prefix_required: { route: false, blocking: false },
+      headers_unsupported: { route: false, blocking: true },
+      rules_unsupported: { route: false, blocking: true },
+      custom_service_policy_unsupported: { route: false, blocking: true },
+      url_required: { route: true, blocking: false },
+      probe_path_required: { route: true, blocking: false },
+      route_headers_unsupported: { route: true, blocking: true },
+      custom_kind_unsupported: { route: true, blocking: true },
+      probe_method_unsupported: { route: true, blocking: true },
+      trust_unsupported: { route: true, blocking: true },
+      tls_verification_unsupported: { route: true, blocking: true },
+      host_override_unsupported: { route: true, blocking: true },
+      url_parts_unsupported: { route: true, blocking: true },
+      custom_route_policy_unsupported: { route: true, blocking: true },
+      custom_probe_policy_unsupported: { route: true, blocking: true }
+    };
+    function assertKnownKeys(obj, allowed, label) {
+      for (const k of Object.keys(obj)) {
+        if (!allowed.has(k)) throw new Error(label + "包含不支持的字段，已停止导入。请确认双方 Linkgate 版本一致或重新导出。");
+      }
+    }
+
+    // 本地导入文件预检：只接受标准导出文件对象本身（不接受 {file:...} 外壳等歧义包装）；
+    // 严格字段白名单、模板禁带名称/端口/地址、需求项无重复或矛盾。细粒度策略仍由后台 preview 裁决。
+    function validateTransferFile(raw) {
+      if (!isPlainObject(raw)) throw new Error("这不是有效的 Linkgate 迁移文件");
+      if (hasOwn(raw, "file") && !hasOwn(raw, "format")) throw new Error("请导入「导出服务配置」下载的 JSON 文件本身，不要导入接口外壳。");
+      const root = raw;
+      if (root.format !== FORMAT) throw new Error("这不是通过「导出服务配置」生成的 Linkgate 迁移文件");
+      if (root.version !== VERSION) throw new Error("该迁移文件版本不受支持。请把 Linkgate 更新到最新版本，或让对方重新导出。");
+      if (root.mode !== "template" && root.mode !== "personal") throw new Error("迁移文件的模式标识无效");
+      if (!Array.isArray(root.services)) throw new Error("迁移文件缺少服务列表");
+      if (root.services.length === 0) throw new Error("迁移文件里没有任何服务");
+      if (root.services.length > MAX_SERVICES) throw new Error("单次导入最多支持 " + MAX_SERVICES + " 个服务，请分批导入。");
+      assertKnownKeys(root, new Set(["format", "version", "mode", "services"]), "文件");
+      const FORBIDDEN = new Set([
+        "headers", "header", "request_headers", "extra_headers", "ua_rules",
+        "tls_ca_file", "tls_ca_data", "ca_file", "cert_file", "private_key", "key_file",
+        "token", "password", "secret", "api_key", "apikey", "authorization", "cookie",
+        "token_file", "admin"
+      ]);
+      function checkForbidden(obj, whereLabel) {
+        for (const k of Object.keys(obj)) {
+          const lk = k.toLowerCase();
+          if (FORBIDDEN.has(lk) || lk === "rules") {
+            throw new Error(whereLabel + "包含凭据或不应直接迁移的敏感配置，已停止导入。请使用标准「导出服务配置」重新生成文件。");
+          }
+          if ((lk === "tls_insecure_skip_verify" || lk === "tls_skip_verify" || lk === "insecure_skip_verify") && obj[k]) {
+            throw new Error(whereLabel + "试图带入「跳过服务器身份校验」设置，已拒绝导入。");
+          }
+        }
+      }
+      const ids = new Set();
+      let totalRoutes = 0;
+      root.services.forEach((svc, idx) => {
+        const svcLabel = "第 " + (idx + 1) + " 个服务";
+        if (!isPlainObject(svc)) throw new Error(svcLabel + "的数据格式不正确");
+        assertKnownKeys(svc, SERVICE_KEYS, svcLabel);
+        checkForbidden(svc, svcLabel);
+        if (typeof svc.id !== "string" || !ID_RE.test(svc.id)) throw new Error(svcLabel + "缺少有效的标识，文件可能已损坏");
+        if (ids.has(svc.id)) throw new Error("迁移文件包含重复的服务标识，文件可能已损坏");
+        ids.add(svc.id);
+        if (svc.name !== undefined && (typeof svc.name !== "string" || /[\r\n]/.test(svc.name) || svc.name.length > 256)) throw new Error("迁移文件中的服务名称格式不正确");
+        if (svc.port !== undefined && (!Number.isInteger(svc.port) || svc.port < 0 || svc.port > 65535)) throw new Error("迁移文件包含无效的监听端口");
+        if (!Array.isArray(svc.routes)) throw new Error("服务缺少线路列表");
+        if (!Array.isArray(svc.requirements)) throw new Error("服务缺少待处理清单");
+        if (svc.routes.length > MAX_ROUTES_PER_SERVICE || svc.requirements.length > 4 + 10 * svc.routes.length) throw new Error("单个服务的线路或待处理项超过单次上限，请分批处理。");
+        if (root.mode === "template" && ((typeof svc.name === "string" && svc.name !== "") || (svc.port !== undefined && svc.port !== 0))) {
+          throw new Error("模板文件不应包含服务名称或监听端口，请让对方重新导出标准模板。");
+        }
+        const routeIds = new Set();
+        svc.routes.forEach((r, ridx) => {
+          totalRoutes++;
+          if (!isPlainObject(r)) throw new Error("第 " + (ridx + 1) + " 条线路格式不正确");
+          assertKnownKeys(r, ROUTE_KEYS, "线路");
+          checkForbidden(r, "线路");
+          if (typeof r.id !== "string" || !ID_RE.test(r.id)) throw new Error("线路缺少有效的标识，文件可能已损坏");
+          if (routeIds.has(r.id)) throw new Error("同一服务内存在重复的线路标识");
+          routeIds.add(r.id);
+          for (const sk of ["name", "origin", "kind"]) {
+            if (r[sk] !== undefined && typeof r[sk] !== "string") throw new Error("线路字段格式不正确");
+          }
+          if (root.mode === "template" && r.name) throw new Error("模板文件不应包含线路名称，请让对方重新导出标准模板。");
+          if (r.origin !== undefined && r.origin !== "") {
+            if (root.mode !== "personal" || !validateFileOrigin(r.origin)) throw new Error("目标地址无效或模板文件夹带目标地址，已拒绝导入");
+          }
+          if (!isPlainObject(r.probe) || typeof r.probe.type !== "string") throw new Error("线路探针配置缺失或格式不正确");
+          assertKnownKeys(r.probe, PROBE_KEYS, "线路探针配置");
+          if (r.failure_statuses !== undefined && r.failure_statuses !== null) {
+            if (!Array.isArray(r.failure_statuses) || r.failure_statuses.length > 500 || r.failure_statuses.some(c => !Number.isInteger(c) || c < 100 || c > 599)) {
+              throw new Error("线路故障码列表格式不正确");
+            }
+          }
+        });
+        const reqPairs = new Set();
+        svc.requirements.forEach(req => {
+          if (!isPlainObject(req) || typeof req.code !== "string" || !req.code || typeof req.blocking !== "boolean") throw new Error("待处理清单项格式不正确");
+          assertKnownKeys(req, new Set(["code", "route_id", "blocking"]), "待处理清单");
+          const spec = REQ_SPECS[req.code];
+          if (req.route_id !== undefined && (typeof req.route_id !== "string" || !routeIds.has(req.route_id))) throw new Error("待处理清单引用了不存在的线路");
+          if (spec) {
+            if (req.blocking !== spec.blocking) throw new Error("待处理清单的阻断标记与类型不一致，已拒绝歧义文件");
+            if (spec.route && req.route_id === undefined) throw new Error("线路级待处理项缺少线路标识");
+            if (!spec.route && req.route_id !== undefined) throw new Error("服务级待处理项不应带线路标识");
+          }
+          const pair = req.code + "\n" + (req.route_id || "");
+          if (reqPairs.has(pair)) throw new Error("待处理清单存在重复或互相矛盾的条目，已拒绝导入");
+          reqPairs.add(pair);
+        });
+      });
+      if (totalRoutes > MAX_ROUTES_TOTAL) throw new Error("迁移文件包含的线路总数超过单次上限，请分批处理。");
+      return root;
+    }
+
+    // 只有本人迁移文件中出现的 origin 才算可选择的“文件中的目标地址”。
+    // 模板文件即使在篡改后夹带 origin，也不会触发该选项，且 allow_origins 保持 false，绝不使用。
+    function fileHasOrigins(file) {
+      if (!file || file.mode !== "personal" || !Array.isArray(file.services)) return false;
+      return file.services.some(svc => (svc.routes || []).some(r => typeof r.origin === "string" && r.origin.length > 0));
+    }
+
+    // 校验文件中的 origin 结构与语义（协议 http/https、主机非空、可选合法端口；无路径、查询、片段、账号密码、% 或末尾冒号），
+    // 不做浏览器小写/默认端口归一化后的逐字比较：后端保留主机大小写与显式默认端口（如 https://Host:443），原值原样保留并回送。
+    function validateFileOrigin(s) {
+      if (typeof s !== "string" || !s || s.length > 4096) return false;
+      if (s.trim() !== s || /[\s\u0000-\u001f\u007f?#\\]/.test(s)) return false;
+      const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/([^/]+)$/.exec(s);
+      if (!m || !/^https?$/i.test(m[1])) return false;
+      const authority = m[2];
+      if (!authority || authority.includes("@") || authority.includes("%") || authority.endsWith(":")) return false;
+      let u;
+      try { u = new URL(s); } catch (_) { return false; }
+      if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+      if (u.username || u.password || !u.hostname) return false;
+      if (u.port && (!/^\d+$/.test(u.port) || Number(u.port) < 1 || Number(u.port) > 65535)) return false;
+      return true;
+    }
+
+    // URL 规范化：仅补协议头（未写 http(s):// 时补 http://），保留路径与 %2F 等编码原样。
+    function normalizeOriginInput(raw, requireOriginOnly) {
+      let s = String(raw == null ? "" : raw).trim();
+      if (!s) return { ok: false, value: "", error: "请填写目标地址" };
+      if (s.length > 4096) return { ok: false, value: "", error: "地址过长" };
+      if (/[\s\u0000-\u001f\u007f\\]/.test(s)) return { ok: false, value: "", error: "地址中不能包含空白、控制字符或反斜杠" };
+      if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(s)) {
+        if (!/^https?:\/\//i.test(s)) return { ok: false, value: "", error: "只支持 http:// 或 https:// 地址" };
+      } else if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s) && !/^[a-zA-Z0-9.-]+:\d/.test(s)) {
+        return { ok: false, value: "", error: "只支持 http:// 或 https:// 地址" };
+      } else {
+        s = "http://" + s;
+      }
+      if (s.includes("?") || s.includes("#")) return { ok: false, value: "", error: "地址不能包含查询参数（?）或片段（#）" };
+      const afterScheme = s.replace(/^https?:\/\//i, "");
+      if (!afterScheme || afterScheme.startsWith("/")) return { ok: false, value: "", error: "缺少主机名或 IP 地址" };
+      if (afterScheme.split("/")[0].includes("@")) return { ok: false, value: "", error: "地址不能包含用户名或密码" };
+      let u;
+      try { u = new URL(s); } catch (_) { return { ok: false, value: "", error: "地址格式不正确，请检查主机名与端口" }; }
+      if (u.protocol !== "http:" && u.protocol !== "https:") return { ok: false, value: "", error: "只支持 HTTP(S) 地址" };
+      if (u.username || u.password) return { ok: false, value: "", error: "地址不能包含用户名或密码" };
+      if (!u.hostname || u.hostname.includes("%")) return { ok: false, value: "", error: "主机名或 IP 地址无效" };
+      if (u.port && (!/^\d+$/.test(u.port) || Number(u.port) < 1 || Number(u.port) > 65535)) return { ok: false, value: "", error: "地址中的端口无效" };
+      if (requireOriginOnly && u.pathname !== "/" && u.pathname !== "") return { ok: false, value: "", error: "此处只需协议和主机地址，不要带路径" };
+      // 仅在校验时用 URL 解析，输出仍用原输入字符串（仅补 http:// 协议头与去首尾空白），保留大小写与显式默认端口
+      return { ok: true, value: s, error: "" };
+    }
+
+    const PATH_CHAR_RE = /^[A-Za-z0-9\-._~!$&'()*+,;=:@/%]+$/;
+    function validEscapedPath(s) {
+      if (typeof s !== "string" || !s.startsWith("/") || s.length > 4096) return false;
+      if (!PATH_CHAR_RE.test(s)) return false;
+      for (let i = 0; i < s.length; i++) {
+        if (s[i] === "%") {
+          if (!/^[0-9A-Fa-f]{2}$/.test(s.slice(i + 1, i + 3))) return false;
+          i += 2;
+        }
+      }
+      return true;
+    }
+    function normalizeProbePath(raw) {
+      const s = String(raw == null ? "" : raw).trim();
+      if (!s) return { ok: false, value: "", error: "请填写健康检查路径（以 / 开头）" };
+      if (!validEscapedPath(s)) return { ok: false, value: "", error: "路径需以 / 开头，不含空格、?、# 或反斜杠" };
+      return { ok: true, value: s };
+    }
+    function normalizeStripPrefix(raw) {
+      const s = String(raw == null ? "" : raw).trim();
+      if (!s) return { ok: true, value: "" };
+      if (!validEscapedPath(s)) return { ok: false, value: "", error: "路径前缀需以 / 开头（如 /api），不含空格、?、# 或反斜杠" };
+      return { ok: true, value: s };
+    }
+
+    function isValidResourceName(name) {
+      if (typeof name !== "string" || !name.trim() || name !== name.trim() || name.length > 256) return false;
+      if (name === "." || name === "..") return false;
+      return !/[/?#\\\u0000-\u001f\u007f]/.test(name);
+    }
+
+    function uniqueStrings(arr) {
+      const seen = new Set(), out = [];
+      (arr || []).forEach(x => {
+        const s = typeof x === "string" ? x : String(x?.code || "");
+        if (s && !seen.has(s)) { seen.add(s); out.push(s); }
+      });
+      return out;
+    }
+
+    // 与后端一致：线路存在非阻塞 url_required 需求（原 URL 带非根路径）或文件未提供 origin 时，
+    // 必须补录完整 URL（含路径）；allow_origins 只允许在无 url_required 时采用文件主机 origin。
+    function hasUrlRequiredReq(svc, r) {
+      const reqs = Array.isArray(svc && svc.requirements) ? svc.requirements : [];
+      return reqs.some(q => q && q.code === "url_required" && (!q.route_id || q.route_id === r.id) && q.blocking !== true);
+    }
+    // 个人文件保留了 origin 却仍标 url_required：说明原 URL 带非根路径，必须补含具体路径的地址；
+    // 无 origin 的普通模板不强制非根路径（根路径 URL 合法）。
+    function routeNeedsNonRootPath(svc, r, fileMode) {
+      return fileMode === "personal" && !!(r && r.origin) && hasUrlRequiredReq(svc, r);
+    }
+    function routeNeedsFullUrl(svc, r) {
+      if (hasUrlRequiredReq(svc, r)) return true;
+      return !r.origin;
+    }
+
+    function effectiveRouteTarget(svc, r, rc, allowOrigins, fileMode) {
+      rc = rc || {};
+      const manualRaw = String(rc.url != null ? rc.url : "").trim();
+      if (manualRaw) {
+        const norm = normalizeOriginInput(manualRaw, false);
+        if (norm.ok && routeNeedsNonRootPath(svc, r, fileMode)) {
+          let pathname = "/";
+          try { pathname = new URL(norm.value).pathname; } catch (_) {}
+          if (!pathname || pathname === "/") {
+            return { shown: norm.value, ok: false, source: "manual", error: "原线路含非根路径，仅填主机或 / 不够，请补录含具体路径的完整地址（如 /api）" };
+          }
+        }
+        return { shown: norm.ok ? norm.value : manualRaw, ok: norm.ok, source: "manual", error: norm.error };
+      }
+      if (routeNeedsFullUrl(svc, r)) {
+        return {
+          shown: "", ok: false, source: "",
+          error: r.origin ? "原线路带路径，需要补录含路径的完整目标 URL，不能只使用文件中的主机地址" : "请补录完整目标 URL（含必要路径）"
+        };
+      }
+      if (allowOrigins && r.origin) {
+        return { shown: r.origin, ok: true, source: "file", error: "" };
+      }
+      return {
+        shown: "", ok: false, source: "",
+        error: "请补录目标 URL（或勾选「使用文件中的目标地址」）"
+      };
+    }
+
+    function buildOneChoice(svc, c, allowOrigins) {
+      if (!svc || !c || c.action !== "add") return { service_id: c ? c.service_id : "", action: "skip" };
+      const item = { service_id: svc.id, action: "add" };
+      if (c.name !== undefined && c.name !== null) item.name = String(c.name).trim();
+      if (c.port !== undefined && c.port !== null && c.port !== "") item.port = Number(c.port);
+
+      const reqs = Array.isArray(svc.requirements) ? svc.requirements : [];
+      if (reqs.some(r => r.code === "strip_prefix_required" && r.blocking !== true)) {
+        const sp = String(c.strip_prefix != null ? c.strip_prefix : "").trim();
+        if (sp) item.strip_prefix = sp;
+      }
+      const routes = [];
+      for (const r of svc.routes || []) {
+        const rc = (Array.isArray(c.routes) ? c.routes : []).find(x => x.route_id === r.id) || {};
+        const ro = { route_id: r.id };
+        const urlVal = String(rc.url != null ? rc.url : "").trim();
+        if (urlVal) {
+          // 手填非空 URL 显式发送并优先；未手填（urlVal 为空）时不传 url：
+          // allow_origins=false 时后端不会采用 origin；allow_origins=true 时后端回退到 origin。
+          const norm = normalizeOriginInput(urlVal, false);
+          ro.url = norm.ok ? norm.value : urlVal;
+        }
+        if (reqs.some(q => q.code === "probe_path_required" && q.route_id === r.id && q.blocking !== true)) {
+          const pp = String(rc.probe_path != null ? rc.probe_path : "").trim();
+          if (pp) ro.probe_path = pp;
+        }
+        routes.push(ro);
+      }
+      if (routes.length) item.routes = routes;
+      return item;
+    }
+
+    function buildAllChoices(file, choicesMap, allowOrigins) {
+      if (!file) return [];
+      return (file.services || []).map(svc => buildOneChoice(svc, choicesMap.get(svc.id) || { service_id: svc.id, action: "skip" }, !!allowOrigins));
+    }
+
+    function summarizePreview(file, choices, previewResp, existingGroups, allowOrigins) {
+      allowOrigins = !!allowOrigins;
+      const fileSvcs = Array.isArray(file?.services) ? file.services : [];
+      const pSvcs = Array.isArray(previewResp?.services) ? previewResp.services : [];
+      const byId = new Map(pSvcs.map(s => [s.service_id, s]));
+      const choiceById = new Map((choices || []).map(c => [c.service_id, c]));
+      const existingNames = new Set((existingGroups || []).map(g => g.name));
+      const plannedNames = new Set();
+      const items = [];
+
+      for (const svc of fileSvcs) {
+        const ch = choiceById.get(svc.id) || { service_id: svc.id, action: "skip" };
+        const ps = byId.get(svc.id) || {};
+        const action = ch.action === "add" ? "add" : "skip";
+        const rawReqs = Array.isArray(svc.requirements) ? svc.requirements : [];
+        const suppReqs = rawReqs.filter(isSupplementReq);
+        const manualOnlyReqs = rawReqs.filter(isManualOnlyReq);
+        const issues = Array.isArray(ps.issues) ? ps.issues.filter(i => i && i.code) : [];
+        const rawWarnings = uniqueStrings(ps.warnings);
+        const warningHardBlocks = rawWarnings.filter(w => HARD_BLOCK_CODES.has(w)).map(w => ({ code: w }));
+        const mergedIssues = [...issues, ...warningHardBlocks];
+        const warnings = rawWarnings.filter(w => !HARD_BLOCK_CODES.has(w));
+        const localErrors = [];
+
+        if (action === "add") {
+          const finalName = ch.name !== undefined && ch.name !== null ? String(ch.name).trim() : String(svc.name || svc.id).trim();
+          if (!isValidResourceName(finalName)) localErrors.push("服务名称无效：不能为空或首尾空白，不能含 / ? # \\ 或控制字符");
+          else if (plannedNames.has(finalName)) localErrors.push("本次勾选中有重复的新服务名「" + finalName + "」，请改成不同名称");
+          else if (existingNames.has(finalName) && !issues.some(i => i.code === "name_conflict")) {
+            localErrors.push("名称「" + finalName + "」与本机已有服务同名，请改名新增或跳过");
+          }
+          if (finalName) plannedNames.add(finalName);
+
+          if (ch.port !== undefined && ch.port !== null && ch.port !== "") {
+            const pv = Number(ch.port);
+            if (!Number.isInteger(pv) || pv < 1 || pv > 65535) localErrors.push("监听端口需为 1–65535 的整数");
+          } else if (!svc.port) {
+            localErrors.push("请填写监听端口（1–65535）");
+          }
+
+          if (suppReqs.some(r => r.code === "strip_prefix_required")) {
+            const rawSp = ch.strip_prefix !== undefined ? String(ch.strip_prefix) : "";
+            if (!rawSp.trim()) localErrors.push("请填写「去掉路径前缀」（如 /api）；若不需要可设为跳过");
+            else if (!normalizeStripPrefix(rawSp).ok) localErrors.push(normalizeStripPrefix(rawSp).error);
+          }
+
+          const routeChoices = Array.isArray(ch.routes) ? ch.routes : [];
+          const previewRoutes = Array.isArray(ps.routes) ? ps.routes : [];
+          const rawTargets = [];
+          const routeDraftErrors = [];
+          for (const r of svc.routes || []) {
+            const rc = routeChoices.find(x => x.route_id === r.id) || {};
+            const pr = previewRoutes.find(x => x && x.route_id === r.id);
+            const t = effectiveRouteTarget(svc, r, rc, allowOrigins, file?.mode);
+            let shownUrl = t.shown, source = t.source, okFlag = t.ok, errMsg = t.error;
+
+            // 后端仅在服务未被阻断时给出 routes[].url_source，且 url_source='file' 仅在已授权且非 url_required 时出现。
+            if (pr && pr.url_source === "file") {
+              if (!allowOrigins) {
+                okFlag = false; shownUrl = ""; source = "";
+                errMsg = "未授权使用文件中的目标地址，不能采用文件地址。";
+              } else if (routeNeedsFullUrl(svc, r) || t.source !== "file") {
+                okFlag = false; shownUrl = ""; source = "";
+                errMsg = "该线路需要补录完整 URL，不能用文件主机地址代替。";
+              } else if (typeof pr.origin === "string" && pr.origin && validateFileOrigin(pr.origin)) {
+                shownUrl = pr.origin; source = "file"; // 原样展示后端保留的 origin（含大小写与默认端口）
+              } else {
+                okFlag = false; shownUrl = ""; source = "";
+                errMsg = "预览返回的目标地址无效。";
+              }
+            } else if (pr && pr.url_source === "manual") {
+              // 后端确认采用手填地址；完整 URL（含路径与 %2F）取自已核对的本地手填输入，不回显后端文本中的路径
+              if (t.source === "manual") {
+                shownUrl = t.shown; source = "manual"; okFlag = t.ok; errMsg = t.error;
+              } else {
+                okFlag = false; shownUrl = ""; source = "";
+                errMsg = "预览与当前手填地址不一致，请重新预览。";
+              }
+            }
+            rawTargets.push({ route_id: r.id, name: r.name || "", enabled: r.enabled !== false, url: shownUrl, ok: okFlag, source, error: errMsg });
+            if (!okFlag) routeDraftErrors.push("线路「" + (r.name || r.id) + "」：" + (errMsg || "请补录目标 URL"));
+
+            if (suppReqs.some(q => q.code === "probe_path_required" && q.route_id === r.id)) {
+              const rawP = rc.probe_path !== undefined ? String(rc.probe_path) : "";
+              const np = normalizeProbePath(rawP);
+              if (!np.ok) routeDraftErrors.push("线路「" + (r.name || r.id) + "」健康检查路径：" + np.error);
+            }
+          }
+
+          const localErrorsAll = localErrors.concat(routeDraftErrors);
+          const blockingIssues = mergedIssues.slice();
+          const unreportedManualOnly = manualOnlyReqs.filter(mr => !blockingIssues.some(i => i.code === mr.code));
+          for (const mr of unreportedManualOnly) blockingIssues.push({ code: mr.code, route_id: mr.route_id });
+          const serverSkipConflict = ps.action === "skip" && ch.action === "add";
+          const serverReady = previewResp && typeof previewResp.ready === "boolean" ? previewResp.ready : true;
+          // 与后端规则对齐：只要服务有任何 issue 或本地未通过，即为阻断态，地址一律不视为生效
+          const serviceBlocked = localErrorsAll.length > 0 || blockingIssues.length > 0 || serverSkipConflict || !serverReady || ps.action === "skip";
+          const ready = !serviceBlocked;
+          const targets = serviceBlocked
+            ? rawTargets.map(t => ({ route_id: t.route_id, name: t.name, enabled: t.enabled, url: "", ok: false, source: "", effective: false }))
+            : rawTargets.map(t => ({ route_id: t.route_id, name: t.name, enabled: t.enabled, url: t.url, ok: true, source: t.source, effective: true }));
+          items.push({
+            service_id: svc.id, action, name: finalName,
+            port: ch.port !== undefined ? ch.port : svc.port,
+            fileService: svc, choice: ch, preview: ps, targets,
+            localErrors: localErrorsAll, issues: blockingIssues, warnings,
+            serverSkipConflict, ready, skipped: false
+          });
+        } else {
+          items.push({
+            service_id: svc.id, action: "skip", name: svc.name || svc.id, port: svc.port,
+            fileService: svc, choice: ch, preview: ps, targets: [],
+            localErrors: [], issues: [], warnings, ready: true, skipped: true
+          });
+        }
+      }
+      const addItems = items.filter(i => i.action === "add");
+      const addCount = addItems.length;
+      const hasToken = typeof previewResp?.preview_token === "string" && previewResp.preview_token.length > 0;
+      const serverReady = previewResp && typeof previewResp.ready === "boolean" ? previewResp.ready : null;
+      const allReady = addCount > 0 && addItems.every(i => i.ready) && serverReady !== false;
+      return {
+        items, addItems, addCount, allowOrigins,
+        skipCount: items.length - addCount,
+        ready: allReady && hasToken,
+        serverReady, hasToken,
+        blockingCount: addItems.reduce((n, i) => n + i.localErrors.length + i.issues.length + (i.serverSkipConflict ? 1 : 0), 0)
+      };
+    }
+
+    // ---------------- 界面实例 ----------------
+
+    function createTransferUI(env) {
+      env = env || {};
+      const doc = env.document || global.document;
+      const win = env.window || global;
+      const apiFn = env.api || defaultApi;
+      const jsonFn = env.json || ((path, method, data, revision) => defaultApi(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), revision }));
+      const getGroups = typeof env.getGroups === "function" ? env.getGroups : () => [];
+      const onApplied = typeof env.onApplied === "function" ? env.onApplied : null;
+      const selectViewFn = typeof env.selectView === "function" ? env.selectView : null;
+      const openManualCreateFn = typeof env.openManualCreate === "function" ? env.openManualCreate : null;
+      const canManualCreate = typeof env.canOpenManualCreate === "function" ? env.canOpenManualCreate : null;
+      const onNotice = typeof env.onNotice === "function" ? env.onNotice : () => {};
+      const confirmDiscard = typeof env.confirmDiscard === "function" ? env.confirmDiscard : null;
+      const urlApi = env.URL || win.URL || URL;
+      const blobCtor = env.Blob || win.Blob || (typeof Blob !== "undefined" ? Blob : null);
+      const downloadLinkHook = typeof env.downloadFile === "function" ? env.downloadFile : null;
+
+      let exportDlg = null, importDlg = null;
+
+      async function defaultApi(path, opts = {}) {
+        opts = opts || {};
+        const headers = Object.assign({}, opts.headers || {});
+        if (env.token && !headers["X-Linkgate-Token"]) headers["X-Linkgate-Token"] = env.token;
+        if (opts.revision) headers["If-Match"] = opts.revision;
+        const res = await fetch((env.apiBase || DEFAULT_API_BASE) + path, {
+          method: opts.method || "GET", headers, body: opts.body, cache: "no-store", credentials: "same-origin"
+        });
+        const text = await res.text();
+        let data; try { data = text ? JSON.parse(text) : {}; } catch (_) { data = { error: text }; }
+        if (!res.ok) {
+          const err = new Error(data.error || "HTTP " + res.status);
+          err.status = res.status; err.data = data; throw err;
+        }
+        return data;
+      }
+
+      function h(tag, cls, text) {
+        const e = doc.createElement(tag);
+        if (cls) e.className = cls;
+        if (text !== undefined && text !== null) e.textContent = String(text);
+        return e;
+      }
+      function btn(text, cls, fn) {
+        const b = h("button", cls || "", text);
+        b.type = "button";
+        if (fn) b.addEventListener("click", fn);
+        return b;
+      }
+      function clear(el) { if (el) el.replaceChildren(); }
+      function showErr(box, errText) {
+        if (!box) return;
+        if (!errText) { box.hidden = true; box.textContent = ""; return; }
+        box.hidden = false;
+        box.textContent = String(errText);
+        box.className = "error-box form-error lg-tf-banner err";
+        box.setAttribute("role", "alert");
+      }
+
+      // 只从单次 GET /status 的 JSON 取 revision 强标签；失败或缺字段即返回 null，绝不回退到本地缓存或其他接口。
+      async function captureStatusRevision() {
+        try {
+          const st = await apiFn("/status");
+          if (st && typeof st.revision === "string" && st.revision) return st.revision;
+        } catch (_) {}
+        return null;
+      }
+
+      function makeDialog(id, titleText, subtitleText, onRequestClose) {
+        const old = doc.getElementById(id);
+        if (old && old.parentNode) old.parentNode.removeChild(old);
+        const dlg = h("dialog", "lg-tf-dialog");
+        dlg.id = id;
+        dlg.setAttribute("aria-labelledby", id + "Title");
+        dlg.setAttribute("aria-describedby", id + "Sub");
+        const head = h("div", "dialog-head");
+        const headText = h("div");
+        const title = h("h2", null, titleText); title.id = id + "Title";
+        const sub = h("p", null, subtitleText || ""); sub.id = id + "Sub";
+        headText.append(title, sub);
+        const closeBtn = btn("关闭", "quiet small", () => onRequestClose());
+        closeBtn.setAttribute("aria-label", "关闭");
+        head.append(headText, closeBtn);
+        const body = h("div", "lg-tf-body");
+        const foot = h("div", "dialog-foot");
+        dlg.append(head, body, foot);
+        dlg.addEventListener("cancel", e => { e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); onRequestClose(); });
+        doc.body.append(dlg);
+        return { dlg, title, sub, body, foot, closeBtn };
+      }
+
+      // 已有非迁移类原生模态弹窗打开时，不叠开第二个模态窗口，避免顶掉焦点或干扰宿主的确认框状态。
+      function otherModalOpen() {
+        const list = Array.from(doc.querySelectorAll("dialog[open]") || []);
+        return list.some(d => d !== (exportDlg && exportDlg.dlg) && d !== (importDlg && importDlg.dlg) && !(d.classList && d.classList.contains("lg-tf-subconfirm")));
+      }
+
+      // ---------------- 导出 ----------------
+
+      function openExport(opts = {}) {
+        if (importDlg && importDlg.dlg.open) {
+          onNotice("请先关闭导入窗口，再进行导出。", true);
+          return importDlg;
+        }
+        if (exportDlg && exportDlg.dlg.open) {
+          if (opts.service && !exportDlg.state.busy) {
+            exportDlg.state.scope = "one";
+            exportDlg.state.oneName = opts.service;
+            exportDlg.state.selected = new Set([opts.service]);
+            if (exportDlg.state.step === "done") exportDlg.state.step = "choose";
+            exportDlg.render();
+          }
+          return exportDlg;
+        }
+        if (otherModalOpen()) {
+          onNotice("请先关闭当前已打开的窗口，再进行导出或导入。", true);
+          return null;
+        }
+
+        // 一次性读取 GET /status：服务列表与 revision 必须来自同一个响应并成对冻结；失败即返回 null，不做列表/版本拼接回退。
+        async function fetchStatusSnapshot() {
+          try {
+            const st = await apiFn("/status");
+            if (st && typeof st.revision === "string" && st.revision && Array.isArray(st.groups)) {
+              return {
+                revision: st.revision,
+                names: st.groups.map(g => g && g.name).filter(n => typeof n === "string" && n.length > 0)
+              };
+            }
+          } catch (_) {}
+          return null;
+        }
+
+        const st = {
+          step: "choose", // choose | confirm | done
+          scope: opts.service ? "one" : "all",
+          oneName: opts.service || "",
+          multiSelected: new Set(),
+          multiTouched: false,
+          selected: new Set(opts.service ? [opts.service] : []),
+          mode: "template", // 默认模板模式：不带名称、端口、目标地址
+          keep: { names: false, ports: false, origins: false }, // 默认全部不勾选，不带地址
+          frozenNames: [],
+          frozenRev: null,
+          snapshotLoaded: false,
+          snapshotLoading: false,
+          needReselect: false,
+          busy: false,
+          gen: 0,
+          snapGen: 0,
+          resultName: "",
+          error: null
+        };
+        const ui = makeDialog("lgTfExportDialog", "导出服务配置", "按服务生成迁移文件，不会修改配置，也不会连接目标地址。", () => closeExportNow());
+        exportDlg = Object.assign({}, ui, { state: st, render });
+        ui.dlg.addEventListener("close", () => { st.gen++; st.snapGen++; st.busy = false; });
+
+        function applySnapshot(snap) {
+          if (!snap || !snap.revision) {
+            st.frozenNames = [];
+            st.frozenRev = null;
+            st.snapshotLoaded = false;
+            st.needReselect = true;
+            return;
+          }
+          st.frozenNames = Array.from(new Set(snap.names || []));
+          st.frozenRev = snap.revision; // 列表与版本来自同一响应，成对冻结
+          st.snapshotLoaded = true;
+          st.needReselect = false;
+          if (st.multiTouched) st.multiSelected = new Set(Array.from(st.multiSelected).filter(n => st.frozenNames.includes(n)));
+          else st.multiSelected = new Set(st.frozenNames);
+          if (!st.oneName || !st.frozenNames.includes(st.oneName)) st.oneName = st.frozenNames[0] || "";
+          st.selected = st.scope === "one" ? new Set(st.oneName ? [st.oneName] : []) : new Set(st.multiSelected);
+        }
+
+        function requestSnapshot(manual) {
+          if (st.busy || st.snapshotLoading) return;
+          if (st.snapshotLoaded && !manual) return;
+          st.snapshotLoading = true;
+          const myGen = st.gen, sg = ++st.snapGen;
+          fetchStatusSnapshot().then(snap => {
+            if (myGen !== st.gen || sg !== st.snapGen || !exportDlg || !exportDlg.dlg.open) return;
+            st.snapshotLoading = false;
+            applySnapshot(snap);
+            if (!st.snapshotLoaded) st.error = "无法读取当前服务列表与配置版本，请点击重新读取。";
+            else if (manual) st.error = null;
+            render();
+          });
+        }
+
+        function chosenNames() {
+          if (st.scope === "all") return st.frozenNames.slice();
+          const raw = st.scope === "one" ? (st.oneName ? [st.oneName] : []) : Array.from(st.selected);
+          return Array.from(new Set(raw.filter(n => st.frozenNames.includes(n))));
+        }
+
+        function render() {
+          const { body, foot } = exportDlg;
+          clear(body); clear(foot);
+          exportDlg.errBox = null; exportDlg.goBtn = null; exportDlg.statusEl = null;
+
+          const steps = h("div", "lg-tf-steps");
+          const order = ["choose", "confirm", "done"];
+          const labels = { choose: "1. 选择范围与模式", confirm: "2. 确认导出内容", done: "3. 下载完成" };
+          const curIdx = order.indexOf(st.step);
+          order.forEach((k, idx) => {
+            steps.append(h("span", "lg-tf-step" + (k === st.step ? " active" : idx < curIdx ? " done" : ""), labels[k]));
+          });
+          body.append(steps);
+
+          const errBox = h("div", "error-box form-error", "");
+          errBox.hidden = true; errBox.setAttribute("role", "alert");
+          exportDlg.errBox = errBox;
+          const status = h("span", "lg-tf-status");
+          status.setAttribute("role", "status");
+          exportDlg.statusEl = status;
+          body.append(errBox);
+          if (st.error) showErr(errBox, st.error);
+
+          if (st.step === "done") {
+            const box = h("div", "lg-tf-panel");
+            box.append(h("p", "lg-tf-panel-title", "迁移文件已生成并开始下载"));
+            if (st.resultName) box.append(h("p", "lg-tf-hint", "文件名：" + st.resultName));
+            box.append(h("p", "lg-tf-hint", st.mode === "template"
+              ? "模板模式：不含名称、端口与目标地址，对方导入时需补录。"
+              : "本人迁移模式：按你确认勾选的项保留了信息，仍不含密钥、请求头与证书，请妥善保管。"));
+            body.append(box);
+            foot.append(status);
+            foot.append(btn("再导出一份", "", () => { if (!st.busy) { st.step = "choose"; st.error = null; render(); } }));
+            foot.append(btn("完成", "primary", () => closeExportNow()));
+            return;
+          }
+
+          if (st.step === "confirm") {
+            const names = chosenNames();
+            const box = h("div", "lg-tf-panel");
+            box.id = "lgTfExportConfirmSummary";
+            box.append(h("p", "lg-tf-panel-title", "请确认本次导出的服务与内容（尚未生成或下载文件）"));
+            const scopeLine = st.scope === "all" ? "范围：全部 " + st.frozenNames.length + " 个服务" : "范围：已选 " + names.length + " 个服务";
+            box.append(h("p", "lg-tf-hint", scopeLine));
+            const nameList = h("div", "lg-tf-summary-grid");
+            names.forEach(n => nameList.append(h("span", "lg-tf-pill", n)));
+            box.append(nameList);
+            const keptLabels = [];
+            if (st.mode === "personal") {
+              if (st.keep.names) keptLabels.push("服务与线路名称");
+              if (st.keep.ports) keptLabels.push("监听端口");
+              if (st.keep.origins) keptLabels.push("目标主机地址（不含路径）");
+            }
+            box.append(h("p", "lg-tf-hint", st.mode === "template"
+              ? "模式：模板模式。保留线路结构与内置安全策略，不含名称、端口、目标地址、密钥、自定义请求头或证书设置。"
+              : "模式：本人迁移模式。保留内容：" + (keptLabels.length ? keptLabels.join("、") : "名称、端口、目标地址均不保留") + "。不含密钥、自定义请求头与证书。"));
+            if (st.mode === "personal" && st.keep.origins) {
+              box.append(h("p", "lg-tf-note warn", "已勾选保留目标主机地址：导出文件会包含上述主机的地址，请确认仅自己换机使用。"));
+            }
+            body.append(box);
+            foot.append(status);
+            const backBtn = btn("返回修改", "", () => { if (!st.busy) { st.step = "choose"; st.error = null; render(); } });
+            backBtn.id = "lgTfExportBackBtn"; backBtn.disabled = st.busy;
+            const cancelBtn = btn("取消", "", () => closeExportNow());
+            cancelBtn.disabled = st.busy;
+            const confirmBtn = btn(st.busy ? "正在生成…" : "确认导出并下载", "primary", () => doExport());
+            confirmBtn.id = "lgTfExportConfirmBtn";
+            confirmBtn.disabled = st.busy || st.needReselect || !st.frozenRev || !names.length;
+            exportDlg.goBtn = confirmBtn;
+            foot.append(backBtn, cancelBtn, confirmBtn);
+            status.textContent = st.busy ? "正在生成迁移文件…" : "确认无误后生成并下载 .json 文件";
+            return;
+          }
+
+          // choose
+          if (!st.snapshotLoaded && !st.snapshotLoading && !st.error) requestSnapshot(false);
+
+          const scopeBox = h("fieldset", "lg-tf-panel");
+          scopeBox.append(h("legend", "lg-tf-label", "导出哪些服务"));
+          const scopeRadios = h("div", "lg-tf-radio-group");
+          const mkRadio = (val, label) => {
+            const wrap = h("label", "lg-tf-check");
+            const inp = doc.createElement("input");
+            inp.type = "radio"; inp.name = "lgTfExpScope"; inp.value = val;
+            inp.checked = st.scope === val;
+            inp.disabled = st.busy || !st.snapshotLoaded || st.needReselect || !st.frozenNames.length;
+            inp.addEventListener("change", () => {
+              if (!inp.checked || st.busy) return;
+              st.scope = val;
+              st.selected = st.scope === "one" ? new Set(st.oneName ? [st.oneName] : []) : new Set(st.multiSelected);
+              render();
+            });
+            wrap.append(inp, h("span", null, label));
+            return wrap;
+          };
+          scopeRadios.append(mkRadio("one", "一个服务"), mkRadio("multi", "多个服务"), mkRadio("all", "全部服务"));
+          scopeBox.append(scopeRadios);
+
+          const names = st.frozenNames;
+          if (st.needReselect) {
+            const rb = h("div", "lg-tf-banner warn");
+            rb.style.marginTop = "10px";
+            rb.append(h("span", null, "配置已变化，刚才冻结的服务列表与版本已失效。请重新读取并确认选择。"));
+            const reBtn = btn("重新读取最新服务列表并选择", "small primary", () => requestSnapshot(true));
+            reBtn.id = "lgTfExportReselectBtn";
+            reBtn.disabled = st.snapshotLoading || st.busy;
+            rb.append(reBtn);
+            scopeBox.append(rb);
+          }
+
+          if (st.snapshotLoading && !st.snapshotLoaded) {
+            scopeBox.append(h("p", "lg-tf-hint", "正在读取当前服务列表与配置版本…"));
+          } else if (!st.snapshotLoaded) {
+            const retry = btn("重新读取服务列表与版本", "small", () => requestSnapshot(true));
+            retry.disabled = st.snapshotLoading || st.busy;
+            scopeBox.append(retry);
+          } else if (st.scope === "one" && names.length && !st.needReselect) {
+            if (!st.oneName || !names.includes(st.oneName)) st.oneName = names[0];
+            st.selected = new Set([st.oneName]);
+            const sel = h("select");
+            sel.id = "lgTfExpOneSelect";
+            sel.setAttribute("aria-label", "选择要导出的服务");
+            sel.disabled = st.busy;
+            names.forEach(n => { const o = h("option", null, n); o.value = n; if (n === st.oneName) o.selected = true; sel.append(o); });
+            sel.addEventListener("change", () => { st.oneName = sel.value; st.selected = new Set([st.oneName]); updateExportReady(); });
+            const field = h("div", "lg-tf-field"); field.style.marginTop = "10px";
+            field.append(h("label", null, "服务"), sel);
+            scopeBox.append(field);
+          } else if (st.scope === "multi" && names.length && !st.needReselect) {
+            const tools = h("div", "lg-tf-inline-actions"); tools.style.marginTop = "8px";
+            const allBtn = btn("全选", "small quiet", () => { st.multiSelected = new Set(names); st.selected = new Set(names); st.multiTouched = true; render(); });
+            const noneBtn = btn("清空", "small quiet", () => { st.multiSelected = new Set(); st.selected = new Set(); st.multiTouched = true; render(); });
+            allBtn.disabled = st.busy; noneBtn.disabled = st.busy;
+            tools.append(allBtn, noneBtn);
+            const list = h("div", "lg-tf-checks");
+            names.forEach(n => {
+              const wrap = h("label", "lg-tf-check");
+              const cb = doc.createElement("input");
+              cb.type = "checkbox"; cb.checked = st.selected.has(n); cb.disabled = st.busy;
+              cb.dataset.exportService = n;
+              cb.addEventListener("change", () => {
+                st.multiTouched = true;
+                if (cb.checked) st.multiSelected.add(n); else st.multiSelected.delete(n);
+                st.selected = new Set(st.multiSelected);
+                updateExportReady();
+              });
+              wrap.append(cb, h("span", null, n));
+              list.append(wrap);
+            });
+            scopeBox.append(tools, list);
+          } else if (st.snapshotLoaded && !names.length && !st.needReselect) {
+            scopeBox.append(h("p", "lg-tf-hint", "当前还没有服务可导出，可先添加服务或改为导入。"));
+          }
+          body.append(scopeBox);
+
+          const modeBox = h("fieldset", "lg-tf-panel");
+          modeBox.append(h("legend", "lg-tf-label", "迁移模式"));
+          const modeRow = h("div", "lg-tf-radio-group");
+          [["template", "模板模式（适合分享，不含地址）"], ["personal", "本人迁移模式（自己换机）"]].forEach(([val, label]) => {
+            const wrap = h("label", "lg-tf-check");
+            const r = doc.createElement("input");
+            r.type = "radio"; r.name = "lgTfExpMode"; r.value = val; r.checked = st.mode === val; r.disabled = st.busy;
+            r.addEventListener("change", () => { st.mode = val; render(); });
+            wrap.append(r, h("span", null, label));
+            modeRow.append(wrap);
+          });
+          modeBox.append(modeRow);
+          if (st.mode === "template") {
+            modeBox.append(h("p", "lg-tf-hint", "不含名称、端口、目标地址、密钥、自定义请求头与证书；对方导入时需补录目标地址。"));
+          } else {
+            const keepBox = h("div", "lg-tf-checks");
+            [["names", "保留名称", "lgTfKeepNames"], ["ports", "保留监听端口", "lgTfKeepPorts"], ["origins", "保留目标主机地址（不含路径）", "lgTfKeepOrigins"]].forEach(([k, label, id]) => {
+              const wrap = h("label", "lg-tf-check");
+              const cb = doc.createElement("input");
+              cb.type = "checkbox"; cb.id = id; cb.checked = !!st.keep[k]; cb.disabled = st.busy;
+              cb.addEventListener("change", () => { st.keep[k] = cb.checked; });
+              wrap.append(cb, h("span", null, label));
+              keepBox.append(wrap);
+            });
+            modeBox.append(keepBox);
+            modeBox.append(h("p", "lg-tf-hint", "默认三项均不勾选（不带地址、端口与名称），需要哪项再显式勾选。本人迁移文件请勿公开发送。"));
+          }
+          body.append(modeBox);
+
+          foot.append(status);
+          const cancelBtn = btn("取消", "", () => closeExportNow());
+          cancelBtn.disabled = st.busy;
+          const nextBtn = btn("下一步：确认导出内容", "primary", () => {
+            if (st.busy || st.needReselect || !st.snapshotLoaded || !st.frozenRev || !chosenNames().length) return;
+            st.error = null; st.step = "confirm"; render();
+          });
+          nextBtn.id = "lgTfExportNextBtn";
+          exportDlg.goBtn = nextBtn;
+          foot.append(cancelBtn, nextBtn);
+          updateExportReady();
+        }
+
+        function updateExportReady() {
+          if (!exportDlg || !exportDlg.dlg.open) return;
+          const names = chosenNames();
+          const okCount = st.snapshotLoaded && !!st.frozenRev && !st.needReselect && names.length > 0;
+          if (exportDlg.goBtn && st.step === "choose") exportDlg.goBtn.disabled = st.busy || !okCount;
+          if (exportDlg.statusEl && st.step === "choose") {
+            exportDlg.statusEl.textContent = st.needReselect ? "列表与版本已过期，请重新读取并选择"
+              : (!st.snapshotLoaded ? (st.error ? "读取失败" : "正在准备服务列表与版本…")
+              : (!okCount ? "请至少选择一个服务"
+              : (st.scope === "all" ? "将导出全部 " + names.length + " 个服务" : "已选 " + names.length + " 个服务")));
+          }
+        }
+
+        async function doExport() {
+          if (st.step !== "confirm" || st.busy || st.needReselect || !st.snapshotLoaded || !st.frozenRev) return;
+          const selectedNow = chosenNames();
+          if (!selectedNow.length) return;
+          st.busy = true; st.error = null;
+          const myGen = ++st.gen;
+          const rev = st.frozenRev; // 严格使用选择阶段冻结的同一 /status.revision，点击时绝不重新拉取替换
+          const payload = st.scope === "all" ? { mode: st.mode, all: true } : { mode: st.mode, services: selectedNow };
+          if (st.mode === "personal") {
+            const keep = {};
+            if (st.keep.names) keep.names = true;
+            if (st.keep.ports) keep.ports = true;
+            if (st.keep.origins) keep.origins = true;
+            if (Object.keys(keep).length) payload.keep = keep;
+          }
+          render();
+          let resp;
+          try {
+            resp = await jsonFn("/transfer/export", "POST", payload, rev);
+          } catch (e) {
+            if (myGen !== st.gen || !exportDlg || !exportDlg.dlg.open) return;
+            st.busy = false;
+            if (e && (e.status === 412 || e.status === 428 || e?.data?.error === "stale_revision")) {
+              st.step = "choose";
+              st.needReselect = true;
+              st.error = "配置已被其他窗口修改，本次未导出。请重新读取最新服务列表并确认选择。";
+            } else {
+              st.error = backendErrorMessage(e);
+            }
+            render();
+            return;
+          }
+          if (myGen !== st.gen || !exportDlg || !exportDlg.dlg.open) return;
+          st.busy = false;
+          const fileObj = resp && isPlainObject(resp.file) ? resp.file : null;
+          try {
+            if (!fileObj || fileObj.format !== FORMAT || fileObj.version !== VERSION || !Array.isArray(fileObj.services)) {
+              throw new Error("后台返回的迁移文件不完整，未下载。请确认后台版本后重试。");
+            }
+            const text = JSON.stringify(fileObj, null, 2) + "\n";
+            const fileName = makeExportFilename(st.mode, fileObj.services.length);
+            triggerDownload(text, fileName);
+            st.resultName = fileName;
+            st.step = "done";
+            render();
+          } catch (e) {
+            st.error = e.message || String(e);
+            render();
+          }
+        }
+
+        function triggerDownload(text, fileName) {
+          if (downloadLinkHook) { downloadLinkHook(fileName, text, "application/json"); return; }
+          if (!blobCtor || !urlApi || typeof urlApi.createObjectURL !== "function") throw new Error("当前环境不支持浏览器文件下载");
+          const blob = new blobCtor([text], { type: "application/json;charset=utf-8" });
+          const url = urlApi.createObjectURL(blob);
+          const a = h("a");
+          a.href = url; a.download = fileName; a.rel = "noopener";
+          a.style.display = "none";
+          doc.body.append(a);
+          a.click();
+          a.remove();
+          const revoke = () => { try { urlApi.revokeObjectURL(url); } catch (_) {} };
+          if (typeof win.setTimeout === "function") win.setTimeout(revoke, 1000); else revoke();
+        }
+
+        function makeExportFilename(mode, count) {
+          const d = new Date();
+          const p = n => String(n).padStart(2, "0");
+          const stamp = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes());
+          return "linkgate-" + (mode === "template" ? "模板" : "迁移") + "-" + count + "个服务-" + stamp + ".json";
+        }
+
+        function closeExportNow() {
+          st.gen++; st.snapGen++; st.busy = false;
+          if (exportDlg && exportDlg.dlg.open) exportDlg.dlg.close();
+        }
+
+        render();
+        ui.dlg.showModal();
+        return exportDlg;
+      }
+
+      // ---------------- 导入 ----------------
+
+      function openImport(preset) {
+        if (exportDlg && exportDlg.dlg.open) {
+          onNotice("请先关闭导出窗口，再进行导入。", true);
+          return exportDlg;
+        }
+        if (importDlg && importDlg.dlg.open) {
+          if (preset) loadPreset(preset);
+          return importDlg;
+        }
+        if (otherModalOpen()) {
+          onNotice("请先关闭当前已打开的窗口，再进行导入或导出。", true);
+          return null;
+        }
+        const st = {
+          step: "file", // file | choose | preview | applied
+          file: null, fileName: "", fileSize: 0,
+          choices: new Map(),
+          allowOrigins: false,       // “使用文件中的目标地址”：默认关闭，且仅 fileHasOrigins 时可开启
+          baseRevision: null,        // 开始编辑时的 /status.revision 强标签，初次预览与 apply 共用
+          previewToken: null,
+          previewResp: null,
+          previewDraft: null,      // 预览通过时深拷贝冻结的 {file, choices, allow_origins}，apply 原样重送
+          previewRev: null,        // 该 preview_token 对应的 If-Match 版本
+          previewSig: "",
+          noticeText: "",
+          conflictKind: "",
+          busy: false,
+          busyKind: "",
+          gen: 0,
+          inputGen: 0,
+          appliedNames: [],
+          error: null
+        };
+        const ui = makeDialog("lgTfImportDialog", "导入服务配置", "只添加新服务。预览时不会连接目标地址。", () => requestCloseImport());
+        importDlg = Object.assign({}, ui, { state: st, render });
+
+        ui.dlg.addEventListener("close", () => {
+          st.gen++; st.inputGen++;
+          st.busy = false; st.busyKind = "";
+          st.appliedNames = [];
+          clearImportMemory();
+        });
+
+        function clearImportMemory() {
+          st.file = null;
+          st.choices.clear();
+          st.previewToken = null;
+          st.previewResp = null;
+          st.previewDraft = null;
+          st.previewRev = null;
+          st.previewSig = "";
+          st.baseRevision = null;
+          st.allowOrigins = false;
+        }
+
+        function effectiveAllowOrigins() {
+          return !!(st.allowOrigins && fileHasOrigins(st.file));
+        }
+
+        function invalidatePreview(note) {
+          st.inputGen++;
+          st.previewToken = null;
+          st.previewResp = null;
+          st.previewDraft = null;
+          st.previewRev = null;
+          st.previewSig = "";
+          if (st.conflictKind !== "stale_revision") st.conflictKind = "";
+          st.noticeText = note || "";
+          if (st.busy && st.busyKind === "preview") {
+            st.busy = false; st.busyKind = "";
+            markFooterDirty();
+          }
+        }
+
+        function existingGroupsSafe() {
+          try { return getGroups() || []; } catch (_) { return []; }
+        }
+        function baseNameConflicts(name) {
+          if (!name) return false;
+          return existingGroupsSafe().some(g => g.name === name);
+        }
+
+        function defaultChoiceFor(svc, index) {
+          const defaultName = (typeof svc.name === "string" && svc.name.trim()) ? svc.name : ("service-" + (index + 1));
+          const conflict = baseNameConflicts(defaultName);
+          const hasManualOnly = (svc.requirements || []).some(isManualOnlyReq);
+          const c = {
+            service_id: svc.id,
+            action: (conflict || hasManualOnly) ? "skip" : "add",
+            name: defaultName,
+            routes: (svc.routes || []).map(r => ({ route_id: r.id, url: "" })) // 绝不默认预填 origin
+          };
+          if (svc.port !== undefined && svc.port !== null && svc.port !== 0) c.port = svc.port;
+          if ((svc.requirements || []).some(r => r.code === "strip_prefix_required" && r.blocking !== true)) {
+            c.strip_prefix = "";
+          }
+          return c;
+        }
+
+        function suggestUniqueName(base) {
+          const used = new Set(existingGroupsSafe().map(g => g.name));
+          for (const c of st.choices.values()) if (c.action === "add" && c.name) used.add(String(c.name).trim());
+          if (!used.has(base)) return base;
+          for (let i = 2; i < 1000; i++) {
+            const cand = base + "-" + i;
+            if (!used.has(cand)) return cand;
+          }
+          return base + "-新";
+        }
+
+        function currentChoicesPayload() { return buildAllChoices(st.file, st.choices, effectiveAllowOrigins()); }
+        function currentSummary() { return summarizePreview(st.file, currentChoicesPayload(), st.previewResp, existingGroupsSafe(), effectiveAllowOrigins()); }
+        function inputSignature(choices) {
+          return JSON.stringify({ rev: st.baseRevision, allow_origins: effectiveAllowOrigins(), file: st.file, choices });
+        }
+
+        async function handleFile(fileOrText, fileNameHint) {
+          const myGen = ++st.gen;
+          st.inputGen++;
+          st.error = null; st.conflictKind = ""; st.allowOrigins = false;
+          let text = "", name = fileNameHint || "迁移文件.json", size = 0;
+          try {
+            if (typeof fileOrText === "string") {
+              text = fileOrText; size = text.length;
+            } else if (fileOrText && typeof fileOrText.text === "function") {
+              size = typeof fileOrText.size === "number" ? fileOrText.size : 0;
+              if (size > MAX_FILE_BYTES) throw new Error("文件超过 1 MB 大小上限，未读取");
+              name = fileOrText.name || name;
+              text = await fileOrText.text();
+              if (myGen !== st.gen || !importDlg.dlg.open) return;
+            } else {
+              throw new Error("请选择一个 .json 迁移文件");
+            }
+            const raw = parseStrictJSON(text);
+            const fileObj = validateTransferFile(raw);
+            st.file = fileObj;
+            st.fileName = name;
+            st.fileSize = size || text.length;
+            st.choices = new Map();
+            const usedDefaultNames = new Set();
+            fileObj.services.forEach((svc, idx) => {
+              const c = defaultChoiceFor(svc, idx);
+              if (usedDefaultNames.has(c.name)) c.action = "skip";
+              usedDefaultNames.add(c.name);
+              st.choices.set(svc.id, c);
+            });
+            st.step = "choose";
+            invalidatePreview("");
+            const rev = await captureStatusRevision();
+            if (myGen !== st.gen || !importDlg.dlg.open) return;
+            st.baseRevision = rev;
+            render();
+          } catch (e) {
+            if (myGen !== st.gen || !importDlg.dlg.open) return;
+            st.file = null; st.choices.clear(); st.step = "file";
+            st.error = e.message || "文件无法识别";
+            render();
+          }
+        }
+
+        function loadPreset(preset) {
+          if (typeof preset === "string") handleFile(preset, "迁移文件.json");
+          else if (preset && typeof preset.text === "function") handleFile(preset);
+        }
+
+        function render() {
+          const { body, foot } = importDlg;
+          clear(body); clear(foot);
+          importDlg.errBox = null; importDlg.applyBtn = null; importDlg.previewBtn = null;
+
+          const steps = h("div", "lg-tf-steps");
+          const order = ["file", "choose", "preview", "applied"];
+          const labels = { file: "1. 选文件", choose: "2. 勾选与补录", preview: "3. 影响预览", applied: "完成" };
+          const curIdx = order.indexOf(st.step);
+          order.forEach((k, idx) => {
+            steps.append(h("span", "lg-tf-step" + (k === st.step ? " active" : idx < curIdx ? " done" : ""), labels[k]));
+            if (idx < order.length - 1) steps.append(h("span", "lg-tf-code", "→"));
+          });
+          body.append(steps);
+
+          const errBox = h("div", "error-box form-error", "");
+          errBox.hidden = true; errBox.setAttribute("role", "alert");
+          importDlg.errBox = errBox;
+
+          if (st.step === "file") {
+            const box = h("div", "lg-tf-panel");
+            box.append(h("p", "lg-tf-panel-title", "选择 Linkgate 迁移文件（.json）"));
+            box.append(h("p", "lg-tf-hint", "仅使用「导出服务配置」下载的 .json 文件，文件只在当前窗口临时使用。"));
+            const pick = h("label", "lg-tf-file-btn", "选择迁移文件…");
+            pick.style.display = "inline-flex"; pick.style.marginTop = "10px";
+            pick.style.padding = "6px 12px"; pick.style.borderRadius = "var(--r-ctl)";
+            pick.style.background = "var(--accent)"; pick.style.color = "var(--on-accent)";
+            const fileInput = doc.createElement("input");
+            fileInput.type = "file"; fileInput.accept = ".json,application/json"; fileInput.id = "lgTfFileInput";
+            fileInput.addEventListener("change", () => {
+              const f = fileInput.files && fileInput.files[0];
+              if (f) handleFile(f);
+            });
+            pick.append(fileInput);
+            box.append(pick);
+            body.append(box);
+
+            const hintBox = h("div", "lg-tf-panel");
+            hintBox.append(h("p", "lg-tf-panel-title", "导入规则"));
+            const ul = h("ul", "lg-tf-warn-list");
+            ul.style.color = "var(--muted)";
+            [
+              "只新增、不覆盖本机服务，也不改全局设置。",
+              "默认不使用文件里的目标地址，需逐条补录或显式勾选授权。",
+              "请求头、证书、规则等复杂配置不自动迁移，只能跳过或本机手动重建。"
+            ].forEach(t => ul.append(h("li", null, t)));
+            hintBox.append(ul);
+            body.append(hintBox);
+
+            body.append(errBox);
+            if (st.error) showErr(errBox, st.error);
+            foot.append(h("span", "lg-tf-status", ""));
+            foot.append(btn("取消", "", () => requestCloseImport()));
+            return;
+          }
+
+          // 顶部文件摘要条：文件名只以 textContent 展示，不作 HTML 解析
+          const fileBar = h("div", "lg-tf-banner");
+          fileBar.style.background = "var(--field)"; fileBar.style.color = "var(--text)";
+          const left = h("div"); left.style.minWidth = "0"; left.style.flex = "1";
+          left.append(h("div", null, "文件：" + st.fileName));
+          left.append(h("div", "lg-tf-hint", fileObjMetaText() + " · " + (st.file.mode === "template" ? "模板模式" : "本人迁移模式")));
+          fileBar.append(left);
+          if (st.step !== "applied") {
+            const reBtn = btn("重新选择文件", "small quiet", () => {
+              if (st.busy && st.busyKind === "apply") return;
+              const doReset = () => {
+                st.gen++; st.inputGen++;
+                st.file = null; st.choices.clear(); st.step = "file";
+                st.error = null; st.conflictKind = ""; st.allowOrigins = false;
+                invalidatePreview("");
+                render();
+              };
+              if (confirmDiscard) confirmDiscard("重新选择文件将清空当前未应用的勾选与补录，是否继续？", doReset);
+              else openInlineConfirm("重新选择文件？", "当前未应用的勾选与补录将被清空（尚未写入任何配置）。", "重新选择", doReset);
+            });
+            reBtn.disabled = st.busy && st.busyKind === "apply";
+            fileBar.append(reBtn);
+          }
+          body.append(fileBar);
+
+          if (st.step === "choose") renderChoose(body);
+          else if (st.step === "preview") renderPreview(body);
+          else if (st.step === "applied") renderApplied(body);
+
+          body.append(errBox);
+          if (st.error) showErr(errBox, st.error);
+          renderFooter();
+        }
+
+        function fileObjMetaText() {
+          const svcs = st.file?.services || [];
+          let routes = 0, manualOnly = 0;
+          svcs.forEach(s => { routes += (s.routes || []).length; manualOnly += (s.requirements || []).filter(isManualOnlyReq).length; });
+          return "共 " + svcs.length + " 个服务、" + routes + " 条线路" + (manualOnly ? "，其中 " + manualOnly + " 项配置需跳过或本机手动重建" : "");
+        }
+
+        // “使用文件中的目标地址”勾选组件：仅在文件含个人地址时出现，默认关闭。
+        function renderAllowOriginsBox(inPreviewStep) {
+          if (!fileHasOrigins(st.file)) return null;
+          const box = h("div", "lg-tf-panel");
+          box.id = inPreviewStep ? "lgTfAllowOriginsPreview" : "lgTfAllowOriginsChoose";
+          const wrap = h("label", "lg-tf-check");
+          wrap.style.fontSize = "13px"; wrap.style.fontWeight = "600";
+          const cb = doc.createElement("input");
+          cb.type = "checkbox"; cb.id = inPreviewStep ? "lgTfAllowOriginsCbPreview" : "lgTfAllowOriginsCbChoose";
+          cb.checked = st.allowOrigins;
+          cb.disabled = st.busy;
+          wrap.append(cb, h("span", null, "使用文件中的目标地址"));
+          box.append(wrap);
+          box.append(h("p", "lg-tf-hint", st.allowOrigins
+            ? "已开启：未手填地址的线路使用文件中的地址（下方逐条列出），手填地址优先。更改此项需重新预览。"
+            : "默认关闭：不使用文件中的目标地址，需逐条手填。仅确认信任文件时勾选。"));
+          cb.addEventListener("change", () => {
+            if (st.busy) { cb.checked = st.allowOrigins; return; }
+            st.allowOrigins = cb.checked;
+            st.error = null;
+            // 立即作废旧预览凭据；绝不带着旧 token 提交
+            invalidatePreview("");
+            render();
+            // 若已在预览页且仍有勾选服务，自动做一次纯预览（绝不提交 apply），让用户立即看到最新地址与凭据
+            if (inPreviewStep && st.step === "preview" && checkedAny() && st.conflictKind !== "stale_revision") runPreview(currentChoicesPayload());
+          });
+          return box;
+        }
+
+        function renderChoose(body) {
+          const aoBox = renderAllowOriginsBox(false);
+          if (aoBox) body.append(aoBox);
+
+          const panel = h("div", "lg-tf-panel");
+          panel.append(h("p", "lg-tf-panel-title", "勾选要导入的服务并补全缺项"));
+          panel.append(h("p", "lg-tf-hint", "同名或含复杂配置的服务默认跳过；勾选或补录的任何修改都会使预览失效。"));
+          const batchBar = h("div", "lg-tf-inline-actions"); batchBar.style.marginTop = "8px";
+          batchBar.append(
+            btn("勾选可新增的服务", "small", () => {
+              st.file.services.forEach(svc => {
+                const c = st.choices.get(svc.id);
+                const hasManual = (svc.requirements || []).some(isManualOnlyReq);
+                c.action = (hasManual || baseNameConflicts(c.name || svc.name)) ? "skip" : "add";
+              });
+              invalidatePreview("");
+              render();
+            }),
+            btn("全部设为跳过", "small quiet", () => {
+              for (const c of st.choices.values()) c.action = "skip";
+              invalidatePreview("");
+              render();
+            })
+          );
+          panel.append(batchBar);
+          body.append(panel);
+
+          const list = h("div", "lg-tf-list");
+          st.file.services.forEach(svc => {
+            const c = st.choices.get(svc.id);
+            const item = h("div", "lg-tf-item" + (c.action !== "add" ? " skipped" : ""));
+            item.dataset.serviceId = svc.id;
+            const reqs = svc.requirements || [];
+            const manualOnlyReqs = reqs.filter(isManualOnlyReq);
+            const suppReqs = reqs.filter(isSupplementReq);
+
+            const head = h("div", "lg-tf-item-head");
+            head.append(h("span", "lg-tf-item-title", svc.name || ("模板服务（" + c.name + "）")));
+            const svcRoutes = svc.routes || [], enabledCount = svcRoutes.filter(r => r.enabled !== false).length;
+            head.append(h("span", "lg-tf-pill", svcRoutes.length + " 条线路（启用 " + enabledCount + " / 停用 " + (svcRoutes.length - enabledCount) + "）"));
+            if (svcRoutes.length && svcRoutes[0].enabled === false) head.append(h("span", "lg-tf-pill warn", "首线已停用"));
+            if (manualOnlyReqs.length) head.append(h("span", "lg-tf-pill warn", manualOnlyReqs.length + " 项需跳过或本机重建"));
+            else if (suppReqs.length) head.append(h("span", "lg-tf-pill accent", "需补录 " + suppReqs.length + " 项"));
+            item.append(head);
+
+            const actGroup = h("div", "lg-tf-radio-group"); actGroup.style.marginTop = "8px";
+            const addWrap = h("label", "lg-tf-check");
+            const addRadio = doc.createElement("input");
+            addRadio.type = "radio"; addRadio.name = "lgTfAct_" + svc.id; addRadio.value = "add"; addRadio.checked = c.action === "add";
+            const nameClashes = baseNameConflicts(c.name);
+            addWrap.append(addRadio, h("span", null, nameClashes ? "改名新增" : "新增此服务"));
+
+            const skipWrap = h("label", "lg-tf-check");
+            const skipRadio = doc.createElement("input");
+            skipRadio.type = "radio"; skipRadio.name = "lgTfAct_" + svc.id; skipRadio.value = "skip"; skipRadio.checked = c.action !== "add";
+            skipWrap.append(skipRadio, h("span", null, baseNameConflicts(svc.name) ? "跳过（保留本机同名服务）" : "跳过（不导入此项）"));
+
+            addRadio.addEventListener("change", () => {
+              if (!addRadio.checked) return;
+              c.action = "add";
+              if (baseNameConflicts(c.name)) c.name = suggestUniqueName(svc.name || c.name || "service");
+              invalidatePreview("");
+              render();
+            });
+            skipRadio.addEventListener("change", () => {
+              if (!skipRadio.checked) return;
+              c.action = "skip";
+              invalidatePreview("");
+              render();
+            });
+            actGroup.append(addWrap, skipWrap);
+            item.append(actGroup);
+
+            if (c.action === "add") {
+              const grid = h("div", "lg-tf-grid");
+              const nameField = h("div", "lg-tf-field");
+              const nameId = "lgTfName_" + svc.id;
+              const nameLabel = h("label", null, "服务名称"); nameLabel.htmlFor = nameId;
+              const nameInput = doc.createElement("input");
+              nameInput.type = "text"; nameInput.id = nameId; nameInput.value = c.name || "";
+              nameInput.autocomplete = "off"; nameInput.maxLength = 80;
+              nameInput.addEventListener("input", () => { c.name = nameInput.value; invalidatePreview(""); markFooterDirty(); });
+              nameField.append(nameLabel, nameInput);
+              grid.append(nameField);
+
+              const portField = h("div", "lg-tf-field");
+              const portId = "lgTfPort_" + svc.id;
+              const needPort = !svc.port;
+              const portLabel = h("label", null, needPort ? "监听端口（必填）" : "监听端口"); portLabel.htmlFor = portId;
+              const portInput = doc.createElement("input");
+              portInput.type = "number"; portInput.id = portId; portInput.min = "1"; portInput.max = "65535"; portInput.step = "1";
+              portInput.value = c.port !== undefined && c.port !== null && c.port !== "" ? c.port : "";
+              portInput.placeholder = needPort ? "1–65535" : "默认或文件中的端口";
+              portInput.addEventListener("input", () => {
+                if (portInput.value.trim() === "") delete c.port;
+                else c.port = Number(portInput.value);
+                invalidatePreview(""); markFooterDirty();
+              });
+              portField.append(portLabel, portInput);
+              grid.append(portField);
+
+              if (reqs.some(r => r.code === "strip_prefix_required" && r.blocking !== true)) {
+                const spField = h("div", "lg-tf-field");
+                const spId = "lgTfSp_" + svc.id;
+                const spLabel = h("label", null, "去掉路径前缀（需补录）"); spLabel.htmlFor = spId;
+                const spInput = doc.createElement("input");
+                spInput.type = "text"; spInput.id = spId; spInput.value = c.strip_prefix !== undefined ? c.strip_prefix : "";
+                spInput.placeholder = "如 /api"; spInput.autocomplete = "off";
+                spInput.addEventListener("input", () => { c.strip_prefix = spInput.value; invalidatePreview(""); markFooterDirty(); });
+                spField.append(spLabel, spInput);
+                grid.append(spField);
+              }
+              item.append(grid);
+
+              const rList = h("div", "lg-tf-route-list");
+              (svc.routes || []).forEach((r, idx) => {
+                const rc = (c.routes || []).find(x => x.route_id === r.id) || { route_id: r.id };
+                const rBox = h("div", "lg-tf-route-box");
+                const rHead = h("div", "lg-tf-route-head");
+                const rEnabled = r.enabled !== false;
+                rHead.append(h("span", null, (r.name ? "线路「" + r.name + "」" : "线路 " + (idx + 1)) + (r.kind ? " · " + r.kind : "")));
+                rHead.append(h("span", "lg-tf-pill" + (rEnabled ? "" : " warn"), rEnabled ? "已启用" : "已停用"));
+                rBox.append(rHead);
+
+                const needFull = routeNeedsFullUrl(svc, r);
+                const canUseOrigin = effectiveAllowOrigins() && !needFull;
+                const needUrl = !canUseOrigin;
+                const urlField = h("div", "lg-tf-field"); urlField.style.marginTop = "8px";
+                const uId = "lgTfUrl_" + svc.id + "_" + r.id;
+                const needNonRoot = routeNeedsNonRootPath(svc, r, st.file?.mode);
+                const uLabel = h("label", null, "目标 URL" + (needNonRoot ? "（必填，须含非根路径）" : (needUrl ? "（必填补录）" : "（手动填写优先）"))); uLabel.htmlFor = uId;
+                const uInput = doc.createElement("input");
+                uInput.type = "text"; uInput.id = uId;
+                // 默认不预填 origin；只有用户手填值才放进输入框
+                uInput.value = rc.url != null ? rc.url : "";
+                uInput.placeholder = canUseOrigin ? "留空则用已授权的文件地址" : "https://example.com/v1";
+                uInput.autocomplete = "off"; uInput.spellcheck = false;
+                uInput.addEventListener("input", () => { rc.url = uInput.value; invalidatePreview(""); markFooterDirty(); });
+                urlField.append(uLabel, uInput);
+                urlField.append(h("span", "lg-tf-hint", needNonRoot
+                  ? "原线路含非根路径：须填含具体路径的完整 URL（如 https://host/api），仅填主机或 / 无效。"
+                  : "支持 http/https（省略时补 http://），不含账号密码、? 或 #；仅文字检查，不访问地址。"));
+                rBox.append(urlField);
+
+                if (reqs.some(q => q.code === "probe_path_required" && q.route_id === r.id && q.blocking !== true)) {
+                  const routeGrid = h("div", "lg-tf-grid");
+                  const ppField = h("div", "lg-tf-field");
+                  const pId = "lgTfProbe_" + svc.id + "_" + r.id;
+                  const pLabel = h("label", null, "健康检查路径（需补录）"); pLabel.htmlFor = pId;
+                  const pInput = doc.createElement("input");
+                  pInput.type = "text"; pInput.id = pId; pInput.value = rc.probe_path !== undefined ? rc.probe_path : "";
+                  pInput.placeholder = "/health"; pInput.autocomplete = "off";
+                  pInput.addEventListener("input", () => { rc.probe_path = pInput.value; invalidatePreview(""); markFooterDirty(); });
+                  ppField.append(pLabel, pInput);
+                  routeGrid.append(ppField);
+                  rBox.append(routeGrid);
+                }
+                rList.append(rBox);
+              });
+              item.append(rList);
+
+              if (manualOnlyReqs.length) {
+                const noteBox = h("div", "lg-tf-route-box"); noteBox.style.marginTop = "10px";
+                noteBox.append(h("div", "lg-tf-label", "以下复杂配置无法通过补录自动导入"));
+                const ul = h("ul", "lg-tf-warn-list");
+                manualOnlyReqs.forEach(q => { const info = codeInfo(q.code); ul.append(h("li", null, info.label + "：" + info.hint)); });
+                noteBox.append(ul);
+                const act = h("div", "lg-tf-inline-actions"); act.style.marginTop = "8px";
+                act.append(
+                  btn("跳过此服务（不影响其他勾选服务）", "small", () => { c.action = "skip"; invalidatePreview(""); render(); }),
+                  btn("放弃此项并在本机手动重建", "small quiet", () => requestManualRebuild())
+                );
+                noteBox.append(act);
+                item.append(noteBox);
+              }
+            } else {
+              item.append(h("p", "lg-tf-hint", manualOnlyReqs.length
+                ? "此项含无法自动迁移的复杂配置，已默认设为跳过（不会导入）。如需此服务，可在本机手动重建。"
+                : "此项已设为跳过，应用时不会改动它。"));
+              if (manualOnlyReqs.length) {
+                const act = h("div", "lg-tf-inline-actions"); act.style.marginTop = "8px";
+                act.append(btn("在本机手动重建此服务", "small quiet", () => requestManualRebuild()));
+                item.append(act);
+              }
+            }
+            list.append(item);
+          });
+          body.append(list);
+        }
+
+        function checkedAny() {
+          for (const c of st.choices.values()) if (c.action === "add") return true;
+          return false;
+        }
+        function triggerManualCreate() {
+          if (openManualCreateFn) { openManualCreateFn(); return; }
+          onNotice("请使用面板的「添加服务」入口在本机手动创建服务并配置所需参数。");
+        }
+
+        // 转手动新建前先核对宿主是否允许（设置/YAML 草稿、写入中）：不允许时完整保留导入草稿并提示；
+        // 允许时若仍有未应用导入草稿，先弹内联确认说明放弃后果，经确认后才关闭导入并打开手动新建。
+        function requestManualRebuild() {
+          if (st.busy) return;
+          if (canManualCreate) {
+            let blocked = null;
+            try { blocked = canManualCreate(); } catch (_) { blocked = null; }
+            if (blocked) {
+              st.error = (typeof blocked === "string" && blocked) || "当前无法打开手动新建，当前导入内容已保留。";
+              render();
+              return;
+            }
+          }
+          const go = () => {
+            // 等内联确认框先关闭，再关闭导入并打开手动新建，避免原生模态叠开
+            setTimeout(() => { closeImportNow(); triggerManualCreate(); }, 0);
+          };
+          if (hasUnappliedDraft()) {
+            openInlineConfirm(
+              "转为手动新建并放弃导入草稿？",
+              "请核对：关闭导入窗口后，本次尚未应用的勾选与补录草稿将被放弃，再打开本机手动新建服务窗口。确认前不会写入任何配置。",
+              "放弃导入草稿并手动新建",
+              go
+            );
+          } else {
+            closeImportNow();
+            triggerManualCreate();
+          }
+        }
+
+        function renderTargetsList(targets) {
+          const ul = h("ul", "lg-tf-warn-list");
+          ul.style.listStyle = "none"; ul.style.paddingLeft = "0"; ul.style.color = "var(--text)";
+          (targets || []).forEach((t, idx) => {
+            const label = "线路 " + (idx + 1) + (t.name ? "「" + t.name + "」" : "") + " " + (t.enabled === false ? "（已停用）" : "（已启用）") + "：";
+            if (!t.effective) {
+              // 阻断服务绝不把任何地址展示为生效或来源
+              const li = h("li", null, label + "未生效（该服务存在阻塞项，应用不会写入）");
+              li.style.color = "var(--warn)";
+              ul.append(li);
+              return;
+            }
+            const val = t.url ? t.url : "（未填写）";
+            const srcTag = t.source === "file" ? "（来自文件）" : (t.source === "manual" ? "（手动填写）" : "");
+            const li = h("li", null, label + val + " " + srcTag + (t.enabled === false ? "（该线路停用，不转发流量）" : ""));
+            if (!t.ok) li.style.color = "var(--err)";
+            else if (t.enabled === false) li.style.color = "var(--muted)";
+            ul.append(li);
+          });
+          return ul;
+        }
+
+        function renderPreview(body) {
+          const summary = currentSummary();
+          const top = h("div", "lg-tf-panel");
+          top.append(h("p", "lg-tf-panel-title", "影响预览（尚未写入，预览不连接目标地址）"));
+          const counts = h("div", "lg-tf-summary-grid");
+          counts.append(
+            h("span", null, "将新增：" + summary.addCount + " 个服务"),
+            h("span", null, "跳过（保留现状）：" + summary.skipCount + " 个"),
+            h("span", null, "待处理阻塞项：" + summary.blockingCount + " 个")
+          );
+          top.append(counts);
+
+          if (summary.addCount === 0) {
+            top.append(h("p", "lg-tf-note warn", "当前没有要新增的服务，不会写入任何内容。可返回重新勾选，或直接关闭。"));
+          } else if (st.previewResp && st.previewResp.ready === false) {
+            top.append(h("p", "lg-tf-note warn", "后台判定当前预览尚未就绪。请补齐缺项后重新预览，或将不支持的服务设为跳过。"));
+          } else if (summary.ready) {
+            top.append(h("p", "lg-tf-note good", "预览通过。请核对下方服务名、端口与实际目标地址，确认无误后点击「确认应用」。"));
+          } else {
+            top.append(h("p", "lg-tf-note warn", "还有阻塞项未解决，暂不能应用。你可以去补录、重新预览，或把对应服务设为跳过。"));
+          }
+          body.append(top);
+
+          if (st.conflictKind || st.noticeText) {
+            body.append(h("div", "lg-tf-banner warn", st.noticeText || "当前状态已变化，请重新预览核对。"));
+          }
+
+          const list = h("div", "lg-tf-list");
+          summary.items.forEach(it => {
+            const card = h("div", "lg-tf-item" + (it.skipped ? " skipped" : (!it.ready ? " invalid" : "")));
+            const head = h("div", "lg-tf-item-head");
+            head.append(h("span", "lg-tf-item-title", it.skipped ? it.name : (it.name || "未命名服务")));
+            if (it.skipped) head.append(h("span", "lg-tf-pill", "跳过 · 不改动"));
+            else if (it.ready) head.append(h("span", "lg-tf-pill ok", "可新增"));
+            else head.append(h("span", "lg-tf-pill err", "需处理"));
+
+            if (!it.skipped) {
+              const portText = (it.choice.port !== undefined && it.choice.port !== null && it.choice.port !== "") ? it.choice.port : (it.fileService.port || "未填");
+              const prs = it.fileService.routes || [], pen = prs.filter(r => r.enabled !== false).length;
+              head.append(h("span", "lg-tf-pill", "端口 " + portText));
+              head.append(h("span", "lg-tf-pill", "启用 " + pen + " / 停用 " + (prs.length - pen)));
+            }
+            card.append(head);
+
+            if (!it.skipped) {
+              if (it.localErrors.length) {
+                const ul = h("ul", "lg-tf-error-list");
+                it.localErrors.forEach(e => ul.append(h("li", null, e)));
+                card.append(ul);
+              }
+              let hasRebuildIssue = false;
+              if (it.issues.length) {
+                const ul = h("ul", "lg-tf-error-list");
+                it.issues.forEach(iss => {
+                  const info = codeInfo(iss.code);
+                  if (isRebuildIssue(iss.code)) hasRebuildIssue = true;
+                  const routeIdx = iss.route_id ? it.fileService.routes.findIndex(r => r.id === iss.route_id) : -1;
+                  const prefix = routeIdx >= 0 ? "线路 " + (routeIdx + 1) + "：" : "";
+                  ul.append(h("li", null, prefix + info.label + " — " + info.hint));
+                });
+                card.append(ul);
+              }
+
+              // 将实际目标逐条可见列出（preview 只展示本地已审手填 URL 与已授权的文件 origin）
+              const targetBox = h("div", "lg-tf-route-box"); targetBox.style.marginTop = "8px";
+              targetBox.append(h("div", "lg-tf-label", it.ready ? "本次将写入的目标地址" : "生效状态（该服务当前被阻断，任何地址都不会写入）"));
+              targetBox.append(renderTargetsList(it.targets));
+              if (it.choice.strip_prefix !== undefined && it.choice.strip_prefix !== "") {
+                targetBox.append(h("p", "lg-tf-hint", "去掉路径前缀：" + it.choice.strip_prefix));
+              }
+              card.append(targetBox);
+
+              const nonBlockWarnings = uniqueStrings(it.warnings).filter(w => !HARD_BLOCK_CODES.has(w));
+              if (nonBlockWarnings.length) {
+                const ul = h("ul", "lg-tf-warn-list");
+                nonBlockWarnings.forEach(code => {
+                  const wText = WARNING_TEXT[code] ? WARNING_TEXT[code] : "请核对此项提醒后再确认。";
+                  ul.append(h("li", null, wText));
+                });
+                card.append(ul);
+              }
+
+              const actions = h("div", "lg-tf-row-actions"); actions.style.marginTop = "10px";
+              if (!it.ready && !hasRebuildIssue) {
+                actions.append(btn("去修改此项", "small", () => {
+                  st.step = "choose"; render();
+                  const focusTarget = doc.getElementById("lgTfName_" + it.service_id);
+                  if (focusTarget && focusTarget.focus) focusTarget.focus();
+                }));
+              }
+              if (hasRebuildIssue) {
+                actions.append(btn("放弃此项并在本机手动重建", "small", () => requestManualRebuild()));
+              }
+              actions.append(btn("跳过此服务（不影响其他服务）", "small quiet", () => skipOneAndRepreview(it.service_id)));
+              card.append(actions);
+            }
+            list.append(card);
+          });
+          body.append(list);
+
+          // “使用文件中的目标地址”选项紧贴最终确认区域展示，确保用户按下最终按钮前看见授权状态与目标列表
+          const aoBox = renderAllowOriginsBox(true);
+          if (aoBox) {
+            const finalBox = h("div", "lg-tf-panel"); finalBox.id = "lgTfFinalReviewBox";
+            finalBox.append(h("p", "lg-tf-panel-title", "提交前最后核对：目标地址来源"));
+            finalBox.append(aoBox);
+            body.append(finalBox);
+          }
+        }
+
+        function skipOneAndRepreview(serviceId) {
+          if (st.busy) return;
+          const c = st.choices.get(serviceId);
+          if (c) c.action = "skip";
+          st.error = null; st.conflictKind = "";
+          if (checkedAny()) {
+            // 跳过动作改变了选择，先让旧 token 失效再重新预览
+            invalidatePreview("");
+            render();
+            runPreview(currentChoicesPayload());
+          } else {
+            invalidatePreview("所有服务均已设为跳过，不会写入任何内容。");
+            st.step = "choose";
+            render();
+          }
+        }
+
+        function renderApplied(body) {
+          const box = h("div", "lg-tf-panel");
+          box.append(h("p", "lg-tf-panel-title", "已添加 " + st.appliedNames.length + " 个服务"));
+          box.append(h("p", "lg-tf-hint", "新增服务：" + st.appliedNames.join("、") + "。这些服务已在本机开始监听；若后台健康探针已开启且线路目标有效，后台会开始检查线路状态，请打开服务页确认。"));
+          const post = h("div", "lg-tf-post-actions");
+          st.appliedNames.slice(0, 5).forEach(nm => {
+            post.append(btn("查看「" + nm + "」", "small", async () => {
+              closeImportNow();
+              if (selectViewFn) await selectViewFn(nm);
+            }));
+          });
+          box.append(post);
+          body.append(box);
+        }
+
+        function renderFooterStatus() {
+          if (!importDlg.statusEl) return;
+          if (st.busy) {
+            importDlg.statusEl.textContent = st.busyKind === "apply" ? "正在写入新增服务…" : "正在生成影响预览（不会写入）…";
+          } else if (st.step === "preview" && st.previewResp) {
+            const summary = currentSummary();
+            importDlg.statusEl.textContent = summary.addCount === 0 ? "未选择要新增的服务" : (summary.ready ? "预览有效 · 可应用 " + summary.addCount + " 个服务" : "存在阻塞项 · 不能应用");
+          } else if (st.step === "choose") {
+            const n = Array.from(st.choices.values()).filter(c => c.action === "add").length;
+            importDlg.statusEl.textContent = n ? "已勾选 " + n + " 个服务（尚未写入）" : "全部跳过（不会写入）";
+          }
+        }
+
+        function markFooterDirty() {
+          if (importDlg.statusEl && st.step === "choose") {
+            const n = Array.from(st.choices.values()).filter(c => c.action === "add").length;
+            importDlg.statusEl.textContent = n ? "已勾选 " + n + " 个服务 · 内容已修改，需重新预览" : "全部跳过";
+          }
+          if (importDlg.previewBtn) importDlg.previewBtn.disabled = st.busy || !checkedAny();
+          if (importDlg.applyBtn) importDlg.applyBtn.disabled = true;
+        }
+
+        function renderFooter() {
+          const { foot } = importDlg;
+          clear(foot);
+          const status = h("span", "lg-tf-status");
+          status.setAttribute("role", "status");
+          importDlg.statusEl = status;
+          foot.append(status);
+
+          if (st.step === "file") {
+            foot.append(btn("取消", "", () => requestCloseImport()));
+          } else if (st.step === "choose") {
+            const prev = btn("上一步", "", () => { if (!st.busy) { st.step = "file"; st.error = null; render(); } });
+            prev.disabled = st.busy; foot.append(prev);
+            foot.append(btn("取消", "", () => requestCloseImport()));
+            const nextBtn = btn("下一步：生成影响预览", "primary", () => {
+              if (!checkedAny()) {
+                showErr(importDlg.errBox, "还没有勾选任何要新增的服务；如需导入请至少勾选一项，否则可直接点「取消」。");
+                return;
+              }
+              st.error = null; st.conflictKind = "";
+              runPreview(currentChoicesPayload());
+            });
+            importDlg.previewBtn = nextBtn;
+            nextBtn.disabled = st.busy || !checkedAny();
+            foot.append(nextBtn);
+          } else if (st.step === "preview") {
+            const back = btn("返回修改", "", () => { if (!st.busy) { st.step = "choose"; st.error = null; st.conflictKind = ""; render(); } });
+            back.disabled = st.busy; foot.append(back);
+            foot.append(btn("取消", "", () => requestCloseImport()));
+
+            const reprevLabel = st.conflictKind === "stale_revision" ? "重新读取当前配置并预览" : "按当前输入重新预览";
+            const reprev = btn(reprevLabel, st.conflictKind ? "primary" : "", () => {
+              st.error = null; st.conflictKind = "";
+              if (reprevLabel !== "按当前输入重新预览") st.baseRevision = null;
+              runPreview(currentChoicesPayload());
+            });
+            reprev.disabled = st.busy;
+            foot.append(reprev);
+
+            const summary = currentSummary();
+            const applyBtn = btn("确认应用（新增 " + summary.addCount + " 个服务）", "primary", () => requestApply());
+            const sigMatches = st.previewSig === inputSignature(currentChoicesPayload());
+            applyBtn.disabled = st.busy || !summary.ready || !st.previewToken || !sigMatches || !st.baseRevision;
+            foot.append(applyBtn);
+            importDlg.applyBtn = applyBtn;
+            importDlg.repreviewBtn = reprev;
+          } else if (st.step === "applied") {
+            foot.append(btn("完成", "primary", () => closeImportNow()));
+          }
+          renderFooterStatus();
+        }
+
+        async function runPreview(payload) {
+          if (st.busy || !st.file || !importDlg.dlg.open) return;
+          const myGen = st.gen;
+          const myInputGen = st.inputGen;
+          const allowFlag = effectiveAllowOrigins();
+          const alive = () => myGen === st.gen && myInputGen === st.inputGen && importDlg.dlg.open;
+          st.busy = true; st.busyKind = "preview"; st.error = null;
+          showErr(importDlg.errBox, null);
+          importDlg.foot.querySelectorAll("button").forEach(b => { b.disabled = true; });
+          renderFooterStatus();
+
+          if (!st.baseRevision) {
+            const rev = await captureStatusRevision();
+            if (!alive()) {
+              if (myGen === st.gen && importDlg.dlg.open && st.busyKind === "preview") { st.busy = false; st.busyKind = ""; renderFooter(); }
+              return;
+            }
+            st.baseRevision = rev;
+          }
+          const rev = st.baseRevision;
+          if (!rev) {
+            st.busy = false; st.busyKind = "";
+            st.error = "无法读取当前配置版本，已停止操作。请确认后台连接正常且支持迁移后重试。";
+            render();
+            return;
+          }
+
+          let resp;
+          try {
+            resp = await jsonFn("/transfer/preview", "POST", { file: st.file, choices: payload, allow_origins: allowFlag }, rev);
+          } catch (e) {
+            if (!alive()) return;
+            st.busy = false; st.busyKind = "";
+            st.previewToken = null; st.previewResp = null; st.previewDraft = null; st.previewRev = null; st.previewSig = "";
+            if (e && (e.status === 412 || e.status === 428 || e?.data?.error === "stale_revision")) {
+              st.baseRevision = null; // 旧版本凭据一并作废，必须显式重新预览读取新票
+              st.conflictKind = "stale_revision";
+              st.step = "preview";
+              st.error = "另一窗口改过配置，本次预览基于旧版本已被拒绝，未写入。勾选与补录已保留，请点击「重新读取当前配置并预览」。";
+            } else {
+              st.error = backendErrorMessage(e);
+            }
+            render();
+            return;
+          }
+          if (!alive()) return; // 输入已改、换文件或关窗：丢弃迟到响应
+          st.busy = false; st.busyKind = "";
+          st.previewResp = resp && typeof resp === "object" ? resp : {};
+          st.previewToken = typeof st.previewResp.preview_token === "string" && st.previewResp.preview_token ? st.previewResp.preview_token : null;
+          st.previewSig = inputSignature(payload);
+          st.conflictKind = "";
+          st.noticeText = "";
+          // 预览响应必须与本次请求的 If-Match 版本一致；否则凭据不可信，禁止绑定。
+          if (st.previewResp.revision !== undefined && st.previewResp.revision !== rev) {
+            st.previewToken = null;
+            st.error = "预览返回的配置版本与本次请求不一致，为安全起见不能应用。请重新预览。";
+          } else if (!st.previewToken && st.previewResp.ready !== false) {
+            st.error = "后台未签发本次预览的确认凭据，为安全起见不能应用。请重新预览。";
+          }
+          st.previewDraft = st.previewToken ? JSON.parse(JSON.stringify({ file: st.file, choices: payload, allow_origins: allowFlag })) : null;
+          st.previewRev = st.previewToken ? rev : null;
+          st.step = "preview";
+          render();
+        }
+
+        function requestApply() {
+          if (st.busy || !st.previewToken || !st.previewResp || !st.baseRevision) return;
+          const currentChoices = currentChoicesPayload();
+          const sig = inputSignature(currentChoices);
+          const summary = currentSummary();
+          if (sig !== st.previewSig || !summary.ready || summary.addCount === 0) {
+            st.error = "输入在预览后发生了变化，旧预览已作废。请重新预览后再应用。";
+            st.previewToken = null; st.previewSig = ""; st.previewResp = null;
+            render();
+            return;
+          }
+          if (!st.previewDraft || !st.previewRev) {
+            st.error = "当前预览凭据不完整，请重新预览后再应用。";
+            st.previewToken = null; st.previewSig = ""; st.previewResp = null;
+            render();
+            return;
+          }
+          const rev = st.previewRev;
+          const frozenDraft = JSON.parse(JSON.stringify(st.previewDraft));
+          const payload = { file: frozenDraft.file, choices: frozenDraft.choices, preview_token: st.previewToken, allow_origins: frozenDraft.allow_origins };
+          openInlineConfirm(
+            "确认添加 " + summary.addCount + " 个服务？",
+            null,
+            "确认应用（添加 " + summary.addCount + " 个服务）",
+            () => doApply(payload, rev),
+            summary
+          );
+        }
+
+        function openInlineConfirm(title, desc, okText, onOk, summary) {
+          const old = doc.querySelector(".lg-tf-subconfirm");
+          if (old) old.remove();
+          const dlg = h("dialog", "lg-tf-dialog lg-tf-subconfirm");
+          dlg.setAttribute("aria-label", title);
+          dlg.style.width = "min(600px, calc(100vw - 32px))";
+          const head = h("div", "dialog-head");
+          head.append(h("h2", null, title));
+          const body = h("div", "lg-tf-body");
+          if (summary) {
+            body.append(h("p", null, "确认后保存配置、启动本机监听并按配置探测。请核对服务与目标地址："));
+            const list = h("div", "lg-tf-list");
+            summary.addItems.forEach(it => {
+              const item = h("div", "lg-tf-item");
+              const p = (it.choice.port !== undefined && it.choice.port !== null && it.choice.port !== "") ? it.choice.port : it.fileService.port;
+              item.append(h("div", "lg-tf-item-title", (it.name || it.service_id) + "（监听端口 " + p + "）"));
+              const crs = it.fileService.routes || [], cen = crs.filter(r => r.enabled !== false).length;
+              item.append(h("p", "lg-tf-hint", "线路启停：启用 " + cen + " 条，停用 " + (crs.length - cen) + " 条"));
+              // 在最终确认弹窗内紧贴按钮逐条列出实际目标地址（textContent 纯文本）
+              item.append(renderTargetsList(it.targets || []));
+              list.append(item);
+            });
+            body.append(list);
+            body.append(h("p", "lg-tf-hint", "不会覆盖或删除本机同名服务，不修改全局设置，未勾选的服务保持跳过。若配置在确认前被其他窗口修改或线路暂停状态变化，本次会整体拒绝，不会部分写入。"));
+          } else if (desc) {
+            body.append(h("p", "lg-tf-hint", desc));
+          }
+          const foot = h("div", "dialog-foot");
+          let busy = false;
+          const cancelB = btn(summary ? "再检查一下" : "取消", "", () => { if (!busy) closeC(); });
+          const okB = btn(okText, "primary", async () => {
+            if (busy) return;
+            busy = true; okB.disabled = true; cancelB.disabled = true;
+            const prevText = okB.textContent;
+            okB.textContent = "正在处理…";
+            try {
+              await onOk();
+              closeC();
+            } catch (_) {
+              busy = false;
+              // 错误已在主弹窗完整展示，关闭二次确认框露出主弹窗错误与保留输入
+              closeC();
+            }
+          });
+          foot.append(cancelB, okB);
+          dlg.append(head, body, foot);
+          const closeC = () => { if (dlg.open) dlg.close(); if (dlg.parentNode) dlg.parentNode.removeChild(dlg); };
+          dlg.addEventListener("cancel", e => { e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); if (!busy) closeC(); });
+          dlg.addEventListener("close", () => { if (dlg.parentNode) dlg.parentNode.removeChild(dlg); });
+          doc.body.append(dlg);
+          dlg.showModal();
+          cancelB.focus();
+        }
+
+        async function doApply(payload, rev) {
+          const myGen = st.gen;
+          st.busy = true; st.busyKind = "apply"; st.error = null;
+          showErr(importDlg.errBox, null);
+          renderFooterStatus();
+          let resp;
+          try {
+            resp = await jsonFn("/transfer/apply", "POST", payload, rev);
+          } catch (e) {
+            st.busy = false; st.busyKind = "";
+            if (!importDlg.dlg.open || myGen !== st.gen) throw e;
+            st.previewToken = null; st.previewSig = ""; st.previewResp = null; st.previewDraft = null; st.previewRev = null;
+            const code = e?.data?.error || "";
+            if (e && (e.status === 412 || e.status === 428 || code === "stale_revision" || code === "revision_required")) {
+              st.baseRevision = null; // 作废绑定旧版本的版本凭据，等用户显式重新预览
+              st.conflictKind = "stale_revision";
+              st.step = "preview";
+              st.error = "另一窗口改过配置，本次未写入。勾选与补录已保留，请点击「重新读取当前配置并预览」。";
+            } else if (e && e.status === 409 && code === "preview_mismatch") {
+              st.conflictKind = "preview_mismatch";
+              st.error = "文件或选择项与上次预览不一致，本次未写入。输入已保留，请点击「按当前输入重新预览」。";
+            } else if (e && e.status === 409 && code === "preview_pause_changed") {
+              st.conflictKind = "preview_pause_changed";
+              st.error = "预览后线路暂停状态发生了变化，为避免影响已暂停线路，本次未写入。输入已保留，请重新预览核对。";
+            } else if (e && e.status === 409 && code === "listen_unavailable") {
+              st.conflictKind = "listen_unavailable";
+              st.step = "choose";
+              st.error = "监听端口已被其他程序占用，本次未添加任何服务。勾选与补录已保留，请修改端口后重新预览。";
+            } else if (e && e.status === 413) {
+              st.step = "choose";
+              st.conflictKind = "transfer_limit";
+              st.error = backendErrorMessage(e);
+            } else {
+              st.conflictKind = "";
+              st.error = backendErrorMessage(e) + "（未自动重试，请核对后重新预览）";
+            }
+            render();
+            throw e;
+          }
+          st.busy = false; st.busyKind = "";
+          if (!importDlg.dlg.open || myGen !== st.gen) return;
+          const fallbackNames = (payload.choices || []).filter(c => c.action === "add").map(c => String(c.name || c.service_id));
+          const added = Array.isArray(resp?.added) ? resp.added.map(String).filter(Boolean) : fallbackNames;
+          const targetName = added[0] || null;
+          st.previewToken = null; st.previewSig = ""; st.previewResp = null; st.previewDraft = null; st.previewRev = null;
+          st.appliedNames = added;
+          // 先关闭导入弹窗并刷新配置与状态，再跳到首个新增服务；不碰宿主设置草稿（若草稿未保存由宿主 selectView 自行确认）。
+          closeImportNow();
+          if (onApplied) {
+            try { await onApplied(added.slice(), resp); } catch (_) {}
+          }
+          onNotice("已添加 " + added.length + " 个服务" + (added.length ? "：" + added.join("、") : ""));
+          if (targetName && selectViewFn) {
+            try { await selectViewFn(targetName); } catch (_) {}
+            return;
+          }
+          // 无跳转入口时（如宿主未提供 selectView）重新展示结果摘要，不重复写入
+          if (importDlg && !importDlg.dlg.open && !selectViewFn) {
+            st.appliedNames = added;
+            st.step = "applied";
+            render();
+            ui.dlg.showModal();
+          }
+        }
+
+        function hasUnappliedDraft() {
+          if (st.step === "applied" || st.step === "file") return false;
+          for (const c of st.choices.values()) if (c.action === "add") return true;
+          return false;
+        }
+
+        function requestCloseImport() {
+          if (st.busy && st.busyKind === "apply") return; // 写入中禁止误关；预览中允许取消关闭
+          const close = () => closeImportNow();
+          if (hasUnappliedDraft()) {
+            if (confirmDiscard) confirmDiscard("导入尚未应用，关闭后本次勾选与补录内容将丢弃（不会写入配置）。确定关闭吗？", close);
+            else openInlineConfirm("放弃未应用的导入？", "尚未写入任何配置。关闭后本次勾选与补录内容将丢弃。", "放弃并关闭", () => { close(); });
+            return;
+          }
+          close();
+        }
+
+        function closeImportNow() {
+          st.gen++; st.inputGen++;
+          st.busy = false; st.busyKind = "";
+          st.error = null; st.conflictKind = ""; st.noticeText = "";
+          if (importDlg && importDlg.dlg.open) importDlg.dlg.close();
+          clearImportMemory();
+        }
+
+        render();
+        ui.dlg.showModal();
+        if (preset) loadPreset(preset);
+        return importDlg;
+      }
+
+      // ---------------- 挂载入口 ----------------
+
+      function renderSettingsEntry(container) {
+        if (container && typeof container.querySelector === "function") {
+          const existing = container.querySelector('section.lg-tf-section[data-lg-tf-entry="settings"]');
+          if (existing) return existing;
+        }
+        const sec = h("section", "lg-tf-section");
+        sec.dataset.lgTfEntry = "settings";
+        sec.setAttribute("data-lg-tf-entry", "settings");
+        sec.setAttribute("aria-label", "配置迁移");
+        const card = h("div", "lg-tf-card lg-tf-entry");
+        const main = h("div", "lg-tf-entry-main");
+        main.append(h("h3", "lg-tf-entry-title", "服务迁移"), h("p", "lg-tf-entry-desc", "按服务导出或从迁移文件新增服务；不含密钥，导入先预览再确认。"));
+        const actions = h("div", "lg-tf-entry-actions");
+        actions.append(btn("导出服务配置", "primary", () => openExport()), btn("导入服务配置", "", () => openImport()));
+        card.append(main, actions);
+        sec.append(card);
+        if (container) container.append(sec);
+        return sec;
+      }
+
+      function renderServiceEntry(container, serviceName) {
+        if (container && typeof container.querySelector === "function") {
+          const existing = container.querySelector('.lg-tf-card[data-lg-tf-entry="service"]');
+          if (existing && existing.dataset.serviceName === String(serviceName || "")) return existing;
+          if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+        }
+        const card = h("div", "lg-tf-card lg-tf-entry");
+        card.dataset.lgTfEntry = "service";
+        card.dataset.serviceName = String(serviceName || "");
+        card.setAttribute("data-lg-tf-entry", "service");
+        const main = h("div", "lg-tf-entry-main");
+        main.append(h("h3", "lg-tf-entry-title", "导出此服务"), h("p", "lg-tf-entry-desc", "将「" + String(serviceName || "") + "」导出为迁移文件。"));
+        const actions = h("div", "lg-tf-entry-actions");
+        actions.append(btn("导出此服务", "small", () => openExport({ service: serviceName })));
+        card.append(main, actions);
+        if (container) container.append(card);
+        return card;
+      }
+
+      function renderEmptyEntry(container) {
+        if (container && typeof container.querySelector === "function") {
+          const existing = container.querySelector('.lg-tf-section[data-lg-tf-entry="empty"]');
+          if (existing) return existing;
+        }
+        const wrap = h("div", "lg-tf-section");
+        wrap.dataset.lgTfEntry = "empty";
+        wrap.setAttribute("data-lg-tf-entry", "empty");
+        const card = h("div", "lg-tf-card");
+        card.append(h("p", "lg-tf-entry-desc", "有迁移文件？可直接导入，先看预览再确认。"));
+        const actions = h("div", "lg-tf-actions");
+        actions.append(btn("从迁移文件导入", "primary", () => openImport()));
+        card.append(actions);
+        wrap.append(card);
+        if (container) container.append(wrap);
+        return wrap;
+      }
+
+      return {
+        openExport, openImport,
+        renderSettingsEntry, renderServiceEntry, renderEmptyEntry
+      };
+    }
+
+    const api = {
+      create: createTransferUI,
+      mount: options => {
+        if (!mountedInstance) mountedInstance = createTransferUI(options);
+        return mountedInstance;
+      },
+      parseStrictJSON,
+      parseStrictJSON,
+      validateTransferFile,
+      normalizeOriginInput,
+      normalizeProbePath,
+      normalizeStripPrefix,
+      summarizePreview,
+      buildAllChoices,
+      fileHasOrigins,
+      FORMAT,
+      VERSION
+    };
+
+    global.LinkgateTransfer = api;
+    if (typeof globalThis !== "undefined" && globalThis !== global) globalThis.LinkgateTransfer = api;
+    if (typeof module !== "undefined" && module.exports) module.exports = api;
+  })(typeof window !== "undefined" ? window : globalThis);
+
+  // 按服务配置迁移：内嵌单文件片段，只挂载一次；复用宿主 api/json（令牌、If-Match）与视图导航。
+  const transferUI = window.LinkgateTransfer.mount({
+    api, json,
+    getGroups: groups,
+    selectView: name => selectView(name),
+    openManualCreate: () => openQuickService(),
+    canOpenManualCreate: () => {
+      if (cfgDirty) return "有未保存的 YAML 草稿，暂不能手动新建；当前导入草稿已完整保留，可先跳过此项继续导入。";
+      if (settingsDirty()) return "设置有未保存草稿，暂不能手动新建；当前导入草稿已完整保留，可先跳过此项继续导入。";
+      if (mutationBusy || cfgBusy) return "配置写入进行中，请稍后再试；当前导入草稿已完整保留。";
+      return null;
+    },
+    onApplied: async names => {
+      configChanged();
+      await poll();
+      if (Array.isArray(names) && names.length && !names.some(n => groups().some(g => g.name === n))) {
+        try { lastStatus = await api("/status"); } catch (_) {}
+      }
+    },
+    onNotice: notice
+  });
+
   window.addEventListener("beforeunload", e => { if (cfgDirty || settingsDirty() || (editor?.initial && JSON.stringify(readValues(false).out) !== JSON.stringify(editor.initial))) { e.preventDefault(); e.returnValue = ""; } });
   window.addEventListener("hashchange", () => location.reload());
   renderEvents(); poll(); setInterval(poll, 2000);
