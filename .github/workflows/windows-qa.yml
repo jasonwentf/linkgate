@@ -105,27 +105,28 @@ jobs:
 
       - name: Compile plain and opt-in root QA v3 installers and verify descriptions
         run: |
-          function Find-Inno6 {
+          function Find-InnoCompiler {
             foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
-              if (-not $base) { continue }
-              $dir = Join-Path $base 'Inno Setup 6'
-              $exe = Join-Path $dir 'ISCC.exe'
-              if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or
-                  -not (Test-Path -LiteralPath (Join-Path $dir 'Default.isl') -PathType Leaf)) { continue }
-              $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
-              if ($info.FileMajorPart -eq 6 -and $info.FileMinorPart -ge 3) { return $exe }
+              if (-not $base -or -not (Test-Path -LiteralPath $base -PathType Container)) { continue }
+              Get-ChildItem -LiteralPath $base -Directory -Filter 'Inno Setup*' |
+                Sort-Object Name -Descending | ForEach-Object {
+                  $exe = Join-Path $_.FullName 'ISCC.exe'
+                  if (Test-Path -LiteralPath $exe -PathType Leaf) { $exe }
+                }
             }
           }
 
-          # x64compatible requires 6.3+; keep to Inno 6 for the existing Pascal script.
-          $iscc = Find-Inno6
-          if (-not $iscc) {
-            choco install innosetup --version=6.4.3 --no-progress --yes
-            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup 6.4.3 provisioning failed.' }
-            $iscc = Find-Inno6
+          # Like the release workflow, let ISCC validate its resources and the script by compiling it.
+          $compilers = @(Find-InnoCompiler)
+          if ($compilers.Count -eq 0) {
+            Write-Host 'No ISCC.exe found under Program Files; provisioning Inno Setup on the hosted runner.'
+            choco install innosetup --no-progress --yes
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup provisioning failed (exit $LASTEXITCODE)." }
+            $compilers = @(Find-InnoCompiler)
           }
-          if (-not $iscc) { throw 'No complete Inno Setup 6.3+ (6.x) installation was found.' }
-          Write-Host "Using Inno Setup $([Diagnostics.FileVersionInfo]::GetVersionInfo($iscc).FileVersion)"
+          if ($compilers.Count -eq 0) { throw 'No ISCC.exe found under Program Files after provisioning.' }
+          $iscc = $compilers[0]
+          Write-Host "Found $($compilers.Count) ISCC candidate(s); compiling with $iscc"
 
           $out = Join-Path $env:RUNNER_TEMP 'linkgate-windows-qa'
           New-Item -ItemType Directory -Path $out | Out-Null
