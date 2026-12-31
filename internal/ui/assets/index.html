@@ -630,6 +630,36 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     <div class="dialog-foot"><button id="editorCancel" type="button">取消</button><button id="editorSave" type="submit" class="primary">保存</button></div>
   </form>
 </dialog>
+<dialog id="quickServiceDialog" aria-labelledby="qsTitle" aria-describedby="qsSub">
+  <form id="quickServiceForm" novalidate>
+    <div class="dialog-head"><div><h2 id="qsTitle">添加服务</h2><p id="qsSub">先填你现在用的地址，再把生成的本机地址填回工具。</p></div><button class="icon quiet" id="qsClose" type="button" aria-label="关闭添加服务"></button></div>
+    <div class="form-body">
+      <div class="fields">
+        <div class="field wide"><label for="qsMainUrl">原服务地址</label><input id="qsMainUrl" type="text" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1"><span class="field-hint">把工具里现在填的服务地址粘贴到这里。</span><span class="field-error" id="err-qsMainUrl" role="alert" hidden></span></div>
+        <div class="field wide"><label for="qsBackupUrl">备用地址（可选）</label><input id="qsBackupUrl" type="text" autocomplete="off" spellcheck="false" placeholder="可选：另一条备用地址"><span class="field-hint">主线连不上时按顺序尝试。</span><span class="field-error" id="err-qsBackupUrl" role="alert" hidden></span></div>
+        <div class="field"><label for="qsName">服务名</label><input id="qsName" type="text" autocomplete="off" placeholder="例如 openai"><span class="field-hint">用于区分服务，创建后不可修改。</span><span class="field-error" id="err-qsName" role="alert" hidden></span></div>
+        <div class="field"><label for="qsPort">本地监听端口</label><div style="display:flex;gap:6px;align-items:center"><input id="qsPort" type="number" min="1" max="65535" autocomplete="off" style="flex:1;min-width:0"><button id="qsPortResuggest" type="button" class="quiet small">换建议端口</button></div><span class="field-hint">仅此电脑可用。创建时会检查端口是否可用。</span><span class="field-error" id="err-qsPort" role="alert" hidden></span></div>
+      </div>
+      <details class="form-advanced" id="qsAdvanced"><summary>更多设置</summary>
+        <div class="fields" style="margin-top:8px">
+          <div class="field wide"><label for="qsStripPrefix">去掉路径前缀（可选）</label><input id="qsStripPrefix" type="text" autocomplete="off" spellcheck="false" placeholder="留空不裁剪"><span class="field-hint">只裁完整路径段，例如填 /v1 不会裁到 /v10；不会自动去重或补路径。</span><span class="field-error" id="err-qsStripPrefix" role="alert" hidden></span></div>
+        </div>
+        <div class="field-hint" style="margin-top:10px"><button type="button" class="quiet small" id="qsLegacyBtn">只创建本地入口</button><span style="margin-left:8px">先建本地端口，稍后逐条添加线路。</span></div>
+      </details>
+      <div class="route-hint" id="qsPreviewBox" style="margin-top:14px;background:var(--field)" aria-live="off">
+        <div><b>工具原来填的地址：</b><span class="mono" id="qsPrevOrig">—</span></div>
+        <div style="margin-top:4px"><b>现在改填本机地址：</b><span class="mono" id="qsPrevLocal">—</span></div>
+        <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><label for="qsSamplePath" style="font-size:12px;font-weight:500">示例请求路径（可切换对照）</label><input id="qsSamplePath" type="text" value="/v1/messages" class="mono" style="flex:1;min-width:160px;max-width:280px;min-height:28px;border-radius:6px;border:0;padding:4px 8px;background:var(--surface);color:var(--text)" autocomplete="off" spellcheck="false"><button type="button" class="quiet small" id="qsSampleV1">/v1/messages</button><button type="button" class="quiet small" id="qsSamplePlain">/messages</button></div>
+        <div style="margin-top:6px"><b>实际请求将发往：</b><span class="mono" id="qsPrevTarget" style="overflow-wrap:anywhere">—</span></div>
+        <div style="margin-top:4px" class="muted" id="qsPrevBackupLine" hidden><b>备用线路发往：</b><span class="mono" id="qsPrevBackup"></span></div>
+        <div class="field-hint" style="margin-top:6px">这里只是本地预览，不会向目标地址发请求；查询参数按工具实际请求原样带上。</div>
+        <div class="route-error warn" id="qsDupWarn" role="status" hidden style="margin-top:8px"></div>
+      </div>
+      <div id="qsError" class="error-box form-error" role="alert" hidden></div>
+    </div>
+    <div class="dialog-foot"><span class="result" id="qsState" role="status"></span><button id="qsCancel" type="button">取消</button><button id="qsSubmit" type="submit" class="primary">创建并生成本机地址</button></div>
+  </form>
+</dialog>
 <dialog id="confirmation" aria-labelledby="confirmTitle"><div class="dialog-head"><h2 id="confirmTitle"></h2></div><div class="confirm-copy"><p id="confirmCopy"></p><div id="confirmExtra" class="field-hint" hidden></div><div id="confirmError" class="error-box form-error" role="alert" hidden></div></div><div class="dialog-foot"><button id="confirmCancel" type="button">取消</button><button id="confirmSecondary" type="button" hidden></button><button id="confirmDelete" class="danger" type="button">删除</button></div></dialog>
 <dialog id="reloadDialog" aria-labelledby="reloadDialogTitle"><div class="dialog-head"><h2 id="reloadDialogTitle">从磁盘应用配置？</h2></div><div class="confirm-copy"><p id="reloadDialogCopy"></p><div class="error-box form-error" id="reloadDialogError" role="alert" hidden></div></div><div class="dialog-foot"><button id="reloadDialogCancel" type="button">取消</button><button id="reloadDialogAccept" class="primary" type="button">从磁盘应用配置</button></div></dialog>
 <dialog id="conflictDialog" aria-labelledby="conflictTitle"><div class="dialog-head"><h2 id="conflictTitle">另一窗口改过配置</h2></div><div class="confirm-copy"><p id="conflictCopy"></p><div id="conflictDiff" class="mono" style="margin-top:10px;max-height:40vh;overflow:auto;white-space:pre-wrap;background:var(--field);padding:10px;border-radius:var(--r-ctl)" hidden></div></div><div class="dialog-foot"><button id="conflictDiffBtn" type="button">查看差异</button><button id="conflictRetryBtn" type="button" hidden>核对后重试本次操作</button><button id="conflictKeepBtn" class="primary" type="button">保留草稿</button></div></dialog>
@@ -852,14 +882,15 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   // Drag service order is staged locally first and committed via explicit button
   // with the snapshot revision captured at drag start (never re-fetched to overwrite).
   let stagedOrder = null, dragSnapshot = null;
-  const viewRevision = () => (typeof lastStatus?.revision === "string" && lastStatus.revision) || configSnapshot.revision || null;
+  const statusRevision = () => (typeof lastStatus?.revision === "string" && lastStatus.revision) || null;
+  const viewRevision = () => statusRevision() || configSnapshot.revision || null;
   function canWriteConfig() { return !!viewRevision(); }
   function beginServiceDrag(from) { if (!stagedOrder) { stagedOrder = groups().map(g => g.name); dragSnapshot = { revision: viewRevision() }; } return stagedOrder; }
   function parkSettings(){if($("settingsPage"))settingsParking.append($("settingsForm"));}
   function buildDetail(g) {
     parkSettings();
     const root = $("serviceDetail"); root.replaceChildren(); cards = new Map(); detailName = g?.name || null;
-    if (!g) { const e = make("div", "empty"); e.append(make("h2", null, "添加你的第一个服务"), make("p", null, "固定一个本地地址，再为它添加多条线路。"), button("+ 添加服务", "primary", () => openEditor("service"))); root.append(e); $("breadcrumb").textContent = "概览"; return; }
+    if (!g) { const e = make("div", "empty"); e.append(make("h2", null, "接入第一个服务"), make("p", null, "先填你现在用的地址，再把生成的本机地址填回工具。"), button("添加服务", "primary", () => openQuickService())); const legacyB = button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)); e.append(legacyB); root.append(e); $("breadcrumb").textContent = "概览"; return; }
     $("breadcrumb").textContent = g.name;
     const heading = make("div", "service-heading"), intro = make("div", "intro"), tools = make("div", "service-tools");
     intro.append(make("h1", null, g.name)); const comment = make("p", "service-comment"); comment.id = "serviceComment"; intro.append(comment);
@@ -873,6 +904,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const add = button("+ 添加线路", "primary", () => openEditor("route", g.name)); add.id = "addRoute";
     section.append(make("h2", null, "线路"), count, make("span", "spacer"), add); root.append(section);
     root.append(make("p", "section-hint", "上面的线路优先尝试；上下箭头调整优先级（按 10、20、30… 重排）"));
+    const onb = make("section", "route-hint"); onb.id = "qsOnboarding"; onb.style.margin = "0 0 16px"; onb.hidden = true; root.append(onb);
     const routes = make("div", "routes"); routes.id = "routes"; root.append(routes);
     const metrics = make("p", "service-info muted"); metrics.id = "serviceMetrics"; intro.append(metrics);
     const rules = make("section", "rules-section"); rules.id = "rulesSection"; rules.setAttribute("aria-labelledby", "rulesTitle"); root.append(rules); rulesSignature = "";
@@ -948,7 +980,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const url = make("div", "route-url mono"), comment = make("div", "route-comment"), stats = make("dl", "stats"), metrics = {};
     [["probe", "探针延迟"], ["request", "请求延迟"], ["ok", "成功"], ["failed", "失败"], ["out", "换出"], ["backup", "备用选中"]].forEach(([k, text]) => { const wrap = make("div"), v = make("dd", null, "—"); wrap.append(make("dt", null, text), v); stats.append(wrap); metrics[k] = v; });
     const bottom = make("div", "route-bottom"), result = make("span", "result"); result.setAttribute("role", "status");
-    const test = button("测试", null, () => routeAction("probe", g.name, u.name), "测试 " + u.name), toggle = button("临时暂停", null, () => routeAction("toggle", g.name, u.name)); toggle.title = "仅影响运行时（临时暂停 / 恢复使用）";
+    const test = button("测试", null, () => routeAction("probe", g.name, u.name), "测试 " + u.name), toggle = button("临时暂停", null, () => routeAction("toggle", g.name, u.name, toggle.shownEnabled)); toggle.shownEnabled = true; toggle.title = "仅影响运行时（临时暂停 / 恢复使用）";
     const edit = button("编辑", "quiet", () => openEditor("route", g.name, u.name), "编辑线路 " + u.name), order = make("div", "order");
     const up = iconButton("up", "上移 " + u.name, () => reorder(g.name, u.name, -1)), down = iconButton("down", "下移 " + u.name, () => reorder(g.name, u.name, 1)), del = iconButton("trash", "删除线路 " + u.name, () => confirmDelete("route", g.name, u.name));
     order.append(up, down, del); bottom.append(test, toggle, edit, result, order);
@@ -1102,6 +1134,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       r.result.className = "result " + (fresh ? state.style || "" : "stale"); r.result.title = state.at ? dateTime(state.at) + (fresh ? "" : " · 结果已过时，以卡片下方的最近探针为准") : "";
       const cfgOn = isConfigEnabled(u), runOn = effectiveEnabled(u);
       r.toggle.disabled = !connected || mutationBusy || !!state.busy;
+      r.toggle.shownEnabled = u.enabled !== false;
       r.toggle.textContent = state.busy === "toggle" ? "更新中" : !cfgOn ? "编辑启用设置" : runOn ? "临时暂停" : "恢复使用";
       r.toggle.setAttribute("aria-label", (r.toggle.textContent === "更新中" ? "更新 " : r.toggle.textContent + " ") + u.name);
       r.toggle.title = !cfgOn ? "此线路在配置中已禁用，临时恢复无效；点击打开编辑启用设置" : runOn ? "临时暂停：不写配置文件。" + pauseExpiryText(u) : (typeof u.configured_enabled === "boolean" ? "恢复使用：解除本次临时暂停" : "恢复使用（当前后台未区分配置禁用与运行时停用；若仍不生效，请点击「编辑」检查启用设置）");
@@ -1119,24 +1152,58 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       const inf = lastStatus?.inflight; if (inf && typeof inf.per_group?.[g.name] === "number") { const el = make("span", "inflight"); el.append("在途 ", make("b", null, String(inf.per_group[g.name])), " / " + inf.per_group_limit); el.title = "正在缓冲或转发的请求；等待并发名额的不计入。上限为每服务的 buffer.max_concurrent"; metricsEl.append(el); }
       if (Array.isArray(g.request_buckets)) { const t = make("span", "metric-trend"), sp = spark(g.request_buckets, 30, "近 30 分钟"); t.append("近 30 分钟", sp.el); metricsEl.append(t); }
     }
-    renderRules(g); renderFlow(g,serviceStats);
-    if (!ups.length) root.append(make("div", "empty", "还没有线路，添加一条后即可转发请求。"));
+    const onb = $("qsOnboarding");
+    if (onb) {
+      const showOnb = onboardingService === g.name;
+      onb.hidden = !showOnb;
+      const sig = JSON.stringify([showOnb, serviceStats?.total ?? 0, g.upstreams?.map(u => [u.name, u.class, hasTime(u.last_probe_at)]).length, ups.length, Math.floor(Date.now() / 15e3)]);
+      if (showOnb && onb.dataset.sig !== sig) {
+        onb.dataset.sig = sig; onb.replaceChildren();
+        const head = make("div", "service-info"), copyB = button("复制客户端地址", "primary small", async () => {
+          const text = "http://" + (currentGroup()?.listen || g.listen);
+          try { await navigator.clipboard.writeText(text); notice("已复制客户端地址：" + text); copyB.textContent = "已复制客户端地址"; setTimeout(() => { copyB.textContent = "复制客户端地址"; }, 1800); }
+          catch (_) { notice("复制失败，请手动复制：" + text, true); }
+        });
+        head.append(make("b", null, "本机地址已生成：" + "http://" + g.listen), copyB, button("知道了", "quiet small", () => { onboardingService = null; onb.hidden = true; }));
+        onb.append(head);
+        const anyProbed = ups.some(u => hasTime(u.last_probe_at));
+        onb.append(make("p", null, anyProbed ? `线路检查已有结果（线路检查与工具请求分开统计） · 下一步：把上面复制的本机地址填进工具，替换原来的服务地址。` : "线路检查：等待首次检查（后台检查与工具请求分开统计）。下一步：把上面复制的本机地址填进工具，替换原来的服务地址。"));
+        const total = serviceStats?.total || 0;
+        onb.append(make("p", null, total > 0 ? `此入口收到请求：本次运行已收到 ${total} 次请求（首次收到后仍不能据此判断是哪一个具体工具）。` : "还没收到工具请求：请在工具里发送一条测试消息；手动点「测试」只探测线路，不算工具接入。"));
+      }
+    }
+    // Zero-route services: hide UA rules & empty flow graph (feature intact once routes exist).
+    const rulesEl = $("rulesSection"), flowEl = $("flowSection");
+    if (rulesEl) rulesEl.hidden = !ups.length;
+    if (flowEl) flowEl.hidden = !ups.length;
+    if (ups.length) { renderRules(g); renderFlow(g,serviceStats); }
+    if (!ups.length) root.append(make("div", "empty", "还没有线路：添加第一条线路后才能转发请求。"));
   }
   function openEnabledEditor(group, name) {
     if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再编辑启用设置。", true); return; }
     openEditor("route", group, name, true);
   }
-  async function routeAction(type, group, name) {
+  async function routeAction(type, group, name, renderedEnabled) {
     const k = key(group, name); if (actions.get(k)?.busy || mutationBusy) return;
     const u = groups().find(g => g.name === group)?.upstreams?.find(u => u.name === name); if (!u) return;
     if (type === "toggle") {
+      // Bind intent to the state shown on the clicked button, never to a newer poll's u.enabled.
+      const shownEnabled = typeof renderedEnabled === "boolean" ? renderedEnabled : u.enabled !== false;
+      const intentNext = !shownEnabled;
+      const actionRev = statusRevision(), actionUrl = u.url;
       if (!isConfigEnabled(u)) {
         actions.set(k, { type: "toggle", at: Date.now(), text: "此线路由配置禁用，临时恢复无效；请在编辑中启用并保存配置", style: "warn" });
         openEnabledEditor(group, name);
         return;
       }
-      if (u.enabled !== false) {
-        // Warn if this is the last candidate that can accept new traffic (by eligibility, not green count).
+      if (!actionRev) { actions.set(k, { type: "toggle", at: Date.now(), text: "当前显示的状态缺少版本标识，已取消操作，请刷新后再试", style: "warn" }); return; }
+      // If a newer poll already shows the exact target state for our intended direction,
+      // don't send a stale/duplicate toggle (which on flipped intent could resume a paused line).
+      if (u.enabled === intentNext) {
+        actions.set(k, { type: "toggle", at: Date.now(), text: intentNext ? "已处于恢复使用状态（已刷新最新状态）" : "已处于临时暂停状态（已刷新最新状态）", style: "" });
+        renderDetail(); return;
+      }
+      if (!intentNext) {
         const ups = groups().find(g => g.name === group)?.upstreams || [];
         const others = ups.filter(x => x.name !== name && effectiveEnabled(x));
         if (!others.length) {
@@ -1144,12 +1211,12 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
             title: `临时暂停「${name}」？`,
             copy: "此服务将无法接收新转发请求",
             okText: "临时暂停", danger: false,
-            onOk: () => doToggle(group, name, false)
+            onOk: () => doToggle(group, name, false, actionRev, actionUrl)
           });
           return;
         }
       }
-      return doToggle(group, name, !u.enabled);
+      return doToggle(group, name, intentNext, actionRev, actionUrl);
     }
     actions.set(k, { busy: type, text: "正在探测…" }); renderDetail();
     try {
@@ -1159,11 +1226,16 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     } catch (e) { actions.set(k, { type, at: Date.now(), text: e.message, style: "bad" }); }
     await poll(); renderDetail();
   }
-  async function doToggle(group, name, next) {
-    const k = key(group, name);
+  async function doToggle(group, name, next, expectedRev, expectedUrl) {
+    const k = key(group, name), rev = expectedRev || statusRevision();
+    const curUp = groups().find(g => g.name === group)?.upstreams?.find(u => u.name === name);
+    if (!rev) { actions.set(k, { type: "toggle", at: Date.now(), text: "当前状态缺少版本标识，未执行暂停/恢复", style: "warn" }); renderDetail(); return; }
+    if (expectedUrl !== undefined && curUp && curUp.url !== expectedUrl) {
+      actions.set(k, { type: "toggle", at: Date.now(), text: "线路目标在确认前已改变，本次暂停/恢复未执行，请核对最新状态后再操作", style: "warn" }); renderDetail(); return;
+    }
     actions.set(k, { busy: "toggle", text: "正在更新运行时…" }); renderDetail();
     try {
-      const d = await api(`/toggle?group=${encodeURIComponent(group)}&upstream=${encodeURIComponent(name)}&enabled=` + next, { method: "POST", revision: viewRevision() || undefined });
+      const d = await api(`/toggle?group=${encodeURIComponent(group)}&upstream=${encodeURIComponent(name)}&enabled=` + next, { method: "POST", revision: rev });
       if (next && d?.enabled === false) {
         actions.set(k, { type: "toggle", at: Date.now(), text: "未能恢复：此线路在配置中仍被禁用，请在编辑中启用并保存", style: "warn" });
       } else {
@@ -1218,6 +1290,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     ctx = ctx || {};
     conflictContext = { ctx };
     $("conflictRetryBtn").hidden = !(ctx.type === "service_order" || ctx.type === "reorder");
+    if (!$("conflictRetryBtn").hidden) $("conflictRetryBtn").textContent = "放弃本次旧顺序并读取最新";
     $("conflictTitle").textContent = err?.status === 428 ? "当前后台不支持安全提交" : "另一窗口改过配置";
     $("conflictCopy").textContent = err?.status === 428
       ? "当前后台缺少安全提交所需的版本核对（或后台版本过旧）。你的草稿或操作没有被提交，草稿已保留。请升级后台后重试。"
@@ -1232,29 +1305,72 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   $("conflictRetryBtn").onclick = async () => {
     if (!conflictContext?.ctx) return;
     const ctx = conflictContext.ctx; $("conflictDialog").close();
-    try {
-      if (ctx.type === "service_order") await saveServiceOrder(ctx.payload, { revision: null });
-      else if (ctx.type === "reorder") await reorder(ctx.group, ctx.name, ctx.direction);
-    } catch (e) { notice("重试未完成：" + e.message, true); }
+    // Never resend the stale order list under a fresh ticket. Drop staged order,
+    // read the current state from the backend, and ask the user to re-order on fresh data.
+    stagedOrder = null; dragSnapshot = null;
+    if (ctx.type === "reorder" || ctx.type === "service_order") {
+      notice("已放弃过期的排序，正在读取最新配置顺序；请在最新列表上重新调整后再保存。");
+      await poll();
+      renderServices(); renderDetail();
+    }
   };
   $("conflictDialog").addEventListener("cancel", () => {});
+  // Redact header maps, credentials and URL secrets so diff view never leaks tokens or custom header markers.
+  function redactYamlForView(text) {
+    let inHeaders = false, headerIndent = 0;
+    return String(text || "").split("\n").map(line => {
+      const indent = (line.match(/^\s*/) || [""])[0].length;
+      const t = line.trim();
+      if (inHeaders) {
+        if (!t || t.startsWith("#")) return "";
+        if (indent > headerIndent || /^-\s/.test(t) && indent >= headerIndent) return indent + "  " + t.replace(/^(.*?:\s*).*$/, "$1[已隐藏]");
+        inHeaders = false;
+      }
+      if (/^(?:[a-zA-Z0-9_-]*headers|[a-zA-Z0-9_-]*Headers)\s*:\s*$/.test(t)) { inHeaders = true; headerIndent = indent; return line + "（键值已隐藏）"; }
+      if (/(?:authorization|token|password|passwd|secret|api[_-]?key|cookie|private[_-]?key)\s*:/i.test(t)) return line.replace(/(:\s*).*$/, "$1[已隐藏]");
+      return line.replace(/(https?:\/\/)[^@\s/]+@/gi, "$1[凭据已隐藏]@").replace(/\?[^\s"']*/g, "?[查询已隐藏]");
+    }).filter(Boolean);
+  }
   $("conflictDiffBtn").onclick = async () => {
     const btn = $("conflictDiffBtn"); btn.disabled = true;
     try {
-      const cur = await api("/config"); // read-only: never updates cfgRevision of the draft
       const ctx = JSON.parse($("conflictDialog").dataset.ctx || "{}");
-      const draftText = ctx.type === "yaml" || cfgDirty ? $("cfgtext").value : (ctx.payload ? JSON.stringify(ctx.payload, null, 2) : String(ctx.label || "本次操作"));
-      const lines = diffLines(cur.yaml || "", draftText);
       const el = $("conflictDiff"); el.hidden = false;
-      el.textContent = `对照说明：以下来自当前磁盘 YAML 与「${ctx.type === "yaml" || cfgDirty ? "你的 YAML 草稿" : "你的待提交内容"}」的对比，仅作参考（草稿基于旧基线）。\n\n` + (lines.length ? lines.slice(0, 500).join("\n") : "未发现文本差异（可能仅版本号变化）");
-    } catch (e) { $("conflictDiff").hidden = false; $("conflictDiff").textContent = "读取当前配置失败：" + e.message; }
+      if (ctx.type === "service_order" || ctx.type === "reorder" || ctx.type === "generic" || ctx.type === "editor" || ctx.type === "delete") {
+        // Non-YAML operations NEVER read raw /config YAML (which may contain secret header values).
+        await poll();
+        const stGroups = lastStatus?.groups || [];
+        const lines = [];
+        if (ctx.type === "service_order" || ctx.type === "generic") {
+          lines.push("仅显示服务名与顺序（不显示 YAML、请求头或密钥内容）：");
+          if (ctx.payload?.service_order) lines.push("本次原本想保存的顺序：" + ctx.payload.service_order.join(" → "));
+          lines.push("当前运行中的服务顺序：" + stGroups.map(g => g.name).join(" → "));
+          lines.push("服务间差异以各服务名称/顺序为准；不会展示配置中的请求头或凭据。");
+        } else if (ctx.type === "reorder") {
+          lines.push(`服务「${ctx.group || ""}」线路排序冲突：`);
+          const g = stGroups.find(x => x.name === ctx.group);
+          lines.push("当前最新线路顺序：" + (g ? (g.upstreams || []).map(u => u.name).join(" → ") : "（服务已不存在）"));
+          lines.push("请在最新顺序上重新点击上下移。");
+        } else {
+          lines.push("当前服务/线路概要（仅名称、监听与线路名，不展示请求头或正文）：");
+          stGroups.forEach(g => lines.push(`${g.name} (${g.listen})：${(g.upstreams || []).map(u => u.name).join("、") || "无线路"}`));
+        }
+        el.textContent = lines.join("\n");
+        return;
+      }
+      // YAML draft review: user compares their own draft text with baseline already in memory, redacted.
+      const draftText = cfgDirty || ctx.type === "yaml" ? $("cfgtext").value : "";
+      const before = redactYamlForView(cfgBaseline || ""), after = redactYamlForView(draftText);
+      const lines = diffLines(before.join("\n"), after.join("\n"));
+      el.textContent = "仅对比你本次编辑前后的草稿（请求头值、凭据与查询串已隐藏；不回读磁盘明文配置）：\n\n" + (lines.length ? lines.slice(0, 300).join("\n") : "你的草稿相对读取时未变化");
+    } catch (e) { $("conflictDiff").hidden = false; $("conflictDiff").textContent = "读取当前状态失败：" + e.message; }
     finally { btn.disabled = false; }
   };
   async function reorder(group, name, direction) {
     if (mutationBusy || cfgBusy) return;
     if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再调整顺序。", true); return; }
-    const rev = viewRevision();
-    if (!rev) { notice("当前内核版本过旧，暂不支持安全调整顺序，请先升级后台。", true); return; }
+    const rev = statusRevision();
+    if (!rev) { notice("当前显示的服务列表缺少版本标识，已取消调序；请等下一轮完整刷新后再试。", true); return; }
     if ([...actions.values()].some(a => a.busy)) return;
     const list = [...(groups().find(g => g.name === group)?.upstreams || [])], i = list.findIndex(u => u.name === name), j = i + direction;
     if (i < 0 || j < 0 || j >= list.length) return;
@@ -1367,8 +1483,8 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   async function saveServiceOrder(payload, snapshot) {
     if (mutationBusy || cfgBusy) return;
     if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再保存服务顺序。", true); return; }
-    const rev = (snapshot && snapshot.revision) || viewRevision();
-    if (!rev) { notice("当前内核版本过旧，暂不支持安全保存服务顺序，请先升级后台。", true); return; }
+    const rev = (snapshot && snapshot.revision) || statusRevision();
+    if (!rev) { notice("当前显示的服务顺序缺少版本标识，未保存排序；请刷新后重新调整。", true); return; }
     mutationBusy = true; renderServices();
     try {
       await json("/ui/order", "PUT", Object.assign({ sort_mode: "manual" }, payload), rev);
@@ -1418,26 +1534,32 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     // hover state and dot animations survive polls.
     if (detailName !== "__dashboard") { parkSettings(); host.replaceChildren(dashMain); cards = new Map(); }
     const root = dashMain; detailName = "__dashboard"; root.dataset.signature = signature; root.replaceChildren(); $("breadcrumb").textContent = "全局仪表盘";
-    const heading = make("div", "dashboard-heading"), select = make("select"); select.id = "serviceSort"; select.setAttribute("aria-label", "服务排序");
+    const heading = make("div", "dashboard-heading"); heading.append(make("h1", null, "全局仪表盘")); root.append(heading);
+    if (!groups().length) {
+      dashFlow?.section.remove();
+      const empty = make("div", "empty flow-empty");
+      empty.append(make("h2", null, "接入第一个服务"), make("p", null, "先填你现在用的地址，再把生成的本机地址填回工具。"), button("添加服务", "primary", () => openQuickService()), button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)));
+      root.append(empty); return;
+    }
+    const selRow = make("div", "dashboard-summary"), select = make("select"); select.id = "serviceSort"; select.setAttribute("aria-label", "服务排序");
     [["config","配置顺序"],["recent","最近调用"],["volume","请求量"]].forEach(([value,text]) => { const o = make("option", null, text); o.value = value; select.append(o); }); select.value = panelSort; select.disabled = !connected || mutationBusy;
     select.title = "三种查看排序都只影响当前浏览器，不写配置文件";
     select.onchange = () => { panelSort=select.value;preferences.write("sort",panelSort); renderServices(); renderDashboard(); };
-    heading.append(make("h1", null, "全局仪表盘"), make("span", "spacer"), make("label", "muted", "服务排序（仅本浏览器）"), select);
+    heading.append(make("span", "spacer"), make("label", "muted", "服务排序（仅本浏览器）"), select);
     const writeSort = button("调整共享顺序", "quiet small", () => {
       if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再保存服务顺序。", true); return; }
       confirmDialog({
         title: "手动调整共享服务顺序",
         copy: "其他使用配置顺序的窗口也会按此排列。平时切换「配置顺序 / 最近调用 / 请求量」只看当前浏览器，不会写配置。",
         okText: "开始调整", danger: false,
-        onOk: async () => { panelSort = "config"; preferences.write("sort", "config"); renderServices(); renderDashboard(); notice("已切到配置顺序；用卡片或侧栏调整顺序后，点顶部「保存服务顺序」写入共享配置"); }
+        onOk: async () => { panelSort = "config"; preferences.write("sort", "config"); renderServices(); renderDashboard(); notice("已切到配置顺序；用卡片或侧栏调整顺序后，点顶部「保存服务顺序」生效"); }
       });
     });
     writeSort.id = "editSharedOrder"; writeSort.disabled = !canWriteConfig() || mutationBusy;
-    heading.append(writeSort); root.append(heading);
+    heading.append(writeSort);
     syncStagedBar();
     const summary = make("div", "dashboard-summary"), figure = (n, unit) => { const e = make("span"); e.append(make("b", null, n), " " + unit); return e; };
-    summary.append(figure(lastStats?.service_count ?? groups().length, "个服务"), figure(lastStats?.line_count ?? 0, "条线路"), figure(lastStats?.event_count ?? 0, "条保留事件"), make("span", null, "计数为本次进程累计 · 不存储请求内容")); root.append(summary);
-    if (!groups().length) { dashFlow?.section.remove(); const empty = make("div", "empty"); empty.append(make("h2", null, "添加你的第一个服务"), button("+ 添加服务", "primary", () => openEditor("service"))); root.append(empty); return; }
+    summary.append(figure(lastStats?.service_count ?? groups().length, "个服务"), figure(lastStats?.line_count ?? 0, "条线路"), figure(lastStats?.event_count ?? 0, "条保留事件"), make("span", null, "计数为本次进程累计")); root.append(summary);
     renderAttention(root);
     const grid = make("div", "dashboard-grid"); root.append(grid);
     groups().forEach((g, i) => {
@@ -2008,6 +2130,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   // mutually exclusive so the page stays short; the choice is a browser preference.
   let dashFlow = null;
   function renderDashFlows(root) {
+    if (!groups().length) { dashFlow?.section.remove(); return; }
     if (!dashFlow) {
       const section = make("section", "dash-flow-section"), heading = make("div", "section-heading"), title = make("h2"), caption = make("span", "caption"), seg = make("div", "segmented"), body = make("div");
       title.id = "dashFlowTitle"; section.setAttribute("aria-labelledby", title.id); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "流向视图");
@@ -2239,6 +2362,376 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     el.setAttribute("role", "img"); el.setAttribute("aria-label", `${label}：请求 ${ok + bad} 次，失败 ${bad}`); el.title = `${label}每分钟请求 · 共 ${ok + bad} 次 · 失败 ${bad}\n蓝 = 成功，红 = 失败；按完成时间计，重启清零`;
     return { el, ok, bad };
   }
+  // ---------- Path validation & segments-mode preview (mirrors backend path_mode.go) ----------
+  // Upstream URLs in segments mode must not carry credentials, query or fragment.
+  const GO_HEX = "0123456789ABCDEF";
+  // Conservative ASCII-only path escape per Go net/url encodePath. Only valid standard escapes
+  // and RFC path characters pass through unchanged; anything else is rejected up front by callers.
+  function goEscapeSegmentChar(byte) {
+    const ch = String.fromCharCode(byte);
+    if ((byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)) return ch;
+    if ("-_.~$&+,:=@*".includes(ch)) return ch;
+    return "%" + GO_HEX[byte >> 4] + GO_HEX[byte & 15];
+  }
+  function goEscapePathBytes(bytes) {
+    let out = "";
+    for (const b of bytes) out += b === 47 ? "/" : goEscapeSegmentChar(b);
+    return out;
+  }
+  // Parse ASCII-only escaped path. Non-ASCII or malformed '%' returns ok:false (callers refuse rather than rewrite).
+  function goParseRawPath(rawPath) {
+    if (typeof rawPath !== "string") return { ok: false, error: "bad" };
+    for (let i = 0; i < rawPath.length; i++) {
+      const c = rawPath.charCodeAt(i);
+      if (c < 32 || c > 126) return { ok: false, error: "non-ascii" };
+    }
+    const pathBytes = [];
+    for (let i = 0; i < rawPath.length; i++) {
+      if (rawPath[i] === "%") {
+        const hex = rawPath.slice(i + 1, i + 3);
+        if (!/^[0-9A-Fa-f]{2}$/.test(hex)) return { ok: false, error: "bad-escape" };
+        pathBytes.push(parseInt(hex, 16)); i += 2;
+      } else pathBytes.push(rawPath.charCodeAt(i));
+    }
+    const escapedDefault = goEscapePathBytes(pathBytes);
+    if (rawPath === escapedDefault) return { ok: true, escaped: escapedDefault };
+    // RawPath is non-empty; Go EscapedPath uses it iff it is a valid encoding of pathBytes.
+    for (let i = 0; i < rawPath.length; i++) {
+      const ch = rawPath[i];
+      if (ch === "%") { i += 2; continue; }
+      if (ch !== "/" && !/[A-Za-z0-9]/.test(ch) && !"-_.~$&+,:=@*".includes(ch)) return { ok: true, escaped: escapedDefault };
+    }
+    return { ok: true, escaped: rawPath };
+  }
+  function hasDotSegment(rawPath) {
+    return rawPath.split("/").some(seg => {
+      if (seg === "." || seg === "..") return true;
+      // Also catch percent-encoded dot (%2e / %2E or combinations like %2e.) that Go PathUnescape would turn into a dot segment.
+      if (!/%/i.test(seg)) return false;
+      try { const d = decodeURIComponent(seg); return d === "." || d === ".."; } catch (_) { return true; }
+    });
+  }
+
+  function validateUpstreamUrl(raw, opts = {}) {
+    const text = String(raw || "").trim();
+    if (!text) return { ok: false, error: opts.emptyLabel || "请填写原服务地址" };
+    if (!/^https?:\/\//i.test(text)) return { ok: false, error: "地址格式不正确，请填写以 http:// 或 https:// 开头的完整地址" };
+    // Reject backslashes/control chars/whitespace up front so WHATWG URL never normalizes them silently.
+    if (/[\\\x00-\x20\x7f]/.test(text)) return { ok: false, error: "地址不能包含空格、换行或反斜杠；如有特殊字符请使用百分号编码" };
+    // Reject '?' or '#' anywhere in raw string (query/fragment or bare '?' / '#' are never silently dropped).
+    if (text.includes("?")) return { ok: false, error: "URL 不能包含查询串（?...）。客户端请求带的查询参数会自动原样透传" };
+    if (text.includes("#")) return { ok: false, error: "URL 不能包含片段（#...），请只保留协议、主机和路径" };
+    // Use browser's standard URL parser ONLY for authority & scheme validation (keeps valid IPv6 / IPv4 / hostnames).
+    let u;
+    try { u = new URL(text); } catch (_) { return { ok: false, error: "地址格式不正确，请填写以 http:// 或 https:// 开头的地址" }; }
+    if (u.protocol !== "http:" && u.protocol !== "https:") return { ok: false, error: "只支持 http:// 或 https:// 地址" };
+    if (!u.hostname || u.username || u.password) {
+      if (u.username || u.password || text.slice(text.indexOf("://") + 3).split("/")[0].includes("@")) return { ok: false, error: "URL 不能包含用户名或密码等凭据；请在工具自身的认证配置里填写密钥" };
+      return { ok: false, error: "地址缺少主机名" };
+    }
+    if (u.port && (+u.port < 1 || +u.port > 65535)) return { ok: false, error: "端口必须在 1–65535 之间" };
+    // Check raw authority segment (between '://' and first '/') for '@' (userinfo) and non-ASCII (IDN punycode rewrite).
+    const afterScheme = text.slice(text.indexOf("://") + 3);
+    const slashIdx = afterScheme.indexOf("/");
+    const rawAuth = slashIdx < 0 ? afterScheme : afterScheme.slice(0, slashIdx);
+    if (rawAuth.includes("@")) return { ok: false, error: "URL 不能包含用户名或密码等凭据；请在工具自身的认证配置里填写密钥" };
+    if (/[^\x21-\x7e]/.test(rawAuth)) return { ok: false, error: "主机名请使用 ASCII 域名或 IP 地址（不支持未编码的特殊字符）" };
+    const rawPath = slashIdx < 0 ? "" : afterScheme.slice(slashIdx);
+    if (/\\|%5c/i.test(rawPath)) return { ok: false, error: "路径中不能包含反斜杠（含 %5C 编码反斜杠），请改用普通 / 分隔路径" };
+    if (hasDotSegment(rawPath) || /%2e/i.test(rawPath)) return { ok: false, error: "路径中不能包含 . 或 .. 段（含编码形式），请填写明确的完整路径，避免规范化后落点不同" };
+    const gp = goParseRawPath(rawPath);
+    if (!gp.ok) return { ok: false, error: "路径包含不正确的百分号编码（% 后需两位十六进制），或非 ASCII 字符。请把中文等特殊字符写成百分号编码（如 %E4%B8%AD）" };
+    if (rawPath !== "" && gp.escaped !== rawPath) return { ok: false, error: "路径混用了无需编码字符的转义或特殊编码，无法精确预览；请使用标准路径或编码字符（如 %2F 保持原样）" };
+    return { ok: true, origin: u.protocol + "//" + u.host, pathname: gp.escaped, url: u };
+  }
+  // Strip complete path segments only (splits on literal '/', never on %2F; /v1 does NOT strip /v10).
+  // Mirrors backend strings.TrimSuffix(prefix, "/"): removes at most ONE trailing slash.
+  function stripPathSegmentsClient(rawPath, prefix) {
+    let pref = String(prefix || "");
+    if (pref.endsWith("/")) pref = pref.slice(0, -1);
+    if (!pref) return rawPath.startsWith("/") ? rawPath : "/" + rawPath;
+    const want = pref.slice(1).split("/").map(seg => { try { return decodeURIComponent(seg); } catch (_) { return seg; } });
+    let rest = rawPath;
+    for (const w of want) {
+      if (!rest.startsWith("/")) return rawPath;
+      const body = rest.slice(1), cut = body.indexOf("/");
+      const seg = cut < 0 ? body : body.slice(0, cut);
+      let decoded; try { decoded = decodeURIComponent(seg); } catch (_) { return rawPath; }
+      if (decoded !== w) return rawPath;
+      rest = cut < 0 ? "" : "/" + body.slice(cut + 1);
+    }
+    return rest === "" ? "/" : rest;
+  }
+  function validStripPrefix(strip) {
+    if (!strip.startsWith("/") || strip.includes("#") || strip.includes("?") || /[\\\s]/.test(strip)) return false;
+    const gp = goParseRawPath(strip);
+    return gp.ok && gp.escaped === strip && !hasDotSegment(strip) && !/%2e|%5c/i.test(strip);
+  }
+  function previewErrorText(kind) {
+    if (kind === "hash") return "（示例路径不能含 # 片段，浏览器/工具不会把片段发给服务器，预览无法代表实际请求）";
+    if (kind === "query") return "（示例路径含多个 ? 或非法查询形式，请只保留一个简单的 ?query 再预览）";
+    return "（示例路径含空格、反斜杠、未编码中文或 . / .. 段，无法精确预览；请填写明确的 ASCII 路径如 /v1/messages）";
+  }
+  // Exact segments-mode join for our validated conservative input subset:
+  // baseEscaped has no trailing-slash ambiguity (one trailing '/' removed via TrimSuffix), incoming
+  // is validated ASCII escaped path. Never sends network requests.
+  function previewTargetPath(mode, baseEscapedPath, stripPrefix, incomingPath) {
+    const inc = String(incomingPath || "").trim();
+    if (inc.includes("#")) return previewErrorText("hash");
+    if (inc && (containsAsciiBackslash(inc) || /[\x00-\x20\x7f]/.test(inc) || /[^\x00-\x7f]/.test(inc))) return previewErrorText("path");
+    let cleanInc = inc || "/";
+    if (!cleanInc.startsWith("/")) cleanInc = "/" + cleanInc;
+    const firstQ = cleanInc.indexOf("?");
+    if (firstQ >= 0 && cleanInc.slice(firstQ + 1).includes("?")) return previewErrorText("query");
+    const incPath = firstQ >= 0 ? cleanInc.slice(0, firstQ) : cleanInc, incQuery = firstQ >= 0 ? cleanInc.slice(firstQ) : "";
+    if (hasDotSegment(incPath) || /%2e|%5c/i.test(incPath)) return previewErrorText("path");
+    const ip = goParseRawPath(incPath);
+    if (!ip.ok || ip.escaped !== incPath) return previewErrorText("path");
+    const bp = String(baseEscapedPath || "");
+    if (mode === "segments") {
+      let pref = String(stripPrefix || "");
+      if (pref.endsWith("/")) pref = pref.slice(0, -1);
+      const rest = stripPathSegmentsClient(ip.escaped || "/", pref);
+      // Mirror Go: strings.TrimSuffix(baseEscapedPath(), "/") + rest (removes exactly ONE trailing '/')
+      const raw = (bp.endsWith("/") ? bp.slice(0, -1) : bp) + (rest.startsWith("/") ? rest : "/" + rest);
+      return (raw || "/") + incQuery;
+    }
+    let legacy = String(stripPrefix || "");
+    if (legacy.endsWith("/")) legacy = legacy.slice(0, -1);
+    let p = ip.escaped || "/";
+    if (legacy && p.startsWith(legacy)) { p = p.slice(legacy.length); if (!p) p = "/"; }
+    return (((bp.endsWith("/") ? bp.slice(0, -1) : bp) + p) || "/") + incQuery;
+  }
+  function containsAsciiBackslash(s0) { return String(s0).includes("\\"); }
+
+  function hasTrailingV1Segment(pathname) { return /(?:^|\/)v1$/.test(pathname.replace(/\/+$/, "")); }
+  function sampleStartsV1(rawSample) { const p = String(rawSample || "").split("?")[0]; return p === "/v1" || p.startsWith("/v1/"); }
+
+  function usedListenPorts() {
+    const used = new Set();
+    (lastStatus?.groups || []).forEach(g => { const m = /:(\d+)\s*$/.exec(String(g.listen || "")); if (m) used.add(Number(m[1])); });
+    (configSnapshot.groups || []).forEach(g => { const m = /:(\d+)\s*$/.exec(String(g.listen || "")); if (m) used.add(Number(m[1])); });
+    const adminP = Number(location.port || 8766); if (adminP > 0) used.add(adminP);
+    const lp = adminPortFromSettings(); if (lp) used.add(lp);
+    return used;
+  }
+  function adminPortFromSettings() {
+    const m = /:(\d+)\s*$/.exec(String(adminListenCache || "")); return m ? Number(m[1]) : null;
+  }
+  let adminListenCache = "";
+  async function refreshAdminListen() {
+    try { const s = await api("/settings"); const listen = s?.settings?.admin?.listen || atPath(s?.settings || {}, "admin.listen"); if (typeof listen === "string") adminListenCache = listen; } catch (_) {}
+  }
+  // Suggest a complete loopback listen port avoiding existing group ports and admin port.
+  function suggestListenPort(seedName, avoid = usedListenPorts(), start) {
+    const avoidSet = avoid instanceof Set ? avoid : new Set(avoid);
+    let base = Number(start);
+    if (!Number.isInteger(base) || base < 1024 || base > 65535) {
+      let h = 0; const s0 = String(seedName || "service"); for (let i = 0; i < s0.length; i++) h = (h * 31 + s0.charCodeAt(i)) >>> 0;
+      base = 18000 + (h % 2000);
+    }
+    for (let i = 0; i < 5000; i++) {
+      const p = 1024 + ((base - 1024 + i) % 64512);
+      if (!avoidSet.has(p)) return p;
+    }
+    return null;
+  }
+  function sanitizeServiceName(raw) {
+    const cleaned = String(raw || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "").replace(/-+/g, "-");
+    return cleaned || "service";
+  }
+  function suggestServiceName(mainUrl, takenNames) {
+    let host = ""; try { host = new URL(mainUrl).hostname || ""; } catch (_) {}
+    host = host.replace(/^\[|\]$/g, "").replace(/\.nip\.io$|\.sslip\.io$/i, "");
+    const labels = host.split(".").filter(Boolean);
+    // For names like api.example.com or foo.bar.example.com pick a meaningful registrable-ish label.
+    let base = labels.length >= 3 && !/^\d+$/.test(labels[labels.length - 1]) ? labels[labels.length - 2] : (labels[0] || "service");
+    if (["com", "org", "net", "cn", "io", "dev", "ai"].includes(base) && labels.length > 1) base = labels[0];
+    base = sanitizeServiceName(base);
+    const taken = new Set((takenNames || groups().map(g => g.name)).map(n => String(n).toLowerCase()));
+    if (!taken.has(base)) return base;
+    for (let i = 2; i < 1000; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
+    return base + "-" + Date.now().toString(36).slice(-4);
+  }
+
+  // ---------- Quick create service (one atomic POST with upstreams + path_mode:'segments') ----------
+  let quickState = null, onboardingService = null;
+  function qsInitial() { return quickState ? { name: $("qsName").value, listenPort: $("qsPort").value, main: $("qsMainUrl").value, backup: $("qsBackupUrl").value, strip: $("qsStripPrefix").value, sample: $("qsSamplePath").value } : null; }
+  function qsDirty() { return !!quickState?.initial && JSON.stringify(qsInitial()) !== JSON.stringify(quickState.initial); }
+  function qsSetError(id, msg) {
+    const el = $("err-" + id); if (el) { el.textContent = msg || ""; el.hidden = !msg; }
+    const input = $(id); if (input) { if (msg) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid"); }
+  }
+  function qsClearErrors() { ["qsMainUrl", "qsBackupUrl", "qsName", "qsPort", "qsStripPrefix"].forEach(id => qsSetError(id, "")); $("qsError").hidden = true; $("qsError").textContent = ""; }
+  function routeDuplicateRisk(urlInfo, strip, samplePath) {
+    if (!urlInfo?.ok || strip) return false;
+    return hasTrailingV1Segment(urlInfo.pathname) && sampleStartsV1(samplePath);
+  }
+  function updateQuickPreview() {
+    if (!$("qsMainUrl")) return;
+    const mainRaw = $("qsMainUrl").value, backupRaw = $("qsBackupUrl").value, strip = $("qsStripPrefix").value.trim(), sample = $("qsSamplePath").value;
+    const port = $("qsPort").value.trim();
+    $("qsPrevOrig").textContent = mainRaw.trim() || "（未填写）";
+    $("qsPrevLocal").textContent = port ? `http://127.0.0.1:${port}` : "（未填端口）";
+    const v = mainRaw.trim() ? validateUpstreamUrl(mainRaw) : null;
+    if (v?.ok) {
+      const targetRel = previewTargetPath("segments", v.pathname, strip, sample);
+      $("qsPrevTarget").textContent = targetRel.startsWith("/") ? v.origin + targetRel : targetRel;
+    } else { $("qsPrevTarget").textContent = v ? "（地址需修正后才能预览）" : "—"; }
+    const vb = backupRaw.trim() ? validateUpstreamUrl(backupRaw) : null;
+    $("qsPrevBackupLine").hidden = !backupRaw.trim();
+    if (backupRaw.trim()) { const bt = vb.ok ? previewTargetPath("segments", vb.pathname, strip, sample) : ""; $("qsPrevBackup").textContent = vb.ok && bt.startsWith("/") ? vb.origin + bt : "（备用地址需修正）"; }
+
+    // Duplicate risk is reported for the CURRENT sample path and names the specific routes at risk.
+    // Never auto-rewrite the sample path — the tool's real behaviour is unknown to the panel.
+    const atRisk = [];
+    if (routeDuplicateRisk(v, strip, sample)) atRisk.push("主线");
+    if (backupRaw.trim() && routeDuplicateRisk(vb, strip, sample)) atRisk.push("备用线路");
+    $("qsDupWarn").hidden = !atRisk.length;
+    if (atRisk.length) {
+      $("qsDupWarn").textContent = `${atRisk.join("和")}的地址末尾已带 /v1，按当前示例路径拼出了重复的 /v1。你的工具实际发哪种路径请自己对照上面的两个示例按钮确认，面板不会替你删改。`;
+    }
+    const b1 = $("qsSampleV1"), b2 = $("qsSamplePlain");
+    if (b1 && b2) {
+      b1.classList.toggle("primary", sample.trim() === "/v1/messages");
+      b2.classList.toggle("primary", sample.trim() === "/messages");
+      b1.setAttribute("aria-pressed", String(sample.trim() === "/v1/messages"));
+      b2.setAttribute("aria-pressed", String(sample.trim() === "/messages"));
+    }
+  }
+  function openQuickService() {
+    if (mutationBusy || cfgBusy || $("quickServiceDialog").open) return;
+    if (cfgDirty) { notice("请先保存或放弃 YAML 草稿，再创建服务。", true); return; }
+    if (settingsDirty()) { notice("全局设置有未保存的修改，请先保存或取消。", true); return; }
+    if (settingsView || dashboard || !selected) { settingsView = false; settingsState = null; dashboard = true; selected = groups()[0]?.name || null; renderServices(); renderDetail(); }
+    quickState = { initial: null, nameEdited: false, portEdited: false, sampleEdited: false, suggestedPort: null, busy: false };
+    qsClearErrors(); $("qsMainUrl").value = ""; $("qsBackupUrl").value = ""; $("qsName").value = ""; $("qsStripPrefix").value = ""; $("qsSamplePath").value = "/v1/messages";
+    $("qsAdvanced").open = false;
+    const used = usedListenPorts(); adminPortFromSettings();
+    const port = suggestListenPort("new-service", used);
+    $("qsPort").value = port || 18800; quickState.suggestedPort = port;
+    quickState.initial = qsInitial();
+    $("quickServiceDialog").showModal(); $("qsMainUrl").focus(); updateQuickPreview();
+    refreshAdminListen().then(() => {
+      if (!$("quickServiceDialog").open || !quickState || quickState.portEdited) return;
+      const p = suggestListenPort("new-service", usedListenPorts());
+      if (p && Number($("qsPort").value) !== p && usedListenPorts().has(Number($("qsPort").value))) { $("qsPort").value = p; quickState.suggestedPort = p; updateQuickPreview(); }
+    });
+  }
+  function closeQuickService() {
+    if (!quickState || quickState.busy) return;
+    const close = () => { $("quickServiceDialog").close(); quickState = null; $("addService").focus(); };
+    if (qsDirty()) { confirmDiscard("已填写的服务地址、端口或名称尚未创建，关闭后这些草稿将丢失。", close); return; }
+    close();
+  }
+  $("qsClose").append(icon("close"));
+  $("qsClose").onclick = closeQuickService; $("qsCancel").onclick = closeQuickService;
+  $("quickServiceDialog").addEventListener("cancel", e => { e.preventDefault(); closeQuickService(); });
+  ["qsMainUrl", "qsBackupUrl", "qsStripPrefix"].forEach(id => $(id).addEventListener("input", () => {
+    if (!quickState) return;
+    if (id === "qsMainUrl" && !quickState.nameEdited) {
+      const sname = suggestServiceName($("qsMainUrl").value, groups().map(g => g.name));
+      $("qsName").value = sname;
+    }
+
+    qsSetError(id, ""); updateQuickPreview();
+  }));
+  $("qsName").addEventListener("input", () => { if (quickState) { quickState.nameEdited = true; qsSetError("qsName", ""); } });
+  $("qsPort").addEventListener("input", () => { if (quickState) { quickState.portEdited = true; qsSetError("qsPort", ""); updateQuickPreview(); } });
+  $("qsSamplePath").addEventListener("input", updateQuickPreview);
+  $("qsSampleV1").onclick = () => { if (!quickState) return; $("qsSamplePath").value = "/v1/messages"; updateQuickPreview(); };
+  $("qsSamplePlain").onclick = () => { if (!quickState) return; $("qsSamplePath").value = "/messages"; updateQuickPreview(); };
+  $("qsPortResuggest").onclick = () => {
+    if (!quickState) return;
+    const avoid = usedListenPorts(), cur = Number($("qsPort").value);
+    avoid.add(cur); // avoid repeating the conflicting port user is looking at
+    const p = suggestListenPort($("qsName").value || "service", avoid, Number.isInteger(cur) && cur >= 1024 ? cur + 1 : undefined);
+    if (p) { $("qsPort").value = p; quickState.suggestedPort = p; quickState.portEdited = true; qsSetError("qsPort", ""); updateQuickPreview(); }
+  };
+  $("qsLegacyBtn").onclick = () => {
+    const go = () => { const nm = $("qsName")?.value || ""; closeQuickNow(); openLegacyServiceEditor(nm); };
+    const closeQuickNow = () => { $("quickServiceDialog").close(); quickState = null; };
+    if (qsDirty()) confirmDiscard("切换到「只创建本地入口」会清空当前已填内容，确定继续？", () => { closeQuickNow(); openLegacyServiceEditor(""); });
+    else go();
+  };
+  function outNameSeed() { return "entry"; }
+  function openLegacyServiceEditor() { openEditor("service", null, null, false, true); }
+
+  function bvOkGuard(raw) { return !!raw && validateUpstreamUrl(raw).ok; }
+  function urlPointsToLocalPort(urlInfo, localPort) {
+    if (!urlInfo?.ok) return false;
+    const host = String(urlInfo.url?.hostname || urlInfo.origin || "").toLowerCase().replace(/^\[|\]$/g, "");
+    const u = urlInfo.url;
+    const schemeDefault = u.protocol === "https:" ? 443 : 80;
+    const port = u.port ? Number(u.port) : schemeDefault;
+    if (port !== Number(localPort)) return false;
+    return host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) || host === "::ffff:127.0.0.1";
+  }
+  function validateQuickForm() {
+    qsClearErrors(); let ok = true, focusEl = null;
+    const fail = (id, msg) => { qsSetError(id, msg); ok = false; focusEl ||= $(id); };
+    const mainRaw = $("qsMainUrl").value.trim(), backupRaw = $("qsBackupUrl").value.trim(), name = $("qsName").value.trim(), portRaw = $("qsPort").value.trim(), strip = $("qsStripPrefix").value.trim();
+    const mv = validateUpstreamUrl(mainRaw, { emptyLabel: "请填写原服务地址" }); if (!mv.ok) fail("qsMainUrl", mv.error);
+    if (backupRaw) { const bv = validateUpstreamUrl(backupRaw, { emptyLabel: "" }); if (!bv.ok) fail("qsBackupUrl", bv.error); }
+    if (!name) fail("qsName", "请填写服务名");
+    else if (/^[.]{1,2}$/.test(name) || /[/?#\\\x00-\x1f\x7f]/.test(name)) fail("qsName", "名称不能是 . 或 ..，不能含 /、?、#、反斜杠或控制字符");
+    else if (groups().some(g => g.name === name)) fail("qsName", `已存在同名服务「${name}」，请换一个服务名`);
+    const port = Number(portRaw), avoid = usedListenPorts(), adminP = adminPortFromSettings();
+    if (!/^\d+$/.test(portRaw) || !Number.isInteger(port) || port < 1 || port > 65535) fail("qsPort", "端口必须是 1–65535 的整数");
+    else if (port < 1024) fail("qsPort", "建议使用 1024–65535 的非特权端口（例如 18000–20000）");
+    else if (avoid.has(port) || port === Number(location.port) || port === adminP) fail("qsPort", `端口 ${port} 已被现有服务或管理口占用。可点右侧「换建议端口」，草稿内容保持不变。`);
+    if (strip && (!validStripPrefix(strip))) fail("qsStripPrefix", "请以 / 开头填写路径前缀（如 /v1），不要含空格、反斜杠、# 或 . / .. 段");
+    const sampleVal = $("qsSamplePath").value.trim();
+    if (sampleVal && previewTargetPath("segments", "/", "", sampleVal).startsWith("（")) { $("qsError").textContent = "无法预览：" + previewTargetPath("segments", "/", "", sampleVal).replace(/[（）]/g, ""); $("qsError").hidden = false; ok = false; }
+    if (mv.ok && urlPointsToLocalPort(mv, port)) { fail("qsMainUrl", `主线路地址指向了刚创建的本机端口 ${port}，会把请求转给自己。请把主线路改成真实后端地址，或点「换建议端口」换一个本地监听端口。`); }
+    if (backupRaw && bvOkGuard(backupRaw)) {
+      const bv = validateUpstreamUrl(backupRaw);
+      if (urlPointsToLocalPort(bv, port)) fail("qsBackupUrl", `备用地址指向了刚创建的本机端口 ${port}，会形成循环转发。请把备用地址改成真实后端地址，或点「换建议端口」换端口。`);
+    }
+    if (!ok) { focusEl?.focus(); return null; }
+    const upstreams = [{ name: "主线", url: mainRaw, kind: "direct", priority: 10, enabled: true }];
+    if (backupRaw) upstreams.push({ name: "备用", url: backupRaw, kind: "direct", priority: 20, enabled: true });
+    const payload = { name, listen: `127.0.0.1:${port}`, protocol: "http", path_mode: "segments", upstreams };
+    if (strip) payload.strip_prefix = strip;
+    return { payload, port };
+  }
+  async function submitQuickService() {
+    if (!quickState || quickState.busy || mutationBusy || cfgBusy) return;
+    const v = validateQuickForm(); if (!v) return;
+    let rev = viewRevision();
+    if (!rev) { try { const cfg = await readConfig(); rev = cfg.revision || null; } catch (_) {} }
+    if (!rev) { $("qsError").textContent = "当前后台版本过旧，不支持安全地一次创建服务，请升级后台后重试。已填写内容已保留。"; $("qsError").hidden = false; return; }
+    const snapshotText = JSON.stringify(qsInitial());
+    quickState.busy = true; mutationBusy = true; loading($("qsSubmit"), true, "正在创建…"); $("qsCancel").disabled = true; $("qsClose").disabled = true; $("qsState").textContent = "一次提交服务与线路中…";
+    try {
+      await api("/groups", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v.payload), revision: rev });
+      onboardingService = v.payload.name;
+      $("quickServiceDialog").close(); quickState = null;
+      selected = v.payload.name; dashboard = false; settingsView = false; configChanged();
+      notice("本机地址已生成：" + `http://127.0.0.1:${v.port}` + "（尚未向目标地址发送业务请求）");
+      await poll();
+    } catch (e) {
+      // Keep all form values untouched; never retry by splitting into empty-group + route POSTs.
+      const msg = String(e?.message || "创建失败");
+      $("qsError").hidden = false; $("qsError").textContent = msg;
+      const unknownField = /path_mode|upstreams.*未知字段|未知字段.*(path_mode|upstreams)|unrecognized.*path_mode/i.test(msg);
+      if (e?.status === 400 && unknownField) {
+        $("qsError").textContent = "当前后台版本过旧，请升级后再创建；已填写的地址、端口和名称已保留，未创建空服务。";
+      } else if (e?.status === 409 || /conflict|冲突|已存在|in use|bind:|listen/i.test(msg)) {
+        if (/listen|端口|port|bind/i.test(msg)) qsSetError("qsPort", msg + "（你的草稿已保留，可点「换建议端口」选择新端口）");
+        else if (/已存在|name|名称/i.test(msg)) qsSetError("qsName", msg + "（草稿已保留，请改名或重新提交）");
+      } else if (e?.status === 412 || e?.status === 428) {
+        showConflict(e, { type: "generic", label: "一次创建服务" });
+      }
+      $("qsState").textContent = "未创建 · 草稿已保留";
+    } finally {
+      if (quickState) quickState.busy = false;
+      mutationBusy = false; loading($("qsSubmit"), false, "创建服务"); $("qsCancel").disabled = false; $("qsClose").disabled = false;
+      await poll();
+    }
+  }
+  $("quickServiceForm").addEventListener("submit", e => { e.preventDefault(); submitQuickService(); });
+
   // ---------- Structured editors ----------
   function field(container, id, label, value = "", options = {}) {
     const wrap = make("div", "field" + (options.wide ? " wide" : "")), lab = make("label", null, label); lab.htmlFor = "field-" + id;
@@ -2288,24 +2781,31 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     out.connect_timeout = out.connect_timeout || "0s"; out.response_header_timeout = out.response_header_timeout || "0s";
     return { out, valid };
   }
-  async function openEditor(type, group, name, focusEnabled) {
+  async function openEditor(type, group, name, focusEnabled, legacyCreate) {
     if (mutationBusy || cfgBusy || $("editor").open) return;
     if (cfgDirty) { notice("请先保存或重新读取 YAML 草稿，再进行结构化编辑。", true); return; }
     editor = { type, group, name, fields: {}, headers: {}, initial: null, original: null, busy: true };
     const opening = editor;
     $("editorTitle").textContent = (type === "service" ? group ? "编辑服务" : "添加服务" : name ? "编辑线路" : "添加线路");
-    $("editorSubtitle").textContent = type === "service" ? "一个本地入口，连接多条后端线路。" : "为「" + group + "」添加或调整后端入口。";
+    $("editorSubtitle").textContent = type === "service" ? (group ? "修改这个服务的监听地址和备注。" : legacyCreate ? "只创建本地入口：先建好本地端口，稍后在服务页逐条添加线路。" : "一个本地入口，连接多条后端线路。") : "为「" + group + "」添加或调整后端入口。";
     $("editorFields").replaceChildren(make("p", "muted", "正在读取配置…")); $("editorError").hidden = true; $("editorSave").disabled = true; $("editor").showModal();
     try {
       let original = {}, config = null;
-      if (group) { config = await readConfig(); const g = (config.groups || []).find(g => g.name === group); if (!g) throw new Error("服务已不存在，请刷新后重试"); original = type === "service" ? g : name ? (g.upstreams || []).find(u => u.name === name) : {}; if (!original) throw new Error("线路已不存在，请刷新后重试"); }
+      // Always read /config for service creation too so the POST carries the current revision (If-Match).
+      config = await readConfig();
+      configSnapshot.groups = config.groups || configSnapshot.groups || [];
+      if (group) { const g = (config.groups || []).find(g => g.name === group); if (!g) throw new Error("服务已不存在，请刷新后重试"); original = type === "service" ? g : name ? (g.upstreams || []).find(u => u.name === name) : {}; if (!original) throw new Error("线路已不存在，请刷新后重试"); }
       if (!$("editor").open || editor !== opening) return;
-      editor.original = original; editor.revision = config ? config.revision || null : null; const root = $("editorFields"); root.replaceChildren(); const basic = make("div", "fields"); root.append(basic);
+      editor.original = original; editor.revision = config.revision || null; const root = $("editorFields"); root.replaceChildren(); const basic = make("div", "fields"); root.append(basic);
       field(basic, "name", "名称", original.name || "", { readonly: !!(type === "service" ? group : name), hint: (type === "service" ? group : name) ? "名称用于标识，创建后不可修改" : "简短且易辨认的名称" });
       if (type === "service") {
         field(basic, "protocol", "协议", "http", { select: [["http", "HTTP"]], disabled: true, hint: "暂只支持 HTTP" });
-        field(basic, "listen", "本地监听地址", original.listen || "127.0.0.1:", { wide: true, placeholder: "127.0.0.1:8765", hint: "默认本机回环地址；改为 0.0.0.0 或 :端口 允许外部连接，其他设备可能访问此服务" });
+        field(basic, "listen", "本地监听地址", group ? (original.listen || "127.0.0.1:") : (legacyCreate ? `127.0.0.1:${suggestListenPort(outNameSeed(), usedListenPorts()) || 18801}` : (original.listen || "127.0.0.1:")), { wide: true, placeholder: "127.0.0.1:8765", hint: "默认本机回环地址；改为 0.0.0.0 或 :端口 允许外部连接，其他设备可能访问此服务" });
         field(basic, "comment", "备注", original.comment, { wide: true, multiline: true, placeholder: "这个服务用来做什么" });
+        const pathNote = make("p", "field-hint", original.path_mode === "segments"
+          ? "路径按完整段裁剪前缀，保留编码字符，不会自动删改重复路径。"
+          : "兼容提示：此服务按原有普通前缀规则裁路径，修改前缀或上游路径后请核对转发结果。");
+        pathNote.className = "field-hint wide"; pathNote.style.gridColumn = "1 / -1"; basic.append(pathNote);
         const adv = advanced(root); field(adv, "strip_prefix", "去掉路径前缀", original.strip_prefix, { wide: true, placeholder: "留空则不改路径" }); headerEditor(adv, "add_headers", "服务附加请求头", original.add_headers);
         field(adv, "connect_timeout", "建连超时", original.timeout_overrides?.connect_timeout || "", { placeholder: "继承全局设置", hint: "如 2s；留空继承" });
         field(adv, "response_header_timeout", "响应头超时", original.timeout_overrides?.response_header_timeout || "", { placeholder: "继承全局设置", hint: "如 900s；留空继承" });
@@ -2349,9 +2849,9 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   $("riskDialog").addEventListener("cancel", () => { riskAction = null; });
   let discardAction = null;
   function confirmDiscard(copy, fn) { discardAction = fn; $("discardCopy").textContent = copy; $("discard").showModal(); $("discardCancel").focus(); }
-  $("discardCancel").onclick = () => { discardAction = null; $("discard").close(); };
-  $("discardAccept").onclick = () => { const fn = discardAction; discardAction = null; $("discard").close(); if (fn) fn(); };
-  $("discard").addEventListener("cancel", () => { discardAction = null; });
+  $("discardCancel").onclick = () => { yamlDiscardPending = false; discardAction = null; $("discard").close(); };
+  $("discardAccept").onclick = () => { yamlDiscardPending = false; const fn = discardAction; discardAction = null; $("discard").close(); if (fn) fn(); };
+  $("discard").addEventListener("cancel", () => { yamlDiscardPending = false; discardAction = null; });
   function closeEditor() {
     if (editor?.busy && editor.initial) return;
     const close = () => { $("editor").close(); editor = null; };
@@ -2360,9 +2860,10 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   }
   $("editorClose").onclick = closeEditor; $("editorCancel").onclick = closeEditor;
   $("editor").addEventListener("cancel", e => { e.preventDefault(); closeEditor(); });
-  $("addService").onclick = () => openEditor("service");
-  async function submitEditorForm() {
+  $("addService").onclick = () => openQuickService();
+  async function submitEditorForm(authState) {
     if (!editor?.initial || editor.busy || mutationBusy) return;
+    const tlsOnceAuthorized = !!(authState && authState.tlsAuthorized === true);
     const {out, valid} = readValues(true); $("editorError").hidden = true; if (!valid) { revealErrors(); $("editorFields").querySelector("[aria-invalid=true]")?.focus(); return; }
     const edit = editor.type === "service" ? !!editor.group : !!editor.name, payload = { name: out.name }, changed = id => !edit || JSON.stringify(out[id]) !== JSON.stringify(editor.initial[id]);
     if (editor.type === "route" && !out.tls_insecure_skip_verify) editor.tlsConfirmedForSave = false;
@@ -2371,13 +2872,14 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (editor.type === "service" && (changed("connect_timeout") || changed("response_header_timeout"))) { payload.timeout_overrides = Object.assign({}, editor.original.timeout_overrides); ["connect_timeout","response_header_timeout"].forEach(id => { if (changed(id)) payload.timeout_overrides[id] = out[id]; }); }
     if (edit && Object.keys(payload).length === 1) { $("editor").close(); editor = null; return; }
     const ed = editor;
-    // Confirm TLS identity bypass when newly enabling it OR when an already-bypassed route is
-    // pointed at a different target or re-enabled into rotation. Only one prompt per save click.
-    if (ed.type === "route" && out.tls_insecure_skip_verify === true && edit && !ed.tlsConfirmedForSave) {
-      const urlChanged = changed("url"), wasOff = ed.original.enabled === false, nowOn = out.enabled === true;
+    if (!ed.revision && (edit || ed.type !== "service")) { $("editorError").textContent = "当前后台未返回配置版本标识，无法保证不覆盖他人修改，本次未保存（表单草稿已保留）。"; $("editorError").hidden = false; return; }
+    // TLS skip-verify authorization is per-target and single-use: it never survives a failed
+    // save or carries over to a later edit of URL / Host override / server-name override.
+    if (ed.type === "route" && out.tls_insecure_skip_verify === true && edit && !tlsOnceAuthorized) {
+      const urlChanged = changed("url"), hostChanged = changed("host"), wasOff = ed.original.enabled === false, nowOn = out.enabled === true;
       const enablingNew = !ed.original.tls_insecure_skip_verify && !ed.riskConfirmedThisSession;
-      if (urlChanged || (wasOff && nowOn) || enablingNew) {
-        confirmRisk(() => { if (editor !== ed || !$("editor").open) return; ed.tlsConfirmedForSave = true; submitEditorForm(); });
+      if (urlChanged || hostChanged || (wasOff && nowOn) || enablingNew) {
+        confirmRisk(() => { if (editor !== ed || !$("editor").open) return; submitEditorForm({ tlsAuthorized: true }); });
         return;
       }
     }
@@ -2422,7 +2924,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     const targetUp = type === "route" ? (groups().find(g => g.name === group)?.upstreams || []).find(u => u.name === name) : null;
     if (type === "route" && targetUp && effectiveEnabled(targetUp)) {
       sec.hidden = false; sec.textContent = "先临时暂停";
-      sec.onclick = () => { if (deleting?.busy) return; deleting = null; $("confirmation").close(); doToggle(group, name, false); };
+      sec.onclick = () => { if (deleting?.busy) return; const rev = deleting.snapshot?.revision || statusRevision(), uUrl = targetUp.url; deleting = null; $("confirmation").close(); doToggle(group, name, false, rev, uUrl); };
     } else { sec.hidden = true; sec.onclick = null; }
     $("confirmExtra").hidden = true;
     $("confirmDelete").textContent = "删除"; $("confirmDelete").className = "danger";
@@ -2532,6 +3034,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (!valid) { $("uaFields").querySelector("[aria-invalid=true]")?.focus(); return; }
     const rules = kept.map(row => { const r = row.read(), out = { match: joinMatch(r.mode, r.pattern), line: r.line }; if (r.comment) out.comment = r.comment; return out; });
     if (JSON.stringify(kept.map(row => { const r = row.read(); return [r.mode, r.pattern, r.line, r.comment]; })) === uaEdit.initial) { $("uaDialog").close(); uaEdit = null; return; }
+    if (!uaEdit.revision) { $("uaError").textContent = "当前后台未返回配置版本标识，为避免覆盖他人修改，本次未保存。请升级或刷新后台后重试（表单内容已保留）。"; $("uaError").hidden = false; return; }
     uaEdit.busy = true; mutationBusy = true; $("uaFields").inert = true; loading($("uaSave"), true, "保存中"); $("uaCancel").disabled = true; $("uaClose").disabled = true;
     try {
       await json("/groups", "PUT", { name: uaEdit.group, ua_rules: rules }, uaEdit.revision);
@@ -2709,7 +3212,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   // ---------- Advanced YAML ----------
   function setEditorHeader(note) { $("editorSubtitle").textContent = note || ""; }
   async function loadYAML() {
-    if (cfgBusy) return; cfgBusy = true; loading($("cfgread"), true, "读取中"); $("cfgsave").disabled = true; $("cfgstate").textContent = "读取中"; $("cfgerr").hidden = true;
+    if (cfgBusy || yamlCommitting) return; cfgBusy = true; loading($("cfgread"), true, "读取中"); $("cfgsave").disabled = true; $("cfgstate").textContent = "读取中"; $("cfgerr").hidden = true;
     const expectedText = arguments.length && typeof arguments[0] === "string" ? arguments[0] : null;
     try { const d = await readConfig(); if (expectedText !== null && $("cfgtext").value !== expectedText) { $("cfgstate").textContent = "草稿在读取期间又有新修改，已保留当前草稿"; return; } $("cfgtext").value = d.yaml || ""; cfgBaseline = $("cfgtext").value; cfgRevision = d.revision || null; cfgLoaded = true; cfgDirty = false; $("cfgstate").textContent = cfgRevision ? "已读取" : "已读取（后台版本过旧，暂不能整份保存）"; }
     catch (e) { $("cfgerr").textContent = e.message; $("cfgerr").hidden = false; $("cfgstate").textContent = "读取失败"; }
@@ -2721,10 +3224,21 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
     if (settingsDirty()) { notice("全局设置有未保存的修改，请先保存或取消，再编辑 YAML。", true); return; }
     $("cfgerr").hidden = true; $("yamlDialog").showModal(); if (!cfgLoaded && !cfgDirty) loadYAML(); $("cfgtext").focus();
   };
+  let yamlCommitting = false, yamlDiscardPending = false;
   function closeYAML() {
-    if (cfgBusy && mutationBusy) return;
-    const close = () => { yamlOpGen++; cfgDirty = false; cfgLoaded = false; cfgRevision = null; $("cfgstate").textContent = ""; $("yamlDialog").close(); $("openYaml").focus(); };
-    if (cfgDirty) { confirmDiscard("YAML 草稿尚未保存，关闭后将丢弃。", close); return; }
+    if (yamlCommitting) { $("cfgstate").textContent = "正在提交保存，请等待结果后再关闭"; return; }
+    // Clicking close immediately invalidates any in-flight or dialog-pending preview.
+    yamlOpGen++;
+    const close = () => { yamlDiscardPending = false; yamlOpGen++; cfgDirty = false; cfgLoaded = false; cfgRevision = null; $("cfgstate").textContent = ""; $("yamlDialog").close(); $("openYaml").focus(); };
+    if (cfgDirty) {
+      yamlDiscardPending = true;
+      confirmDiscard("YAML 草稿尚未保存，关闭后将丢弃（进行中的保存预览已取消）。", close);
+      // Wrap discard buttons to clear yamlDiscardPending when user cancels discard.
+      const clearPending = () => { yamlDiscardPending = false; };
+      $("discardCancel").addEventListener("click", clearPending, { once: true });
+      $("discard").addEventListener("cancel", clearPending, { once: true });
+      return;
+    }
     close();
   }
   $("yamlClose").onclick = closeYAML; $("yamlCancel").onclick = closeYAML;
@@ -2757,7 +3271,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       return;
     }
     const myGen = ++yamlOpGen;
-    const alive = () => myGen === yamlOpGen && $("yamlDialog").open && $("cfgtext").value === yamlText && cfgRevision === baseRev;
+    const alive = () => myGen === yamlOpGen && !yamlDiscardPending && !yamlCommitting && $("yamlDialog").open && $("cfgtext").value === yamlText && cfgRevision === baseRev;
     const yamlText = $("cfgtext").value, baseRev = cfgRevision;
     cfgBusy = true; $("cfgsave").disabled = true; loading($("cfgsave"), true, "预览中"); $("cfgstate").textContent = "正在纯预览影响（不写入）…关闭窗口可取消";
     let preview;
@@ -2803,7 +3317,8 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
   async function commitYAML(yamlText, baseRev, expectedGen) {
     if (cfgBusy || mutationBusy) return;
     const alive = () => (expectedGen == null || expectedGen === yamlOpGen) && $("yamlDialog").open && $("cfgtext").value === yamlText;
-    if (!alive()) { notice("草稿内容在确认前已变化或窗口已关闭，已取消保存；草稿保留。", true); return; }
+    if (!alive() || yamlDiscardPending || yamlCommitting) { notice("草稿内容在确认前已变化或窗口已关闭，已取消保存；草稿保留。", true); return; }
+    yamlCommitting = true;
     cfgBusy = true; mutationBusy = true; $("cfgtext").readOnly = true; loading($("cfgsave"), true, "保存中"); $("cfgread").disabled = true; $("cfgerr").hidden = true; $("cfgstate").textContent = "保存中";
     let savedOk = false;
     try {
@@ -2818,7 +3333,7 @@ dialog::backdrop { background: rgba(0,0,0,.2); backdrop-filter: blur(4px); }
       else { $("cfgerr").textContent = e.message; $("cfgerr").hidden = false; }
       e.handled = true;
       throw e;
-    } finally { cfgBusy = false; mutationBusy = false; $("cfgtext").readOnly = false; loading($("cfgsave"), false, "校验并保存"); $("cfgread").disabled = false; if (savedOk && !cfgDirty && $("yamlDialog").open) await loadYAML($("cfgtext").value); await poll(); }
+    } finally { yamlCommitting = false; cfgBusy = false; mutationBusy = false; $("cfgtext").readOnly = false; loading($("cfgsave"), false, "校验并保存"); $("cfgread").disabled = false; if (savedOk && !cfgDirty && $("yamlDialog").open && !yamlDiscardPending) await loadYAML($("cfgtext").value); await poll(); }
   }
   function openReloadDialog() {
     if (mutationBusy || cfgBusy) return;

@@ -8,8 +8,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
-	"strings"
 	"sync"
 	"time"
 )
@@ -351,18 +349,16 @@ func probeStageTimeout(stage, budget time.Duration) time.Duration {
 }
 
 func (httpHealthProbe) Run(ctx context.Context, cfg *Config, g *GroupConfig, u UpstreamConfig, p ProbeConfig) ProbeResult {
-	base, err := u.Base()
+	base, err := g.upstreamBase(u)
 	if err != nil {
 		return unreachableProbe(0, err.Error())
 	}
-	path := p.Path
-	if path == "" {
-		path = "/health"
+	path, err := probeRequestPath(g.PathMode, p.Path)
+	if err != nil {
+		return unreachableProbe(0, "探测路径 "+err.Error())
 	}
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-	target := &url.URL{Scheme: base.Scheme, Host: base.Host, Path: strings.TrimSuffix(base.Path, "/") + path}
+	// Probe paths are relative to the same upstream base, never to the client strip_prefix.
+	target := (requestPathPolicy{segments: g.PathMode == pathModeSegments}).target(base, path)
 	method := p.Method
 	if method == "" {
 		method = "GET"
@@ -424,7 +420,7 @@ func (httpHealthProbe) Run(ctx context.Context, cfg *Config, g *GroupConfig, u U
 }
 
 func (tcpConnectProbe) Run(ctx context.Context, cfg *Config, g *GroupConfig, u UpstreamConfig, p ProbeConfig) ProbeResult {
-	base, err := u.Base()
+	base, err := g.upstreamBase(u)
 	if err != nil {
 		return unreachableProbe(0, err.Error())
 	}

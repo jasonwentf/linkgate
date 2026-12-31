@@ -162,16 +162,16 @@ func (b *bufferedBody) Close() {
 // 每个实例只属于一 submit 的配置代际：g.cfg 指向这一代的 *Config，
 // 请求一旦绑定到 g，就全程使用这一代的配置与线路，不再中途回查 engine。
 type groupRuntime struct {
-	cfg         *Config     // 本运行时所属的配置代际
-	state       *stateTable // 本代运行时状态视图；换代后成为不可变快照
-	name        string
-	listen      string
-	stripPrefix string
-	addHeaders  map[string]string
-	httpCfg     HTTPConfig
-	upstreams   []*upstreamRuntimeCfg // 已按优先级排序
-	uaRules     []uaRuleRuntime       // 本代编译后的规则，按配置顺序
-	sem         *concurrencyLimit
+	cfg        *Config     // 本运行时所属的配置代际
+	state      *stateTable // 本代运行时状态视图；换代后成为不可变快照
+	name       string
+	listen     string
+	pathPolicy requestPathPolicy
+	addHeaders map[string]string
+	httpCfg    HTTPConfig
+	upstreams  []*upstreamRuntimeCfg // 已按优先级排序
+	uaRules    []uaRuleRuntime       // 本代编译后的规则，按配置顺序
+	sem        *concurrencyLimit
 }
 
 type upstreamRuntimeCfg struct {
@@ -254,14 +254,18 @@ func buildGroups(cfg *Config) (map[string]*groupRuntime, error) {
 	out := make(map[string]*groupRuntime, len(cfg.Groups))
 	for gi := range cfg.Groups {
 		g := &cfg.Groups[gi]
+		pathPolicy, err := compileRequestPath(*g)
+		if err != nil {
+			return nil, fmt.Errorf("group %q: %w", g.Name, err)
+		}
 		gr := &groupRuntime{
-			cfg:         cfg,
-			name:        g.Name,
-			listen:      g.Listen,
-			stripPrefix: strings.TrimSuffix(g.StripPrefix, "/"),
-			addHeaders:  g.AddHeaders,
-			httpCfg:     cfg.EffectiveHTTP(g),
-			sem:         newConcurrencyLimit(cfg.Buffer.MaxConcurrent),
+			cfg:        cfg,
+			name:       g.Name,
+			listen:     g.Listen,
+			pathPolicy: pathPolicy,
+			addHeaders: g.AddHeaders,
+			httpCfg:    cfg.EffectiveHTTP(g),
+			sem:        newConcurrencyLimit(cfg.Buffer.MaxConcurrent),
 		}
 		for i, rule := range g.UARules {
 			matcher, err := compileUAMatch(rule.Match)
@@ -276,7 +280,7 @@ func buildGroups(cfg *Config) (map[string]*groupRuntime, error) {
 		stableSortByPriority(ordered)
 		for i := range ordered {
 			u := ordered[i]
-			base, err := u.Base()
+			base, err := g.upstreamBase(u)
 			if err != nil {
 				return nil, err
 			}
@@ -515,6 +519,15 @@ func (e *Engine) serveGroup(w http.ResponseWriter, r *http.Request, g *groupRunt
 	}
 	defer body.Close()
 
+	if err := g.pathPolicy.validateIncoming(r.URL); err != nil {
+		if r.Context().Err() != nil {
+			return
+		}
+		localRejection(http.StatusBadRequest,
+			"请求路径或查询不符合 segments 模式的转义要求",
+			"segments 模式拒绝未规范转义的请求路径或查询")
+		return
+	}
 	order, eligibility := e.selectCandidates(g, frozen, body.size, pinned)
 	if len(order) == 0 {
 		if r.Context().Err() != nil {
@@ -774,20 +787,7 @@ func (t *attemptTrace) failureOutcome() RequestOutcome {
 
 // doAttempt 发起一次上游请求。err 非空表示这次尝试失败。
 func (e *Engine) doAttempt(orig *http.Request, g *groupRuntime, up *upstreamRuntimeCfg, body *bufferedBody) (*http.Response, error, *attemptTrace) {
-	u := up.base
-	path := orig.URL.Path
-	if g.stripPrefix != "" && strings.HasPrefix(path, g.stripPrefix) {
-		path = strings.TrimPrefix(path, g.stripPrefix)
-		if path == "" {
-			path = "/"
-		}
-	}
-	target := &url.URL{
-		Scheme:   u.Scheme,
-		Host:     u.Host,
-		Path:     strings.TrimSuffix(u.Path, "/") + path,
-		RawQuery: orig.URL.RawQuery,
-	}
+	target := g.pathPolicy.target(up.base, orig.URL)
 
 	reader, size := body.Reader()
 	baseCtx, cancel := context.WithCancel(orig.Context())
@@ -816,7 +816,7 @@ func (e *Engine) doAttempt(orig *http.Request, g *groupRuntime, up *upstreamRunt
 	case up.cfg.Host != "":
 		req.Host = up.cfg.Host
 	default:
-		req.Host = u.Host
+		req.Host = target.Host
 	}
 
 	for k, v := range g.addHeaders {

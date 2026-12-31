@@ -12,6 +12,7 @@
 # 真实配置与令牌绝不入库
 config.local.yaml
 *.local.yaml
+admin.token
 
 # 本地构建残留
 /linkgate

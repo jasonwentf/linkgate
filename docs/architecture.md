@@ -1,6 +1,6 @@
 # Linkgate 架构
 
-> 一句话：给所有 harness 一个固定的本地地址，背后挂多条通往同一个后端的网络线路，哪条通用哪条。
+> 一句话：给各类调用工具一个固定的本地地址，背后挂多条通往同一个后端的网络线路，哪条通用哪条。
 
 ## 1. 定位与边界
 
@@ -33,6 +33,7 @@ client → linkgate:8765
   ├─ 候选排序：可用线路（按 priority）→ 不可用线路（按 priority，兜底）
   │    · 配置禁用或运行时临时暂停的线路、请求体超过该线路 max_body_bytes 的线路直接排除
   │    · UA 规则命中且目标仍具备候选资格时移到最前（见 UA pinning）
+  │    · 目标 URL 按服务 path_mode 策略合并线路 base 与请求路径（legacy 文本拼接 / segments 分段 RawPath 拼接，见第 8 节）
   ├─ 尝试：connect(2s) → TLS → 发请求 → 等响应头（内置默认 600s，组可覆盖；-init 与示例 YAML 写 900s）
   │    ├─ 拿到响应头 → 立刻回写状态行/头，逐块 flush 流式转发（outcome=response_received；流中途断为 response_interrupted）
   │    └─ 失败 → 用 httptrace 区分「连接建没建成」（换线许可）与「是否收到响应」（outcome 分类）
@@ -53,7 +54,7 @@ client → linkgate:8765
 | `response_received` | 收到完整上游响应（包括 4xx、5xx 或命中 `failure_statuses` 的响应） | 绝不因状态码换路 | 记在真实线路落点；5xx 或 `failure_statuses` 仍按原规则计 `requests_failed` 与线路故障，但不改变 `outcome=response_received` |
 | `client_canceled` | 客户端主动取消（请求 context 在收尾时已取消，含流中途客户端断开） | 不换路 | 只用于事件：服务 `total` 与 `canceled` 各加一，不进 `ua_lines` 与 `outcomes` 统计，不算线路故障 |
 
-「无落点」不等于「未送达」：`ua_lines` 里 `line == ""` 表示没有可归入真实线路的上游响应记录。内核为单元维护 `outcomes` 五类计数（缺省为 0、不序列化零值）；面板只有在单一已知类别精确占满单元 `count` 且无未知字段时才显示对应细分标签（本地拒绝 / 连接未建立 / 结果未知 / 应答后中断 / 有上游响应记录），其余（含旧内核无 `outcomes`、混合类别）一律回落为「未取得上游响应记录」，避免把已发出的 POST 误称「未送达」。发给客户端的 502 JSON 形如 `{"error":{"type":"linkgate_local_rejected|linkgate_upstream_unreachable|linkgate_upstream_result_unknown","group":...,"upstream":...,"message":...,"outcome":...}}`。
+「无落点」不等于「未送达」：`ua_lines` 里 `line == ""` 表示没有可归入真实线路的上游响应记录。内核为单元维护 `outcomes` 五类计数（缺省为 0、不序列化零值）；单个单元只有在单一已知类别精确占满其 `count` 且无未知字段时才显示对应细分标签（本地拒绝 / 连接未建立 / 结果未知 / 应答后中断 / 有上游响应记录），否则单元本身回落为「未取得上游响应记录」。同一服务的多个空线路单元聚合到同一虚拟节点时，若各单元标签种类不同，面板标为「结果不一（含未知）」并按是否含结果未知给出勿盲目重发提示，避免把已发出的 POST 误称「未送达」。发给客户端的 502 JSON 形如 `{"error":{"type":"linkgate_local_rejected|linkgate_upstream_unreachable|linkgate_upstream_result_unknown","group":...,"upstream":...,"message":...,"outcome":...}}`。
 
 ## 4. 为什么只在「连接未建立」时换线路
 
@@ -125,7 +126,7 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 | GET | `/__linkgate/v1/probes` | 读取内存探针历史环（支持 `after` 增量与 `window` 参数） |
 | POST | `/__linkgate/v1/probe?group=&upstream=` | 立即真实探测一条线路（暂停/配置禁用线路也可探测，但仅作诊断，不改运行健康） |
 | POST | `/__linkgate/v1/toggle?group=&upstream=&enabled=false` | 运行时临时暂停/恢复使用（不写盘）；可带可选 `If-Match`；对配置禁用线路传 `enabled=true` 返回 409 `code: "configured_disabled"` |
-| POST / PUT | `/__linkgate/v1/groups` | 创建 / 按不可变 `name` 更新服务（含 `ua_rules`）；可选 `If-Match` |
+| POST / PUT | `/__linkgate/v1/groups` | 创建 / 按不可变 `name` 更新服务（`POST` 可在同一请求里携带 `upstreams` 数组与 `path_mode` 一次原子创建服务与线路；`PUT` 拒绝改 `upstreams`）；可选 `If-Match` |
 | PUT / DELETE | `/__linkgate/v1/groups/<name>/upstreams` | 更新 / 删除线路；可选 `If-Match` |
 | PUT | `/__linkgate/v1/groups/<name>/upstreams/order` | 原子保存整组线路顺序并重排优先级；可选 `If-Match` |
 | GET / PUT | `/__linkgate/v1/settings` | 读取全局设置字段与元数据 / 补丁更新设置；`PUT` 可选 `If-Match` |
@@ -206,15 +207,38 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 
 优先级用整数表示，越小越优先；同优先级保持书写顺序。线路 `enabled`（布尔指针，省略为 true）是配置启用开关；运行时临时暂停不写回该字段，通过 `configured_enabled` 与 `enabled` 区分返回。线路可单独设置 `host`、`headers`（CF Access 的 Service Token 放这里）、`tls_insecure_skip_verify`、`failure_statuses`（`null`/省略 = 跟随通道默认，`[]` = 显式关闭）、`probe.timeout` / `probe.suppress_on_recent_success`、独立的建连/响应头超时。`ui.service_order` 与 `ui.sort_mode` 保存共享服务顺序；面板「配置顺序 / 最近调用 / 请求量」查看排序本身只存浏览器 `localStorage`，不写 `ui` 配置。
 
+### 路径拼接模式（`path_mode`）
+
+服务级字段 `path_mode`（YAML/JSON 同名，`omitempty`）支持 `legacy` 与 `segments` 两种路径模式，路径策略在配置代编译时定稿（`compileRequestPath`），请求入站绑定代际后不再随中途配置切换改变。
+
+- **取值与默认：** 省略、`""` 或 `"legacy"` 都是旧行为（legacy），转发目标拼接与既有版本完全一致；`"segments"` 启用分段模式。其他任何字符串在配置校验时报 `path_mode 只支持 legacy 或 segments`。
+- **结构化接口与面板入口（`POST`/`PUT /__linkgate/v1/groups`）：** 接受字符串 `path_mode`；`null`、布尔值或非法字符串一律返回 400（`null` 报 `path_mode 必须为字符串`），且不替换运行快照或回显非法值。`PUT` 省略该字段保留原模式；显式传 `""` 回到缺省 legacy 别名。字段持久化到 YAML，非空时也在 `GET /config` 的结构化 `groups` 里返回。面板「添加服务」主备弹窗固定写入 `path_mode: "segments"`；进阶「只创建本地入口」省略该字段（legacy）；编辑已有服务表单不提供 `path_mode` 下拉、保持原值不变。直接修改 `path_mode` 本身走 YAML 或结构化接口。
+- **上游 URL 校验：**
+  - legacy：沿用原有解析规则（拼接只用线路 `url` 的路径部分，客户端查询串透传、线路 URL 查询参数不合并，也不校验下面的严格编码限制）。
+  - segments（`g.upstreamBase`）：线路 `url` 不允许携带 userinfo、查询串（含空 `?`）或 fragment（含空 `#`），报错统一为固定文案 `segments 模式的上游 url 不允许 userinfo、query 或 fragment`，不回显其中的敏感值；若解析出的 `RawPath` 非空且不等于规范 `EscapedPath()`（如路径中混有未编码空格与 `%2F`），拒绝并报 `segments 模式的上游 url 路径须正确使用百分号编码`。
+- **legacy 转发拼接（不变）：** `path = incoming.Path`（Go 已把 `%2F` 解码成 `/`）；若 `TrimSuffix(strip_prefix, "/")` 非空且 `strings.HasPrefix(path, prefix)` 成立就做纯文本 `TrimPrefix`（所以 `/v1` 会把 `/v10/models` 剥成 `/0/models`），结果为空时补 `"/"`；再与 `TrimSuffix(base.Path, "/")` 直接拼接，`RawQuery = incoming.RawQuery`。`url.URL` 只设 `Path` 不设 `RawPath`，重发时编码统一重算，原 `%2F` 会变成真正的路径分隔符 `/`。不清理 `..`、不去重 `/v1` 重叠，也不因 `kind` 是 `cf`/`frp` 而特殊去重。
+- **segments 转发拼接：**
+  - `strip_prefix` 先去掉末尾一个 `/`；非空时必须以 `/` 开头且满足规范百分号编码（`url.PathUnescape` 成功，且重建的 `EscapedPath()` 与原串逐字节相等，避免保留字符未编码或非法转义），否则报 `strip_prefix 在 segments 模式下须为以 / 开头的有效 URL 路径` 或 `须为有效 URL 路径，保留字符需使用百分号编码`。
+  - 前缀先按字面 `/` 切成段、再逐段百分号解码；匹配请求路径 `EscapedPath()` 时同样先按字面 `/` 切段再比较各段的解码值。因此只有完整段都匹配才剥离：`/v1` 不会剥 `/v10/models`，`/v1` 也不会剥 `/v1%2Fmodels/a`（`%2F` 在段内不是分隔符）；而编码写法不同但解码值相同的段可以匹配（如 `%761` 可对应 `v1`）。任何一段不匹配就原样保留整条请求路径。全部剥完剩余为空时路径为 `"/"`。
+  - 拼接用 `TrimSuffix(base.EscapedPath(), "/") + path` 得到 `RawPath`，同时写入其 `url.PathUnescape` 结果到 `Path`，只去掉接缝处一个字面 `/`；`RawQuery` 与 `ForceQuery` 原样透传。保留 `%2F`（及原始十六进制大小写）、`+` 与查询编码，不清洗 `//` 或 `..`，也**不做**线路 URL 路径与客户端路径的去重（`/v1` + `/v1/models` 仍拼成 `/v1/v1/models`）。`req.Host` 未配覆盖时取目标 `target.Host`。
+- **探针路径：** 探针相对线路目标 URL 的基础路径拼接，**不套用服务的 `strip_prefix`**。legacy 用 `&url.URL{Path: ...}` 拼接（含 `%2F` 的探测路径会被二次转义成 `%252F`）；segments 先经 `probeRequestPath` 校验（空值默认 `/health`，缺开头 `/` 自动补，之后须满足 `parseEscapedPath` 规范路径、不能含查询串，否则配置校验报 `segments 模式的探测路径 ...`、运行期探测报 `探测路径 ...`），再走 segments 的 `RawPath` 拼接，使 `%2F` 等编码原样发到上游。
+- **身份与在途冻结：** `upstreamIdentity` 只在 `path_mode == "segments"` 时把 `path_mode` 与去尾斜杠的 `strip_prefix` 纳入身份指纹；省略与显式 `"legacy"` 指纹相同、不触发计数或健康重置。从 legacy 切到 segments（或反向切换）、或在 segments 下修改 `strip_prefix`，都视为线路身份变化：不继承累计计数、健康状态、临时暂停与探针环。请求在入站缓冲体时已绑定所属代际的 `pathPolicy`，缓冲期间修改 `path_mode` 不会改变这笔在途请求的目标路径，新入站请求用新代策略。
+
 ## 9. 配置事务与协议边界
 
-`ConfigManager` 是 YAML 保存、JSON CRUD、SIGHUP/API reload 的唯一写入口，串行处理更新（写锁 `m.mu` 与发布门 `gate` 顺序固定：先 `m.mu` 后 `gate`）。HTTP 写接口在锁内先核对 `If-Match` 基线与磁盘文件字节（见上节），再从上次已接受的 `saved` 克隆变更，保证 staged 的待重启字段在无关 CRUD 中不丢失。事务先严格解析并全量校验，预建 HTTP transports、路由与监听 plan；任何准备失败都不改变运行态。写盘采用同目录 `0600` 临时文件、Sync、rename，提交前后各做一次磁盘字节核对，成功保存保留上一份已接受 YAML 到 `.bak`；rename 或核对失败时恢复原 `.bak`（若连恢复也失败则明确报错）。提交阶段（短 `gate` 写锁内）发布新状态表 `store.Load`、engine 代际、admin、monitor、事件容量与监听并递增 `generation`，没有可失败操作。临时暂停只在相邻两代「同服务名 + 同线路名 + 身份指纹（URL、Host、keep_client_host、TLS 校验开关、ServerName、CA 指纹与合并请求头）相同 + 新旧配置均启用 + 旧运行态处于暂停」时继承；身份相同也继承探针环、分钟桶和累计计数，被删后重建或身份变化不继承。外部 reload 成功不创建 `.bak`；失败仅在磁盘仍等于本次失败草稿时恢复上次接受的 YAML，恢复失败会明确报错且不覆盖外部新写入。进程崩溃/断电与外部编辑器在最后一次字节核对之后同一瞬间写入不在跨文件事务保证内。
+`ConfigManager` 是 YAML 保存、JSON CRUD、SIGHUP/API reload 的唯一写入口，串行处理更新（写锁 `m.mu` 与发布门 `gate` 顺序固定：先 `m.mu` 后 `gate`）。HTTP 写接口在锁内先核对 `If-Match` 基线与磁盘文件字节（见上节），再从上次已接受的 `saved` 克隆变更，保证 staged 的待重启字段在无关 CRUD 中不丢失。事务先严格解析并全量校验，预建 HTTP transports、路由与监听 plan；任何准备失败都不改变运行态。写盘采用同目录 `0600` 临时文件、Sync、rename，提交前后各做一次磁盘字节核对，成功保存保留上一份已接受 YAML 到 `.bak`；rename 或核对失败时恢复原 `.bak`（若连恢复也失败则明确报错）。提交阶段（短 `gate` 写锁内）发布新状态表 `store.Load`、engine 代际、admin、monitor、事件容量与监听并递增 `generation`，没有可失败操作。临时暂停只在相邻两代「同服务名 + 同线路名 + 身份指纹（URL、Host、keep_client_host、TLS 校验开关、ServerName、CA 指纹与合并请求头；segments 模式另含 `path_mode` 与 `strip_prefix`）相同 + 新旧配置均启用 + 旧运行态处于暂停」时继承；身份相同也继承探针环、分钟桶和累计计数，被删后重建或身份变化不继承。外部 reload 成功不创建 `.bak`；失败仅在磁盘仍等于本次失败草稿时恢复上次接受的 YAML，恢复失败会明确报错且不覆盖外部新写入。进程崩溃/断电与外部编辑器在最后一次字节核对之后同一瞬间写入不在跨文件事务保证内。
 
 `ListenerManager` 只负责地址到 `ListenerHandler` 的 socket 生命周期，不含 HTTP 路由。`ListenerHandler` 提供 Serve/Update/Shutdown。当前适配器为 `HTTPListener`，未来 TCP 引擎可提供自己的 serving loop。相同地址复用 socket，新的 handler 通过原子指针替换，keep-alive 下次请求也用新 handler；移除监听立即关闭端口，已有请求最多 5s drain。
 
-组 `protocol` 默认 http，tcp forward 暂未支持；线路 `kind` 影响默认探针时限与默认 `failure_statuses` 策略（见「健康状态与探针策略」节），但不改变 `priority` 顺序或转发字节。健康探针通过 `healthProbe` 按 `probe.type` 分派，当前提供 HTTP 和纯 dial 的 `tcp_connect`。探针包含 URL path 前缀、组级头及 timeout_overrides，不依赖转发引擎实现。全局并发 budget 在 reload 前后共享，默认所有组合计 64；每组上限仍为 64。
+组 `protocol` 默认 http，tcp forward 暂未支持；线路 `kind` 影响默认探针时限与默认 `failure_statuses` 策略（见「健康状态与探针策略」节），但不改变 `priority` 顺序或路径去重。健康探针通过 `healthProbe` 按 `probe.type` 分派，当前提供 HTTP 和纯 dial 的 `tcp_connect`。探针包含线路目标基础路径与自身探测路径的拼接、组级头及 timeout_overrides，不依赖转发引擎实现，也不套 `strip_prefix`。全局并发 budget 在 reload 前后共享，默认所有组合计 64；每组上限仍为 64。
 
 结构化 API 的完整方法、字段、合并语义和错误码见 README 的“结构化配置 API”。PUT 按 name 更新已给字段；maps/lists 整体替换；CRUD 会重新序列化 YAML，原注释在 `.bak` 中保留，当前文件注释不保留。日志文件/格式/级别/轮转参数（level、ring_size 除外；`log.ring_size` 与 `log.level` 可热更新）、`data_dir`、`admin.token_file` 为启动资源，整写直接改值返回 409，经 `PUT /settings` 保存则记为 `pending_restart` 并在重启后生效；`PUT /ui/order` 必须携带强 `If-Match` 才能写共享服务顺序，避免并发窗口互相覆盖整份顺序。
+
+### 批量建组（面板主备一次创建的接口基础）
+
+`POST /__linkgate/v1/groups` 严格解码为完整 `GroupConfig`，可以在一次 `POST` 里同时带 `upstreams` 数组（服务端按 name 校验重复、按组校验线路规则）与 `path_mode`。整个回调在 `manager.mutateAtRevision` 的一次写事务里执行：`checkWrite`（可选 `If-Match` + 磁盘字节核对）→ 克隆 `saved` → 追加整组（含线路）→ `commit` 做全量 `Parse`/`Validate`、`upstreamBase` 与路径/探测路径校验、预建 transports 与全部监听 plan、原子写盘（含 `.bak`）并在发布锁内一次切换。任一步失败都不会发布，磁盘与运行态不变，也不会留下只有服务没有线路的空服务组。后端天然支持「先建空服务、后逐条加线路」的分步 CRUD（`POST` 不带 `upstreams` 合法），但 `PUT /groups` 明确拒绝用该接口改 `upstreams`（400，引导用线路子接口）。
+
+面板首用主备弹窗复用这条批量 `POST`（写死 `protocol: "http"`、`path_mode: "segments"`，主线路优先级 10、可选备用 20，带 `If-Match`），它**不拆成两次请求、失败也不回退成空服务重试**，这样失败只发生在事务外，保稿由前端保留表单值完成；若内核过旧不认识 `path_mode` 或批量 `upstreams` 字段返回 400，面板按错误提示升级后台且保证未产生空服务。相对地，进阶「只创建本地入口」走旧的空服务 `POST`（省略 `path_mode` 即 legacy）+ 线路子资源接口，用于需要逐条精细字段的场景。
 
 ## 10. 关键不变量
 

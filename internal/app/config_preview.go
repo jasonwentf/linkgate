@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"reflect"
+	"strings"
 )
 
 // readWholeConfigBody also accepts a JSON wrapper without changing the existing
@@ -139,7 +140,10 @@ func previewDiff(accepted, next *Config, revision string, pending []string) conf
 			}
 			prior := oldLines[line.Name]
 			previousTarget, previouslyInsecure := unverifiedTarget(prior)
-			if !previouslyInsecure || target != previousTarget || (!prior.IsEnabled() && line.IsEnabled()) {
+			// A path_mode/strict strip change alters the route identity and
+			// drops its pause; mirror that path identity without reading CA.
+			pathIdentityChanged := previewPathScope(old) != previewPathScope(g)
+			if !previouslyInsecure || target != previousTarget || pathIdentityChanged || (!prior.IsEnabled() && line.IsEnabled()) {
 				out.NewTLSSkipVerify = append(out.NewTLSSkipVerify, previewRouteRef{g.Name, line.Name})
 			}
 		}
@@ -150,6 +154,20 @@ func previewDiff(accepted, next *Config, revision string, pending []string) conf
 		}
 	}
 	return out
+}
+
+type previewPathIdentity struct {
+	segments    bool
+	stripPrefix string
+}
+
+// previewPathScope mirrors only the path fields that upstreamIdentity adds
+// for segments mode. It never calls upstreamIdentity or opens CA material.
+func previewPathScope(g *GroupConfig) previewPathIdentity {
+	if g == nil || g.PathMode != pathModeSegments {
+		return previewPathIdentity{}
+	}
+	return previewPathIdentity{segments: true, stripPrefix: strings.TrimSuffix(g.StripPrefix, "/")}
 }
 
 func samePreviewGroup(old, next GroupConfig) bool {

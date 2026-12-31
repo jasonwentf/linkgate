@@ -267,6 +267,10 @@ func (a *AdminServer) handleGroups(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if value, ok := fields["path_mode"]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+		a.mutationResult(w, r.Method, &APIError{400, "path_mode 必须为字符串"})
+		return
+	}
 	if value, ok := fields["ua_rules"]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 		a.mutationResult(w, r.Method, &APIError{400, "ua_rules 必须为数组（清空请用 []）"})
 		return

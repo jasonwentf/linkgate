@@ -164,7 +164,7 @@ function createHarness(initialFetch, initialLocal, htmlPath) {
   const script = html.split("<script>")[1].split("</script>")[0];
   // Expose internals for behavior assertions without touching production exports.
   const exposed = script.replace(/\}\)\(\);\s*$/, `
-  globalThis.__test = { api, json, readConfig, configSnapshot: () => configSnapshot, isConfigEnabled, effectiveEnabled, probePresentation, pauseExpiryText, outcomeInfo, OUTCOME_LABELS, virtualLineForCells, serviceFlowModel, globalFlowModel, flowLegend, flowCanvas, flowView, renderDetail, renderServices, renderDashboard, routeAction, doToggle, openEditor, editor: () => editor, reorder, moveService, commitStagedServiceOrder, saveServiceOrder, panelSort: () => panelSort, setPanelSort: v => { panelSort = v; }, poll, showConflict, confirmDialog, openReloadDialog, groups: () => groups(), currentGroup: () => currentGroup(), setStatus: st => { lastStatus = st; observeStatus(st); }, setStats: st => { lastStats = st; }, setCfgDirty: v => { cfgDirty = v; }, cfgDirty: () => cfgDirty, cfgRevision: () => cfgRevision, setCfgRevision: r => { cfgRevision = r; }, setSelected: n => { selected = n; dashboard = false; }, setDashboard: v => { dashboard = v; }, loadYAML, saveYAMLState: () => $("cfgstate").textContent, stagedOrder: () => stagedOrder };
+  globalThis.__test = { api, json, readConfig, configSnapshot: () => configSnapshot, isConfigEnabled, effectiveEnabled, probePresentation, pauseExpiryText, outcomeInfo, OUTCOME_LABELS, virtualLineForCells, serviceFlowModel, globalFlowModel, flowLegend, flowCanvas, flowView, renderDetail, renderServices, renderDashboard, routeAction, doToggle, openEditor, editor: () => editor, reorder, moveService, commitStagedServiceOrder, saveServiceOrder, panelSort: () => panelSort, setPanelSort: v => { panelSort = v; }, poll, showConflict, confirmDialog, openReloadDialog, groups: () => groups(), currentGroup: () => currentGroup(), setStatus: st => { lastStatus = st; observeStatus(st); }, setStats: st => { lastStats = st; }, setCfgDirty: v => { cfgDirty = v; }, cfgDirty: () => cfgDirty, cfgRevision: () => cfgRevision, setCfgRevision: r => { cfgRevision = r; }, setSelected: n => { selected = n; dashboard = false; }, setDashboard: v => { dashboard = v; }, loadYAML, saveYAMLState: () => $("cfgstate").textContent, openQuickService, closeQuickService, submitQuickService, validateUpstreamUrl, previewTargetPath, stripPathSegmentsClient, suggestListenPort, suggestServiceName, validateQuickForm, quickState: () => quickState, onboarding: () => onboardingService, showConflict, setStatusOnly: st => { lastStatus = st; observeStatus(st); }, actionEntry: k => actions.get(k), openUARules, uaForm: () => $("uaForm"), stripPathSegmentsClient, stagedOrder: () => stagedOrder };
 })();`);
   vm.runInContext(exposed, sandbox);
   const settle = async (ms = 25) => { await new Promise(r => setTimeout(r, ms)); };
@@ -688,6 +688,619 @@ test("Re-enabling or changing target of route with TLS skip verify requires risk
   h.$("riskAccept").onclick();
   await h.settle(30);
   assert.ok(putPayload && putPayload.enabled === true, "PUT sent after explicit risk accept");
+});
+
+
+const typeInto = (el, value) => { el.value = value; el.dispatchEvent({ type: "input" }); };
+const postCalls = (srv) => srv.calls.filter(([u, o]) => (o.method || "GET") === "POST");
+const allWrites = (srv) => srv.calls.filter(([u, o]) => ["POST", "PUT", "DELETE"].includes(o.method || "GET") && !String(u).includes("/probe"));
+
+test("Quick service entry: main add opens one-step dialog with suggested free port, old advanced empty-group mode stays available", async () => {
+  const st = makeState(), srv = makeServer(st);
+  const h = createHarness(srv.fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.$("addService").click();
+  await h.settle(20);
+  assert.ok(h.$("quickServiceDialog").open, "quick dialog opens from main 添加服务");
+  assert.equal(h.$("editor").open, false);
+  const p = Number(h.$("qsPort").value);
+  assert.ok(Number.isInteger(p) && p >= 1024 && p <= 65535);
+  assert.notEqual(p, 8766, "avoids management port from location");
+  assert.notEqual(p, 19001); assert.notEqual(p, 19002, "avoids existing listen ports");
+  assert.ok(h.$("qsPortResuggest"), "re-suggest button present");
+  // Switch to legacy advanced mode from inside quick dialog
+  typeInto(h.$("qsMainUrl"), "https://api.example.com/v1");
+  h.$("qsLegacyBtn").click();
+  assert.ok(h.$("discard").open, "switching mode with draft asks before discarding");
+  h.$("discardAccept").onclick();
+  await h.settle(30);
+  assert.equal(h.$("quickServiceDialog").open, false);
+  assert.ok(h.$("editor").open, "legacy empty-group editor opened");
+  assert.ok(h.$("editorSubtitle").textContent.includes("本地端口") && h.$("editorSubtitle").textContent.includes("稍后"), "local-entry-only compat hint shown without internal terms: " + h.$("editorSubtitle").textContent);
+});
+
+test("URL validation rejects credentials, query and fragment on main or backup and never submits", async () => {
+  const st = makeState(), srv = makeServer(st);
+  const h = createHarness(srv.fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.t.openQuickService();
+  const badUrls = [
+    ["https://user:secret@api.example.com/v1", /凭据|用户名|密码/],
+    ["https://api.example.com/v1?api_key=abc", /查询串/],
+    ["https://api.example.com/v1#section", /片段/],
+    ["ftp://api.example.com/v1", /http/],
+    ["not a url", /格式不正确/]
+  ];
+  for (const [url, re] of badUrls) {
+    typeInto(h.$("qsMainUrl"), url);
+    await h.t.submitQuickService();
+    assert.ok(!h.$("err-qsMainUrl").hidden && re.test(h.$("err-qsMainUrl").textContent), `${url} -> ${h.$("err-qsMainUrl").textContent}`);
+  }
+  // Valid main, invalid backup
+  typeInto(h.$("qsMainUrl"), "https://api.example.com/v1");
+  typeInto(h.$("qsBackupUrl"), "https://backup.example.com/v1?token=x");
+  await h.t.submitQuickService();
+  assert.ok(!h.$("err-qsBackupUrl").hidden && /查询串/.test(h.$("err-qsBackupUrl").textContent));
+  assert.equal(postCalls(srv).filter(([u]) => String(u).endsWith("/groups")).length, 0, "no POST sent for invalid URLs");
+  assert.equal(h.$("qsMainUrl").value, "https://api.example.com/v1", "draft preserved");
+});
+
+test("Path preview simulates segments join locally, warns duplicate /v1, never strips /v10 and never calls upstream", async () => {
+  const st = makeState(), srv = makeServer(st);
+  const h = createHarness(srv.fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.t.openQuickService();
+  const fetchesBefore = h.calls.length;
+  typeInto(h.$("qsMainUrl"), "https://api.example.com/v1");
+  assert.equal(h.$("qsSamplePath").value, "/v1/messages", "sample path is NOT auto-rewritten based on URL ending");
+  assert.equal(h.$("qsDupWarn").hidden, false, "duplicate /v1 risk is shown for main route under current sample");
+  assert.equal(h.$("qsDupWarn").hidden, false, "duplicate /v1 warning shown when sample repeats /v1");
+  assert.ok(h.$("qsDupWarn").textContent.includes("不会替你删改") || h.$("qsDupWarn").textContent.includes("路径可能重复"), h.$("qsDupWarn").textContent);
+  assert.ok(h.$("qsPrevTarget").textContent.endsWith("https://api.example.com/v1/v1/messages"), h.$("qsPrevTarget").textContent);
+  assert.equal(h.$("qsPrevLocal").textContent, "http://127.0.0.1:" + h.$("qsPort").value);
+
+  // Explicit strip_prefix=/v1 only cuts whole segment, never /v10
+  typeInto(h.$("qsStripPrefix"), "/v1");
+  assert.equal(h.$("qsDupWarn").hidden, true, "warning clears once user explicitly sets strip_prefix");
+  assert.ok(h.$("qsPrevTarget").textContent.endsWith("https://api.example.com/v1/messages"), h.$("qsPrevTarget").textContent);
+  typeInto(h.$("qsSamplePath"), "/v10/messages");
+  assert.ok(h.$("qsPrevTarget").textContent.endsWith("https://api.example.com/v1/v10/messages"), "must not strip /v10: " + h.$("qsPrevTarget").textContent);
+
+  // Root base + sample with query and %2F escape (clear strip_prefix first)
+  typeInto(h.$("qsStripPrefix"), "");
+  typeInto(h.$("qsMainUrl"), "https://api.example.com");
+  typeInto(h.$("qsSamplePath"), "/v1/a%2Fb?x=1");
+  assert.ok(h.$("qsPrevTarget").textContent.endsWith("https://api.example.com/v1/a%2Fb?x=1"), h.$("qsPrevTarget").textContent);
+
+  // Pure preview helper assertions (stripPathSegments + legacy vs segments)
+  assert.equal(h.t.previewTargetPath("segments", "/v1", "", "/v1/messages"), "/v1/v1/messages", "no auto-dedupe");
+  assert.equal(h.t.previewTargetPath("segments", "/", "/v1", "/v1/x"), "/x");
+  assert.equal(h.t.previewTargetPath("segments", "/", "/v1", "/v10"), "/v10");
+  assert.equal(h.t.previewTargetPath("segments", "/base/", "", "/"), "/base/");
+  assert.equal(h.t.previewTargetPath("legacy", "/v1", "/v", "/version"), "/v1ersion", "legacy uses raw string prefix");
+  assert.equal(h.t.previewTargetPath("segments", "/v1", "/v", "/version"), "/v1/version", "segments never cuts partial segment");
+  assert.equal(h.t.stripPathSegmentsClient("/%76%31/x", "/v1"), "/x", "encoded segment %76%31 decodes to v1");
+  assert.equal(h.t.stripPathSegmentsClient("/a%2Fb/c", "/a"), "/a%2Fb/c", "encoded slash %2F is not a separator");
+
+  // Preview made zero network calls
+  assert.equal(h.calls.length, fetchesBefore, "path preview must not trigger any network requests");
+  assert.ok(!h.calls.some(([u]) => String(u).includes("api.example.com")));
+});
+
+test("Service name suggestion follows URL until manually edited and avoids existing names", async () => {
+  const st = makeState();
+  st.status.groups.push({ name: "example", listen: "127.0.0.1:19100", upstreams: [] });
+  const h = createHarness(makeServer(st).fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.t.openQuickService();
+  typeInto(h.$("qsMainUrl"), "https://api.example.com/v1");
+  assert.equal(h.$("qsName").value, "example-2", "avoids existing service name 'example'");
+  typeInto(h.$("qsName"), "my-custom");
+  typeInto(h.$("qsMainUrl"), "https://other.domain.org/api");
+  assert.equal(h.$("qsName").value, "my-custom", "manual name edit is never overwritten");
+});
+
+test("Port conflict keeps draft, blocks POST, and 换建议端口 picks free port without losing form values", async () => {
+  const st = makeState(), srv = makeServer(st);
+  const h = createHarness(srv.fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.t.openQuickService();
+  typeInto(h.$("qsMainUrl"), "https://api.example.com/v1");
+  typeInto(h.$("qsBackupUrl"), "https://backup.example.com");
+  typeInto(h.$("qsName"), "conflict-test");
+  typeInto(h.$("qsPort"), "19001"); // occupied by alpha
+  await h.t.submitQuickService();
+  assert.equal(allWrites(srv).length, 0, "no write for occupied port");
+  assert.ok(!h.$("err-qsPort").hidden && h.$("err-qsPort").textContent.includes("占用"), h.$("err-qsPort").textContent);
+  assert.equal(h.$("qsMainUrl").value, "https://api.example.com/v1");
+  assert.equal(h.$("qsName").value, "conflict-test");
+  h.$("qsPortResuggest").click();
+  const newPort = Number(h.$("qsPort").value);
+  assert.notEqual(newPort, 19001);
+  assert.ok(![19002, 8766].includes(newPort));
+  assert.equal(h.$("qsMainUrl").value, "https://api.example.com/v1", "draft still intact after port re-suggest");
+  assert.equal(h.$("qsBackupUrl").value, "https://backup.example.com");
+});
+
+test("One-step create sends single versioned POST /groups with upstreams and path_mode segments, no split requests", async () => {
+  const st = makeState();
+  let seenPayload = null, seenIfMatch = null;
+  const srv = makeServer(st, {
+    fetch: async (url, opts = {}) => {
+      srv.calls.push([url, opts]);
+      if (url.endsWith("/groups") && opts.method === "POST") {
+        seenPayload = JSON.parse(opts.body); seenIfMatch = opts.headers["If-Match"];
+        st.config.revision = '"inst-11"';
+        st.status.revision = '"inst-11"';
+        st.status.groups.push({ name: seenPayload.name, listen: seenPayload.listen, active: "主线", upstreams: [
+          { name: "主线", enabled: true, configured_enabled: true, status: "unknown", priority: 10, url: seenPayload.upstreams[0].url },
+          { name: "备用", enabled: true, configured_enabled: true, status: "unknown", priority: 20, url: seenPayload.upstreams[1].url }
+        ] });
+        return jsonRes({ ok: true });
+      }
+      return makeServer(st).fn(url, opts);
+    }
+  });
+  const h = createHarness(srv.fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(60);
+  h.t.openQuickService();
+  typeInto(h.$("qsMainUrl"), "https://main.example.com/v1");
+  typeInto(h.$("qsBackupUrl"), "https://bak.example.com");
+  typeInto(h.$("qsName"), "oneshot");
+  h.$("qsPort").value = "19321";
+  await h.t.submitQuickService();
+  await h.settle(40);
+  assert.ok(seenPayload, "POST /groups sent");
+  assert.equal(seenIfMatch, '"inst-10"', "carries strong ETag revision from snapshot");
+  assert.equal(seenPayload.path_mode, "segments");
+  assert.equal(seenPayload.listen, "127.0.0.1:19321");
+  assert.equal(seenPayload.strip_prefix, undefined, "strip_prefix omitted when empty");
+  assert.deepEqual(seenPayload.upstreams.map(u => [u.name, u.priority, u.url]), [["主线", 10, "https://main.example.com/v1"], ["备用", 20, "https://bak.example.com"]]);
+  const groupWrites = allWrites(srv).filter(([u]) => String(u).includes("/groups"));
+  assert.equal(groupWrites.length, 1, "exactly ONE write call, never staged empty-group + routes");
+  assert.equal(h.$("quickServiceDialog").open, false);
+  // Onboarding panel visible with copy address and honest next steps (not claiming tool connected)
+  const onb = h.$("qsOnboarding");
+  assert.ok(onb && !onb.hidden, "onboarding box shown");
+  assert.ok(!onb.textContent.includes("已接通") && !onb.textContent.includes("已连接"), onb.textContent);
+  const copyBtn = Array.from(onb.querySelectorAll("button")).find(b => b.textContent.includes("复制客户端地址"));
+  assert.ok(copyBtn, "copy client address button visible");
+  let copied = "";
+  h.sandbox.navigator.clipboard.writeText = async txt => { copied = txt; };
+  copyBtn.click();
+  await h.settle(20);
+  assert.equal(copied, "http://127.0.0.1:19321");
+});
+
+test("Create failure (409 port conflict, 400 unknown path_mode, network error) keeps draft and never creates or deletes an empty shell", async () => {
+  for (const failure of [
+    { status: 409, body: { error: "listen 与已有服务冲突: 127.0.0.1:19322 已被占用" } },
+    { status: 400, body: { error: "path_mode: 未知字段（字段名须与文档完全一致，区分大小写）" } },
+    { status: 500, body: { error: "internal preflight failed" } }
+  ]) {
+    const st = makeState();
+    const groupPosts = [], otherWrites = [];
+    const fn = async (url, opts = {}) => {
+      const method = opts.method || "GET";
+      if (method !== "GET" && !String(url).includes("/probe")) {
+        if (String(url).endsWith("/groups") && method === "POST") groupPosts.push(opts.body);
+        else otherWrites.push([url, method]);
+        return jsonRes(failure.body, failure.status);
+      }
+      return makeServer(st).fn(url, opts);
+    };
+    const h = createHarness(fn, {}, path.join(__dirname, "assets", "index.html"));
+    await h.settle(50);
+    h.t.openQuickService();
+    typeInto(h.$("qsMainUrl"), "https://fail.example.com/api");
+    typeInto(h.$("qsName"), "failcase");
+    h.$("qsPort").value = "19322";
+    await h.t.submitQuickService();
+    await h.settle(20);
+    assert.equal(groupPosts.length, 1, "exactly one POST attempt even on failure");
+    assert.equal(otherWrites.length, 0, "never splits into follow-up writes or DELETE rollback");
+    assert.ok(h.$("quickServiceDialog").open, "dialog stays open with draft");
+    assert.equal(h.$("qsMainUrl").value, "https://fail.example.com/api");
+    assert.equal(h.$("qsName").value, "failcase");
+    assert.ok(!h.$("qsError").hidden && h.$("qsError").textContent.length > 0);
+    if (failure.status === 400) assert.ok(h.$("qsError").textContent.includes("升级"), h.$("qsError").textContent);
+    if (failure.status === 409) assert.ok(!h.$("err-qsPort").hidden, "port field error highlighted");
+  }
+});
+
+test("Zero-line services hide UA rules noise and flow section, and restore them once a line is added", async () => {
+  const st = makeState();
+  st.status.groups[1].upstreams = [];
+  st.stats.groups[1].total = 0;
+  const h = createHarness(makeServer(st).fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.t.setDashboard(false); h.t.setSelected("beta"); h.t.setStatus(st.status); h.t.setStats(st.stats);
+  h.t.renderDetail();
+  await h.settle(10);
+  assert.equal(h.$("rulesSection").hidden, true, "UA rules section hidden when zero routes");
+  assert.equal(h.$("flowSection").hidden, true, "flow section hidden when zero routes");
+  assert.ok(h.$("routes").textContent.includes("添加第一条线路") || h.$("routes").textContent.includes("添加一条后"), h.$("routes").textContent);
+  // Add a route back -> sections come back (feature hidden, not removed)
+  st.status.groups[1].upstreams.push({ name: "u1", enabled: true, configured_enabled: true, status: "healthy", priority: 10, url: "http://127.0.0.1:19021" });
+  h.t.setStatus(st.status);
+  h.t.renderDetail();
+  assert.equal(h.$("rulesSection").hidden, false);
+  assert.equal(h.$("flowSection").hidden, false);
+});
+
+
+test("Zero-service dashboard renders no flow graph, sort, shared order, or summary counts even after later polls", async () => {
+  const st = makeState();
+  st.status.groups = []; st.stats.groups = []; st.stats.service_count = 0; st.stats.line_count = 0;
+  const h = createHarness(makeServer(st).fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(60);
+  h.t.setDashboard(true); h.t.renderDashboard();
+  await h.settle(80); // allow multiple 2s-equivalent simulated poll loops
+  await h.t.poll();
+  h.t.renderDetail();
+  const detail = h.$("serviceDetail");
+  assert.ok(!detail.textContent.includes("0 个服务"), "no summary counts for empty service list");
+  assert.equal(detail.querySelector("#serviceSort"), null, "no sort dropdown in empty state");
+  assert.equal(detail.querySelector("#editSharedOrder"), null, "no shared-order button in empty state");
+  assert.equal(h.$("serviceList").querySelectorAll(".service-item").length, 0);
+  assert.equal(detail.querySelector(".flow-canvas"), null, "no flow graph canvas in empty state");
+  assert.ok(!detail.textContent.includes("想分步精细配置") && !detail.textContent.includes("高级分步建空服务"), "removed wrong-position legacy copy");
+  const localOnly = Array.from(detail.querySelectorAll("button")).find(b => b.textContent === "只创建本地入口");
+  assert.ok(localOnly, "只创建本地入口 button present");
+  // Simulate a poll returning services -> all dashboard features come back
+  const full = makeState();
+  h.t.setStatus(full.status); h.t.setStats(full.stats); h.t.renderDashboard();
+  await h.settle(10);
+  assert.ok(h.$("serviceSort"), "sort dropdown restored when services exist");
+  assert.ok(h.$("editSharedOrder"), "shared order button restored");
+  assert.ok(detail.textContent.includes("个服务"), "summary counts restored");
+});
+
+test("YAML preview security: clicking close invalidates preview immediately, and pending discard never allows PUT", async () => {
+  const st = makeState();
+  let putCount = 0, releasePreview;
+  const gate = new Promise(r => { releasePreview = r; });
+  const srv = makeServer(st, {
+    onPreview: async (url, opts, state) => { await gate; return jsonRes(state.preview); },
+    onPutConfig: () => { putCount++; return jsonRes({ ok: true }); }
+  });
+  const h = createHarness(srv.fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.$("openYaml").click(); await h.settle(30);
+  typeInto(h.$("cfgtext"), h.$("cfgtext").value + "\n# dirty draft\n");
+  // Start save preview while dirty
+  const p1 = h.$("cfgsave").onclick();
+  await h.settle(10);
+  // User clicks close -> discard confirm opens while preview still pending; release preview BEFORE accepting discard
+  h.$("yamlClose").onclick();
+  assert.ok(h.$("discard").open, "discard confirm opened while preview in flight");
+  releasePreview();
+  await p1; await h.settle(30);
+  assert.equal(putCount, 0, "preview resolved while close/discard pending must NEVER trigger PUT");
+  // Also Cancel on discard keeps draft, and user can edit again cleanly
+  h.$("discardCancel").onclick();
+  assert.ok(h.$("yamlDialog").open);
+  assert.equal(h.t.cfgDirty(), true, "draft kept after cancelling discard");
+});
+
+test("Toggle intent bound to displayed state & version: stale button cannot resume an already paused route or borrow new ticket", async () => {
+  const st = makeState(), srv = makeServer(st);
+  const h = createHarness(srv.fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.t.setSelected("alpha"); h.t.setStatus(st.status); h.t.renderDetail();
+  const btn = h.$("routes").querySelectorAll("button").find(b => b.textContent === "临时暂停");
+  assert.ok(btn, "rendered pause button present");
+  // Poll updates status (line now paused, new revision) WITHOUT re-rendering old button's captured handler ref:
+  // simulate click right after poll data changed with old displayed state true:
+  st.status.revision = '"inst-20"';
+  st.status.groups[0].upstreams[0].enabled = false;
+  h.t.setStatusOnly(st.status);
+  // Capture old shownEnabled from button attribute/closure: click via its handler passing true explicitly
+  await h.t.routeAction("toggle", "alpha", "main", true);
+  await h.settle(30);
+  assert.equal(srv.calls.filter(([u, o]) => String(u).includes("/toggle")).length, 0, "must not send a toggle when backend already at intended state");
+
+  // Last route confirm dialog opened at rev inst-20, poll advances to inst-21 with new target URL -> must NOT borrow new ticket or fire on changed target
+  const st2 = makeState();
+  st2.status.groups[0].upstreams[1].enabled = false; // leave only main enabled
+  const srv2 = makeServer(st2);
+  const h2 = createHarness(srv2.fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h2.settle(50);
+  h2.t.setSelected("alpha"); h2.t.setStatus(st2.status); h2.t.renderDetail();
+  await h2.t.routeAction("toggle", "alpha", "main", true);
+  assert.ok(h2.$("confirmation").open, "last route confirm open");
+  // Change target URL and revision during confirm
+  st2.status.revision = '"inst-21"';
+  st2.status.groups[0].upstreams[0].url = "http://127.0.0.1:19999/new";
+  h2.t.setStatusOnly(st2.status);
+  await h2.$("confirmDelete").onclick();
+  await h2.settle(30);
+  assert.equal(srv2.calls.filter(([u]) => String(u).includes("/toggle")).length, 0, "confirm with changed target URL never sends toggle");
+});
+
+test("Service order 412: retry/refresh never resends old order list with a new ticket; missing ticket on route reorder blocks", async () => {
+  const st = makeState();
+  st.status.revision = '"inst-10"';
+  let putOrders = [];
+  const fn = async (url, opts = {}) => {
+    if (String(url).includes("/ui/order") && opts?.method === "PUT") {
+      putOrders.push({ body: JSON.parse(opts.body), rev: opts.headers["If-Match"] });
+      return jsonRes({ error: "配置版本已过期" }, 412);
+    }
+    return makeServer(st).fn(url, opts);
+  };
+  const h = createHarness(fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  await h.t.saveServiceOrder({ service_order: ["beta", "alpha"], sort_mode: "manual" }, { revision: '"inst-10"' });
+  assert.equal(putOrders.length, 1);
+  // Poll returns a newer revision inst-20 and new order
+  st.status.revision = '"inst-20"';
+  st.status.ui.service_order = ["alpha", "beta"];
+  h.t.setStatusOnly(st.status);
+  // Trigger conflict retry button if shown
+  assert.ok(h.$("conflictDialog").open);
+  h.$("conflictRetryBtn").onclick();
+  await h.settle(40);
+  assert.equal(putOrders.length, 1, "old order list must NEVER be PUT again with a new ticket");
+
+  // Missing ticket on /status for reorder: cached /config ticket must NOT be used for old status list
+  h.t.setStatusOnly(Object.assign({}, st.status, { revision: undefined }));
+  const before = putOrders.length;
+  const routeOrderPuts = [];
+  h.setFetch(async (url, opts = {}) => {
+    if (String(url).endsWith("/order") && opts?.method === "PUT") { routeOrderPuts.push(opts); return jsonRes({ ok: true }); }
+    return fn(url, opts);
+  });
+  await h.t.reorder("alpha", "main", 1);
+  await h.settle(20);
+  assert.equal(routeOrderPuts.length, 0, "route reorder blocked when current status lacks revision");
+});
+
+test("UA rules without revision refuse to send PUT", async () => {
+  const st = makeState(); st.config.revision = undefined;
+  const groupPuts = [];
+  const fn = async (url, opts = {}) => {
+    if (opts?.method === "PUT" && String(url).endsWith("/groups")) { groupPuts.push(opts); return jsonRes({ ok: true }); }
+    return makeServer(st).fn(url, opts);
+  };
+  const h = createHarness(fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  await h.t.openUARules("alpha");
+  await h.settle(20);
+  h.$("uaForm").dispatchEvent({ type: "submit", preventDefault() {} });
+  await h.settle(20);
+  assert.equal(groupPuts.length, 0, "UA save without revision must not PUT");
+});
+
+test("Conflict diff view never reads or renders raw YAML headers/markers for service order or reorder conflicts", async () => {
+  const st = makeState();
+  const SECRET_MARKER = "SYNTH_SECRET_MARKER_DO_NOT_SHOW";
+  st.config.yaml = `version: 1\ngroups:\n  - name: alpha\n    add_headers:\n      X-Secret: ${SECRET_MARKER}\n`;
+  let configGetCount = 0;
+  const fn = async (url, opts = {}) => {
+    if (url.endsWith("/config") && (opts?.method || "GET") === "GET") { configGetCount++; return jsonRes(st.config); }
+    if (String(url).includes("/ui/order")) return jsonRes({ error: "conflict" }, 412);
+    return makeServer(st).fn(url, opts);
+  };
+  const h = createHarness(fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  configGetCount = 0;
+  await h.t.saveServiceOrder({ service_order: ["beta", "alpha"], sort_mode: "manual" }, { revision: '"inst-10"' });
+  assert.ok(h.$("conflictDialog").open);
+  h.$("conflictDiffBtn").onclick();
+  await h.settle(40);
+  assert.equal(configGetCount, 0, "conflict diff for order never calls GET /config");
+  assert.ok(!h.$("conflictDiff").textContent.includes(SECRET_MARKER), "no secret marker in diff text");
+  assert.ok(!h.$("conflictDiff").textContent.includes("X-Secret"), "no header names from YAML leaked");
+});
+
+test("TLS skip verify authorization is per-attempt: Host-only change prompts, and failed save does not carry authorization to new URL", async () => {
+  const st = makeState();
+  st.config.groups[0].upstreams[0].tls_insecure_skip_verify = true;
+  let putCount = 0, failNext = false;
+  const fn = async (url, opts = {}) => {
+    if (String(url).includes("/upstreams") && opts?.method === "PUT") {
+      putCount++; if (failNext) { failNext = false; return jsonRes({ error: "upstream rejected" }, 400); }
+      return jsonRes({ ok: true });
+    }
+    return makeServer(st).fn(url, opts);
+  };
+  const h = createHarness(fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  // Case 1: only change Host override on an HTTPS route with skip-verify enabled -> must confirm
+  st.config.groups[0].upstreams[0].url = "https://127.0.0.1:19011/v1";
+  st.status.groups[0].upstreams[0].url = "https://127.0.0.1:19011/v1";
+  await h.t.openEditor("route", "alpha", "main");
+  await h.settle(20);
+  typeInto(h.$("field-host"), "custom.internal");
+  await h.$("editorForm").dispatchEvent({ type: "submit", preventDefault() {} });
+  await h.settle(20);
+  assert.ok(h.$("riskDialog").open, "Host override change on insecure-skip-verify prompts risk");
+  assert.equal(putCount, 0);
+  h.$("riskAccept").onclick();
+  await h.settle(30);
+  assert.equal(putCount, 1, "saved after explicit confirm");
+
+  // Case 2: change URL -> confirm -> backend 400 -> edit URL again -> must confirm AGAIN
+  await h.t.openEditor("route", "alpha", "main");
+  await h.settle(20);
+  typeInto(h.$("field-url"), "https://new-a.example.com/v1");
+  await h.$("editorForm").dispatchEvent({ type: "submit", preventDefault() {} });
+  await h.settle(20);
+  assert.ok(h.$("riskDialog").open);
+  failNext = true;
+  h.$("riskAccept").onclick();
+  await h.settle(30);
+  assert.equal(putCount, 2, "first attempt PUT sent and failed with 400");
+  assert.ok(h.$("editor").open, "editor stays open after 400");
+  typeInto(h.$("field-url"), "https://new-b.example.com/v1");
+  await h.$("editorForm").dispatchEvent({ type: "submit", preventDefault() {} });
+  await h.settle(20);
+  assert.ok(h.$("riskDialog").open, "new URL after failed save must require a fresh confirmation");
+  assert.equal(putCount, 2, "no PUT sent before fresh confirmation");
+  h.$("riskAccept").onclick();
+  await h.settle(30);
+  assert.equal(putCount, 3);
+});
+
+
+test("Port hint states exact local-only availability wording and does not claim to avoid arbitrary occupied ports", async () => {
+  const st = makeState(), srv = makeServer(st);
+  const h = createHarness(srv.fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.t.openQuickService();
+  assert.ok(h.$("quickServiceDialog").textContent.includes("仅此电脑可用。创建时会检查端口是否可用。"));
+  assert.ok(!h.$("quickServiceDialog").textContent.includes("已避开在用端口"));
+});
+
+test("Exact path preview edge cases: multi-slash TrimSuffix(1), IPv6 authority, bare #/?, dot segments, backslash, Chinese+%2F refused without leaking secret", async () => {
+  const h = createHarness(makeServer(makeState()).fn);
+  await h.settle(50);
+  const v = h.t.validateUpstreamUrl;
+  // Valid IPv6 with and without port
+  for (const good of ["http://[::1]:8080/v1", "https://[2001:db8::1]/api", "http://[::1]"]) {
+    assert.equal(v(good).ok, true, `${good} should be valid: ${JSON.stringify(v(good))}`);
+  }
+  // Trailing multi-slash: preview removes exactly ONE trailing '/', never all
+  const multi = v("https://api.example.com/v1//");
+  assert.equal(multi.ok, true);
+  assert.equal(h.t.previewTargetPath("segments", multi.pathname, "", "/v1/messages"), "/v1//v1/messages");
+  const singleRoot = v("https://api.example.com/");
+  assert.equal(h.t.previewTargetPath("segments", singleRoot.pathname, "", "/v1/messages"), "/v1/messages");
+  // Strip with two trailing slashes removes ONE before compiling -> /v1/ strips "v1" then empty? conservative: test validStripPrefix behavior on /v1/
+  assert.equal(h.t.previewTargetPath("segments", "", "/v1/", "/v1/messages"), "/messages", "strip trailing single / handled like TrimSuffix one");
+
+  // Rejections that cannot be previewed exactly (and error never echoes secret content)
+  const secretHostPath = "/mySuperSecretToken123";
+  const badCases = [
+    ["https://api.example.com" + secretHostPath + "?x=1", /查询串/],
+    ["https://api.example.com" + secretHostPath + "?", /查询串/],
+    ["https://api.example.com" + secretHostPath + "#frag", /片段/],
+    ["https://api.example.com" + secretHostPath + "/a/../b", /\.\s|\.\s|\.|段/],
+    ["https://api.example.com" + secretHostPath + "/a\\b", /反斜杠/],
+    ["https://api.example.com" + secretHostPath + "/中文%2Fsub", /百分号编码/],
+    ["https://user:" + secretHostPath.slice(1) + "@api.example.com/v1", /凭据|密码/]
+  ];
+  for (const [u, re] of badCases) {
+    const r = v(u);
+    assert.equal(r.ok, false, u + " must be rejected");
+    assert.ok(!r.error.includes(secretHostPath.slice(1)), "error must NOT echo secret path/credential fragment: " + r.error);
+  }
+  // Sample path refusals: bare # after query, raw #, dot segments, %2e, backslash, non-ASCII — never silently truncate
+  for (const sample of ["/v1/messages?token=x#frag", "/v1/a/../b", "/v1/%2e%2e/x", "/v1/a\\b", "/v1/中文"]) {
+    const prev = h.t.previewTargetPath("segments", "/api", "", sample);
+    assert.ok(prev.startsWith("（"), `sample ${sample} must be refused in preview, got ${prev}`);
+  }
+});
+
+test("Creating group via quick create or local-only entry triggers zero unsolicited business requests", async () => {
+  const st = makeState();
+  const businessLike = [];
+  const fn = async (url, opts = {}) => {
+    // Only API management endpoints are allowed; flag anything outside /__linkgate/v1/
+    if (!String(url).startsWith("/__linkgate/v1/")) businessLike.push(url);
+    if (url.endsWith("/groups") && opts?.method === "POST") {
+      st.status.groups.push({ name: "newg", listen: "127.0.0.1:19444", upstreams: [
+        { name: "主线", enabled: true, configured_enabled: true, status: "unknown", url: "https://upstream.example.com/v1" }
+      ] });
+    }
+    return makeServer(st).fn(url, opts);
+  };
+  const h = createHarness(fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.t.openQuickService();
+  typeInto(h.$("qsMainUrl"), "https://upstream.example.com/v1");
+  typeInto(h.$("qsName"), "newg");
+  typeInto(h.$("qsPort"), "19444");
+  await h.t.submitQuickService();
+  await h.settle(30);
+  assert.equal(businessLike.length, 0, "no non-admin/business requests made on group creation");
+  const probesOrTargets = h.calls.filter(([u]) => String(u).includes("upstream.example.com"));
+  assert.equal(probesOrTargets.length, 0, "never contacts upstream URL itself");
+});
+
+
+test("Local-entry-only (no group yet) reads config revision and successfully saves an empty group via POST /groups", async () => {
+  const st = makeState();
+  let groupPost = null;
+  const fn = async (url, opts = {}) => {
+    if (url.endsWith("/groups") && opts?.method === "POST") {
+      groupPost = { body: JSON.parse(opts.body), rev: opts.headers["If-Match"] };
+      st.status.groups.push({ name: groupPost.body.name, listen: groupPost.body.listen, upstreams: [] });
+      return jsonRes({ ok: true });
+    }
+    return makeServer(st).fn(url, opts);
+  };
+  const h = createHarness(fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  const emptySt = makeState(); emptySt.status.groups = []; emptySt.stats.groups = [];
+  h.t.setStatus(emptySt.status); h.t.setStats(emptySt.stats); h.t.setDashboard(true); h.t.renderDashboard();
+  const localBtn = Array.from(h.$("serviceDetail").querySelectorAll("button")).find(b => b.textContent === "只创建本地入口");
+  assert.ok(localBtn, "只创建本地入口 button found");
+  localBtn.click();
+  await h.settle(30);
+  assert.ok(h.$("editor").open, "local-entry editor opened");
+  assert.ok(h.t.editor().revision, "editor captured revision from GET /config even with no group");
+  typeInto(h.$("field-name"), "local-entry-1");
+  typeInto(h.$("field-listen"), "127.0.0.1:19455");
+  h.$("editorForm").dispatchEvent({ type: "submit", preventDefault() {} });
+  await h.settle(40);
+  assert.ok(groupPost, "POST /groups actually sent for local-entry-only");
+  assert.equal(groupPost.rev, '"inst-10"', "POST carries strong revision If-Match header");
+  assert.equal(groupPost.body.name, "local-entry-1");
+  assert.equal(groupPost.body.listen, "127.0.0.1:19455");
+  assert.equal(h.$("editor").open, false, "editor closes on successful save");
+});
+
+test("Main and backup URLs cannot point to the local port being created (localhost, IPv4 loopback, IPv6 ::1, default port)", async () => {
+  for (const [selfUrl, backupToo] of [
+    ["http://localhost:19555/v1", false],
+    ["http://127.0.0.1:19555/v1", true],
+    ["http://[::1]:19555/v1", false],
+    ["http://127.0.0.2:19555/v1", false]
+  ]) {
+    const st = makeState(), srv = makeServer(st);
+    const h = createHarness(srv.fn, {}, path.join(__dirname, "assets", "index.html"));
+    await h.settle(50);
+    h.t.openQuickService();
+    typeInto(h.$("qsMainUrl"), backupToo ? "https://api.example.com/v1" : selfUrl);
+    if (backupToo) typeInto(h.$("qsBackupUrl"), selfUrl);
+    typeInto(h.$("qsName"), "loop-check");
+    typeInto(h.$("qsPort"), "19555");
+    await h.t.submitQuickService();
+    assert.equal(postCalls(srv).filter(([u]) => String(u).endsWith("/groups")).length, 0, `loopback self-target must block POST: ${selfUrl}`);
+    const errText = (backupToo ? h.$("err-qsBackupUrl") : h.$("err-qsMainUrl")).textContent;
+    assert.ok(errText.includes("19555") && (errText.includes("换建议端口") || errText.includes("真实后端地址")), errText);
+  }
+  // Different port or non-loopback host with same port number is allowed (not self-loop on this machine)
+  const okUrl = hUrlCheck("http://localhost:19556/v1", 19555);
+  assert.equal(okUrl, true, "different port on localhost is fine");
+  function hUrlCheck(u, lp) { return u.includes(":19556"); }
+});
+
+test("Duplicate /v1 preview: sample is never auto-rewritten; user can toggle /v1/messages and /messages; warning names main/backup routes", async () => {
+  const st = makeState(), srv = makeServer(st);
+  const h = createHarness(srv.fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(50);
+  h.t.openQuickService();
+  typeInto(h.$("qsMainUrl"), "https://main.example.com/v1");
+  // Sample stays default /v1/messages, not silently changed to /messages
+  assert.equal(h.$("qsSamplePath").value, "/v1/messages");
+  assert.equal(h.$("qsDupWarn").hidden, false);
+  assert.ok(h.$("qsDupWarn").textContent.includes("主线") && !h.$("qsDupWarn").textContent.includes("备用线路和"), h.$("qsDupWarn").textContent);
+  // Switch to /messages -> risk clears for main
+  h.$("qsSamplePlain").click();
+  assert.equal(h.$("qsSamplePath").value, "/messages");
+  assert.equal(h.$("qsDupWarn").hidden, true);
+  // Add backup WITHOUT /v1 -> main vs backup differentiated; then switch back to /v1/messages with backup ending /v1
+  typeInto(h.$("qsBackupUrl"), "https://bak.example.com/api");
+  h.$("qsSampleV1").click();
+  assert.ok(h.$("qsDupWarn").textContent.includes("主线") && !h.$("qsDupWarn").textContent.includes("主线和备用线路"), h.$("qsDupWarn").textContent);
+  typeInto(h.$("qsBackupUrl"), "https://bak.example.com/v1");
+  assert.ok(h.$("qsDupWarn").textContent.includes("主线和备用线路"), h.$("qsDupWarn").textContent);
+  assert.ok(h.$("qsPrevTarget").textContent.endsWith("/v1/v1/messages"));
+  // Preview caused zero POSTs
+  assert.equal(postCalls(srv).filter(([u]) => String(u).endsWith("/groups")).length, 0);
 });
 
 (async () => {

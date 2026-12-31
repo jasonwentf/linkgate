@@ -302,6 +302,11 @@ func upstreamIdentity(g *GroupConfig, u UpstreamConfig) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "url\x00%s\x00host\x00%s\x00keephost\x00%t\x00insecure\x00%t\x00servername\x00%s\x00tls-ca\x00%s",
 		u.URL, u.Host, u.KeepClientHost, u.TLSInsecureSkipVerify, u.TLSServerName, tlsRootsFingerprint(u))
+	// segments can change both the forwarded resource and the probe target.
+	// Keep omitted and explicit legacy modes identical for existing services.
+	if g.PathMode == pathModeSegments {
+		fmt.Fprintf(&b, "\x00path_mode\x00%s\x00strip_prefix\x00%s", g.PathMode, strings.TrimSuffix(g.StripPrefix, "/"))
+	}
 	for _, k := range keys {
 		fmt.Fprintf(&b, "\x00h\x00%s\x00%s", k, headers[k])
 	}

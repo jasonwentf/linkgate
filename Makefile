@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-VERSION ?= 0.4.9-dev
+VERSION ?= 0.4.10-dev
 LDFLAGS := -s -w -X linkgate/internal/app.Version=$(VERSION) -X main.version=$(VERSION)
 TRAY_LDFLAGS := $(LDFLAGS)
 ifeq ($(shell go env GOOS),windows)

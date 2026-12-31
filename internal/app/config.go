@@ -186,6 +186,8 @@ type GroupConfig struct {
 	Name     string `yaml:"name" json:"name"`
 	Listen   string `yaml:"listen" json:"listen"`
 	Comment  string `yaml:"comment,omitempty" json:"comment,omitempty"`
+	// PathMode is legacy by default; segments preserves escaped path boundaries.
+	PathMode string `yaml:"path_mode,omitempty" json:"path_mode,omitempty"`
 	// StripPrefix 转发前去掉的路径前缀（一般留空）。
 	StripPrefix string `yaml:"strip_prefix,omitempty" json:"strip_prefix,omitempty"`
 	// AddHeaders 该组所有上游共用的附加请求头（一般留空）。
@@ -708,6 +710,9 @@ func (c *Config) validate(loadRoots bool) error {
 		default:
 			errs = append(errs, prefix+".protocol 只支持 http；tcp 暂未支持")
 		}
+		if _, err := compileRequestPath(g); err != nil {
+			errs = append(errs, prefix+"."+err.Error())
+		}
 		if err := validateHTTP(g.TimeoutOverrides); err != nil {
 			errs = append(errs, prefix+".timeout_overrides: "+err.Error())
 		}
@@ -739,8 +744,18 @@ func (c *Config) validate(loadRoots bool) error {
 				upNames[u.Name] = true
 				up = fmt.Sprintf("%s/%s", prefix, u.Name)
 			}
-			if _, err := u.Base(); err != nil {
+			if base, err := g.upstreamBase(*u); err != nil {
 				errs = append(errs, up+": "+err.Error())
+			} else if err := validateUpstreamSelfReference(g.Listen, base); err != nil {
+				errs = append(errs, up+": "+err.Error())
+			}
+			if g.PathMode == pathModeSegments {
+				p, _ := effectiveProbe(c, *u)
+				if p.Type == "http" {
+					if _, err := probeRequestPath(g.PathMode, p.Path); err != nil {
+						errs = append(errs, up+": segments 模式的探测路径 "+err.Error())
+					}
+				}
 			}
 			if loadRoots {
 				if err := u.loadTLSRoots(); err != nil {
