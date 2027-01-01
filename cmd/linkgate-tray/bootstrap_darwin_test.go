@@ -259,14 +259,16 @@ func TestDarwinRecoveryUsesOwnedLaunchdStateWithoutBootout(t *testing.T) {
 			f := newDarwinBootstrapFixture(t, true)
 			f.tray.activeGeneration = "previous authenticated generation"
 			f.loaded, f.live.PID = loaded, 0
+			if !loaded {
+				if started, err := f.ensure(); started || err == nil || len(f.calls) != 0 {
+					t.Fatalf("unloaded job requires Finder authorization: %v %v", started, err)
+				}
+				return
+			}
 			if started, err := f.ensure(); !started || err != nil {
 				t.Fatalf("recovery: %v %v", started, err)
 			}
-			want := "bootstrap"
-			if loaded {
-				want = "kickstart"
-			}
-			if len(f.calls) != 1 || f.calls[0][0] != "/bin/launchctl" || f.calls[0][1] != want {
+			if len(f.calls) != 1 || f.calls[0][0] != "/bin/launchctl" || f.calls[0][1] != "kickstart" {
 				t.Fatalf("recovery: %v", f.calls)
 			}
 			for _, arg := range f.calls[0] {
@@ -278,10 +280,9 @@ func TestDarwinRecoveryUsesOwnedLaunchdStateWithoutBootout(t *testing.T) {
 	}
 }
 
-func TestDarwinRecoveryStopsAfterThreeFailures(t *testing.T) {
+func TestDarwinLoadedRecoveryStopsAfterThreeFailures(t *testing.T) {
 	f := newDarwinBootstrapFixture(t, true)
-	f.tray.activeGeneration = "previous authenticated generation"
-	f.loaded = false
+	f.loaded, f.live.PID = true, 0
 	f.ops.command = func(name string, args ...string) ([]byte, error) {
 		f.calls = append(f.calls, args)
 		return nil, errors.New("failed bootstrap")

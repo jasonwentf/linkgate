@@ -513,18 +513,14 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 		if loaded && live.PID > 0 {
 			return fail(fmt.Errorf("启动失败：内核运行中但管理接口不可用，不会停止或重装服务"))
 		}
-		if !loaded && t.activeGeneration == "" {
-			return false, fmt.Errorf("已有后台登记但未加载；旧端口可能仍有手工启动的内核，未自动启动。请先确认旧面板或用 -admin 指定旧端口；确认无旧实例后再按原安装方式显式启动")
+		if !loaded {
+			return false, fmt.Errorf("后台服务已登记但未启动。请从 Finder 的「应用程序」再次打开 Linkgate；若旧端口的面板仍能打开，请先确认是否另有版本在运行")
 		}
 		if t.bootstrapPortUnavailable(ops.portUnavailable) {
 			return false, fmt.Errorf("管理端口已占用或无法确认空闲，未启动服务")
 		}
-		if loaded {
-			// Without -k, kickstart does not kill an already-running process.
-			_, err = ops.command("/bin/launchctl", "kickstart", "gui/"+strconv.Itoa(os.Getuid())+"/"+label)
-		} else {
-			_, err = ops.command("/bin/launchctl", "bootstrap", "gui/"+strconv.Itoa(os.Getuid()), plistPath)
-		}
+		// Without -k, kickstart does not kill an already-running process.
+		_, err = ops.command("/bin/launchctl", "kickstart", "gui/"+strconv.Itoa(os.Getuid())+"/"+label)
 		if err != nil {
 			return fail(fmt.Errorf("启动失败：恢复已有 LaunchAgent 失败: %w", err))
 		}

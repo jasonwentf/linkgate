@@ -40,6 +40,11 @@ func init() {
 		t.appPanel = &installedPanelRequest{
 			wake: make(chan struct{}, 1), now: time.Now,
 			verify: verifiedDarwinAppPanelURL,
+			resume: prepareDarwinAppResume,
+			warnResume: func(err error) {
+				C.linkgate_launch_panel_result(2)
+				showDarwinWarning(darwinResumeWarningCopy(err))
+			},
 			open: func(url string) error {
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 				defer cancel()
@@ -89,13 +94,60 @@ func verifiedDarwinAppPanelURL(t *tray) (string, error) {
 func linkgate_app_started() { installedAppStart() }
 
 //export linkgate_finder_open
-func linkgate_finder_open() { installedAppPanel.request(time.Now()) }
+func linkgate_finder_open(trusted C.int) {
+	installedAppPanel.requestForeground(time.Now(), trusted != 0)
+}
 
 func showDarwinPanelWarning(reason panelOpenFailure) {
-	copy := darwinPanelWarningCopy(reason)
+	showDarwinWarning(darwinPanelWarningCopy(reason))
+}
+
+func showDarwinWarning(copy trayDialogCopy) {
 	title, body, dismiss := C.CString(copy.title), C.CString(copy.body), C.CString(copy.confirm)
 	defer C.free(unsafe.Pointer(title))
 	defer C.free(unsafe.Pointer(body))
 	defer C.free(unsafe.Pointer(dismiss))
 	C.linkgate_panel_warning(title, body, dismiss)
+}
+
+func prepareDarwinAppResume(t *tray) (func(context.Context) installedPanelResumeResult, error) {
+	attempt, err := productionDarwinResume(t)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context) installedPanelResumeResult {
+		return resumeWithDarwinDialog(ctx, attempt, confirmDarwinDialog)
+	}, nil
+}
+
+func resumeWithDarwinDialog(ctx context.Context, attempt func(context.Context, *darwinResumeSnapshot) (*darwinResumeSnapshot, error), confirm func(context.Context, trayDialogCopy) (bool, error)) installedPanelResumeResult {
+	return runDarwinAppResume(ctx, attempt, func(decision context.Context) bool {
+		approved, err := confirm(decision, darwinResumeConfirmationCopy())
+		return approved && err == nil
+	})
+}
+
+func runDarwinAppResume(ctx context.Context, attempt func(context.Context, *darwinResumeSnapshot) (*darwinResumeSnapshot, error), confirm func(context.Context) bool) installedPanelResumeResult {
+	inspect, cancel := context.WithTimeout(ctx, 2*time.Second)
+	snapshot, err := attempt(inspect, nil)
+	cancel()
+	if errors.Is(err, errDarwinResumeAlreadyLoaded) {
+		return installedPanelResumeResult{alreadyLoaded: true}
+	}
+	if err != nil {
+		return installedPanelResumeResult{err: err}
+	}
+	decision, cancel := context.WithTimeout(ctx, 30*time.Second)
+	approved := decision.Err() == nil && confirm(decision) && decision.Err() == nil
+	cancel()
+	if !approved || ctx.Err() != nil {
+		return installedPanelResumeResult{canceled: true}
+	}
+	start, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err = attempt(start, snapshot)
+	if errors.Is(err, errDarwinResumeAlreadyLoaded) {
+		return installedPanelResumeResult{alreadyLoaded: true}
+	}
+	return installedPanelResumeResult{started: err == nil, err: err}
 }

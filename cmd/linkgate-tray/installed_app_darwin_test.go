@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os/exec"
 	"path/filepath"
@@ -113,6 +114,148 @@ func TestInstalledPanelFailuresNeverAutoRetryBrowser(t *testing.T) {
 			r.advance(tr, false)
 			if opens != tc.opens || !reflect.DeepEqual(failures, []panelOpenFailure{tc.want}) {
 				t.Fatalf("opens=%d warnings=%v", opens, failures)
+			}
+		})
+	}
+}
+
+func TestInstalledPanelResumeOnlyForTrustedFinderAndOnlyOnce(t *testing.T) {
+	now := time.Unix(1, 0)
+	tr := &tray{}
+	checks, opens, prepares := 0, 0, 0
+	results := make(chan installedPanelResumeResult, 1)
+	r := &installedPanelRequest{
+		wake: make(chan struct{}, 1), now: func() time.Time { return now },
+		resume: func(*tray) (func(context.Context) installedPanelResumeResult, error) {
+			prepares++
+			return func(context.Context) installedPanelResumeResult { return installedPanelResumeResult{started: true} }, nil
+		},
+		verify: func(*tray) (string, error) {
+			checks++
+			if checks == 1 {
+				return "", errors.New("ownership not ready")
+			}
+			return "fixture", nil
+		},
+		warn: func(panelOpenFailure) { t.Error("unexpected warning") },
+		open: func(string) error { opens++; return nil },
+	}
+	ctx := context.Background()
+	r.request(now)
+	<-r.wake
+	r.begin(now)
+	if r.startResume(ctx, tr, results) {
+		t.Fatal("weak fallback authorized recovery")
+	}
+	r.requestForeground(now, true)
+	r.requestForeground(now, true)
+	<-r.wake
+	if !r.startResume(ctx, tr, results) || !r.startResume(ctx, tr, results) || prepares != 1 {
+		t.Fatal("not coalesced")
+	}
+	r.completeResume(<-results)
+	if r.startResume(ctx, tr, results) || !r.resumePending() {
+		t.Fatal("start was retried before verification")
+	}
+	r.advance(tr, false)
+	if opens != 0 || checks != 0 {
+		t.Fatal("opened before connection")
+	}
+	tr.connected = true
+	r.advance(tr, false)
+	if opens != 0 {
+		t.Fatal("opened before identity verification")
+	}
+	r.advance(tr, false)
+	if opens != 1 || r.resumePending() {
+		t.Fatal("verified connection did not finish")
+	}
+	now = now.Add(panelTapCooldown)
+	r.requestForeground(now, true)
+	<-r.wake
+	r.begin(now)
+	if r.startResume(ctx, tr, results) {
+		t.Fatal("healthy Finder reopen tried to start service")
+	}
+	r.advance(tr, false)
+	if opens != 2 || prepares != 1 {
+		t.Fatal("healthy reopen did not open exactly once")
+	}
+}
+
+func TestInstalledPanelReopenWaitsForAlreadyLoadedJob(t *testing.T) {
+	for _, scenario := range []string{"ready", "timeout", "update"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := newResumeFixture(t)
+			f.loaded = true
+			now := time.Unix(1, 0)
+			tr := &tray{}
+			checks, opens, prompts := 0, 0, 0
+			verified := false
+			var warnings []panelOpenFailure
+			results := make(chan installedPanelResumeResult, 1)
+			r := &installedPanelRequest{
+				wake: make(chan struct{}, 1), now: func() time.Time { return now },
+				resume: func(*tray) (func(context.Context) installedPanelResumeResult, error) {
+					return func(ctx context.Context) installedPanelResumeResult {
+						return runDarwinAppResume(ctx, f.attempt, func(context.Context) bool { prompts++; return false })
+					}, nil
+				},
+				verify: func(*tray) (string, error) {
+					checks++
+					if !verified {
+						return "", errors.New("identity not ready")
+					}
+					return "verified", nil
+				},
+				open:       func(string) error { opens++; return nil },
+				warn:       func(reason panelOpenFailure) { warnings = append(warnings, reason) },
+				warnResume: func(err error) { t.Errorf("unexpected recovery warning: %v", err) },
+			}
+			ctx := context.Background()
+			r.requestForeground(now, true)
+			<-r.wake
+			if !r.startResume(ctx, tr, results) {
+				t.Fatal("expected Finder preflight")
+			}
+			if !r.completeResume(<-results) || !r.resumePending() || r.deadline.Sub(now) != installedPanelWait {
+				t.Fatal("loaded job did not enter bounded, read-only wait")
+			}
+			if prompts != 0 || len(f.calls) != 0 || r.startResume(ctx, tr, results) {
+				t.Fatal("waiting on a loaded job must not prompt or try to start it")
+			}
+			r.advance(tr, false)
+			if checks != 0 || opens != 0 {
+				t.Fatal("opened before connection")
+			}
+			tr.connected = true
+			switch scenario {
+			case "ready":
+				now = now.Add(installedPanelWait - time.Millisecond)
+				r.advance(tr, false)
+				if checks != 1 || opens != 0 {
+					t.Fatal("opened before verification")
+				}
+				verified = true
+				r.advance(tr, false)
+				if opens != 1 || len(warnings) != 0 {
+					t.Fatalf("opens=%d warnings=%v", opens, warnings)
+				}
+			case "timeout", "update":
+				want := panelUpdateInProgress
+				if scenario == "timeout" {
+					now = now.Add(installedPanelWait)
+					want = panelBackendUnavailable
+				}
+				verified = true
+				r.advance(tr, scenario == "update")
+				if checks != 0 || opens != 0 || !reflect.DeepEqual(warnings, []panelOpenFailure{want}) {
+					t.Fatalf("checks=%d opens=%d warnings=%v", checks, opens, warnings)
+				}
+			}
+			r.advance(tr, false)
+			if r.resumePending() || (scenario == "ready" && opens != 1) || (scenario != "ready" && opens != 0) {
+				t.Fatal("finished request was not retired")
 			}
 		})
 	}
