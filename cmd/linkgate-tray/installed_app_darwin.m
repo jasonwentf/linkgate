@@ -6,7 +6,6 @@
 #import <os/log.h>
 #import <unistd.h>
 
-extern void linkgate_app_started(void);
 extern void linkgate_finder_open(int trusted);
 
 static os_log_t launchLog(void) {
@@ -19,6 +18,16 @@ static os_log_t launchLog(void) {
 void linkgate_launch_panel_result(int result) {
     // Fixed stage codes only: 0 handed off, 1 opener failed, 2 backend unavailable, 3 update busy.
     os_log(launchLog(), "panel result=%{public}d", result);
+}
+
+void linkgate_tray_menu_stage(int stage) {
+    static os_log_t log;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ log = os_log_create("dev.linkgate.app", "tray-menu"); });
+    // Fixed stages: 0 AppKit finished; 1 systray ready; 2 rows built;
+    // 3 menuWillOpen; 4 main queue responsive at two seconds;
+    // 5/6 AppKit tracking began/ended for the tray menu tree.
+    os_log(log, "stage=%{public}d", stage);
 }
 
 static NSAppleEventDescriptor *eventValue(NSAppleEventDescriptor *event, AEKeyword key) {
@@ -97,14 +106,15 @@ static BOOL coldActivationIntent(BOOL eligible, BOOL defaultLaunch, BOOL activat
     return eligible && defaultLaunch && activated && !blocked;
 }
 
-@interface LinkgateAppDelegate : NSObject <NSApplicationDelegate>
+@interface LinkgateLaunchObserver : NSObject
+- (void)observeLifecycle:(NSNotificationCenter *)center application:(id)app;
 - (void)installOpenHandlers;
 - (void)considerColdActivation;
 - (void)openApplication:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply;
 @property BOOL coldEligible;
 @end
 
-static LinkgateAppDelegate *observedDelegate; // main thread; valid until [app run] returns
+static LinkgateLaunchObserver *launchObserver; // main thread; valid until systray.Run returns
 
 // Observe the launch event before AppKit handles it. Do not consume it or
 // replace AppKit's own pre-dispatch handler if one is installed.
@@ -117,7 +127,7 @@ static OSErr observeOpenBeforeDispatch(const AppleEvent *event, AppleEvent *repl
             // which can disappear before a delegate sees currentAppleEvent.
             if (descriptor.eventClass == kCoreEventClass && descriptor.eventID == kAEOpenApplication) {
                 os_log(launchLog(), "pre-dispatch open");
-                [observedDelegate openApplication:descriptor reply:nil];
+                [launchObserver openApplication:descriptor reply:nil];
             }
             [descriptor release];
         }
@@ -127,7 +137,7 @@ static OSErr observeOpenBeforeDispatch(const AppleEvent *event, AppleEvent *repl
 
 static BOOL warningVisible;
 
-@implementation LinkgateAppDelegate {
+@implementation LinkgateLaunchObserver {
     BOOL launchFinished;
     BOOL defaultLaunch;
     BOOL activatedDuringLaunch;
@@ -135,6 +145,28 @@ static BOOL warningVisible;
     BOOL coldDispatched;
     BOOL coldWindowClosed;
 }
+
+- (void)observeLifecycle:(NSNotificationCenter *)center application:(id)app {
+    [center addObserver:self selector:@selector(applicationWillFinishLaunching:) name:NSApplicationWillFinishLaunchingNotification object:app];
+    [center addObserver:self selector:@selector(applicationDidFinishLaunching:) name:NSApplicationDidFinishLaunchingNotification object:app];
+    [center addObserver:self selector:@selector(applicationDidBecomeActive:) name:NSApplicationDidBecomeActiveNotification object:app];
+    [center addObserver:self selector:@selector(trayMenuTracking:) name:NSMenuDidBeginTrackingNotification object:nil];
+    [center addObserver:self selector:@selector(trayMenuTracking:) name:NSMenuDidEndTrackingNotification object:nil];
+}
+
+- (void)trayMenuTracking:(NSNotification *)note {
+    // systray owns both the application delegate and the root menu delegate.
+    // Ignore other menus and do not record menu, event, or window contents.
+    id delegate = NSApp.delegate;
+    if (delegate == nil || ![note.object isKindOfClass:NSMenu.class]) return;
+    for (NSMenu *menu = note.object; menu != nil; menu = menu.supermenu) {
+        if (menu.delegate == delegate) {
+            linkgate_tray_menu_stage([note.name isEqualToString:NSMenuDidBeginTrackingNotification] ? 5 : 6);
+            return;
+        }
+    }
+}
+
 - (void)installOpenHandlers {
     NSAppleEventManager *manager = [NSAppleEventManager sharedAppleEventManager];
     [manager setEventHandler:self andSelector:@selector(openApplication:reply:)
@@ -157,7 +189,7 @@ static BOOL warningVisible;
     [self openApplication:[NSAppleEventManager sharedAppleEventManager].currentAppleEvent reply:nil];
     os_log(launchLog(), "did-finish default=%{public}d active=%{public}d blocked=%{public}d",
            defaultLaunch, activatedDuringLaunch, coldBlocked);
-    linkgate_app_started();
+    linkgate_tray_menu_stage(0);
     // Let already queued login/restore metadata veto the activation fallback.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         [self considerColdActivation];
@@ -165,6 +197,7 @@ static BOOL warningVisible;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         [self considerColdActivation];
         self->coldWindowClosed = YES;
+        linkgate_tray_menu_stage(4);
         os_log(launchLog(), "cold-window closed dispatched=%{public}d active=%{public}d blocked=%{public}d",
                self->coldDispatched, self->activatedDuringLaunch, self->coldBlocked);
     });
@@ -200,40 +233,39 @@ static BOOL warningVisible;
     linkgate_finder_open(self.coldEligible && intent == IntentFinder);
 }
 
-// AppKit may consume the initial event itself during finishLaunching. The
-// lifecycle fallback above also works when the current event is no longer set.
-- (BOOL)applicationShouldOpenUntitledFile:(NSApplication *)app {
-    [self openApplication:[NSAppleEventManager sharedAppleEventManager].currentAppleEvent reply:nil];
-    return NO;
-}
-
-- (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {
-    [self openApplication:[NSAppleEventManager sharedAppleEventManager].currentAppleEvent reply:nil];
-    return NO;
-}
 @end
 
-void linkgate_run_app(void) {
+static BOOL observingEarlyOpen;
+
+void linkgate_begin_launch_observation(void) {
     @autoreleasepool {
         NSApplication *app = [NSApplication sharedApplication];
-        LinkgateAppDelegate *delegate = [[LinkgateAppDelegate alloc] init];
-        delegate.coldEligible = coldLaunchEligible(getppid(), (int)NSProcessInfo.processInfo.arguments.count,
+        LinkgateLaunchObserver *observer = [[LinkgateLaunchObserver alloc] init];
+        observer.coldEligible = coldLaunchEligible(getppid(), (int)NSProcessInfo.processInfo.arguments.count,
                                                    isatty(STDIN_FILENO) || isatty(STDOUT_FILENO) || isatty(STDERR_FILENO));
-        app.delegate = delegate;
-        [delegate installOpenHandlers];
+        launchObserver = observer;
+        // Leave NSApp.delegate and the application loop to systray.Run, as
+        // in 0.4.15. Only observe lifecycle and receive Finder Apple events.
+        [observer observeLifecycle:NSNotificationCenter.defaultCenter application:app];
+        [observer installOpenHandlers];
         AEEventHandlerUPP existing = NULL;
-        observedDelegate = delegate;
-        BOOL observeEarly = AEGetSpecialHandler(keyPreDispatch, &existing, false) == errAEHandlerNotFound &&
+        observingEarlyOpen = AEGetSpecialHandler(keyPreDispatch, &existing, false) == errAEHandlerNotFound &&
             AEInstallSpecialHandler(keyPreDispatch, observeOpenBeforeDispatch, false) == noErr;
-        os_log(launchLog(), "pre-dispatch observer=%{public}d", observeEarly);
-        [app run];
-        if (observeEarly) AERemoveSpecialHandler(keyPreDispatch, observeOpenBeforeDispatch, false);
-        observedDelegate = nil;
+        os_log(launchLog(), "pre-dispatch observer=%{public}d", observingEarlyOpen);
+    }
+}
+
+void linkgate_end_launch_observation(void) {
+    @autoreleasepool {
+        if (observingEarlyOpen) AERemoveSpecialHandler(keyPreDispatch, observeOpenBeforeDispatch, false);
+        observingEarlyOpen = NO;
+        LinkgateLaunchObserver *observer = launchObserver;
+        launchObserver = nil;
+        [NSNotificationCenter.defaultCenter removeObserver:observer];
         NSAppleEventManager *manager = [NSAppleEventManager sharedAppleEventManager];
         [manager removeEventHandlerForEventClass:kCoreEventClass andEventID:kAEOpenApplication];
         [manager removeEventHandlerForEventClass:kCoreEventClass andEventID:kAEReopenApplication];
-        app.delegate = nil;
-        [delegate release];
+        [observer release];
     }
 }
 
