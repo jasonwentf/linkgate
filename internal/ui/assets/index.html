@@ -3289,6 +3289,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   }
   function leaveSettingsDrafts() { settingsState = null; settingsSectionDrafts = new Map(); settingsDraftRevs = new Map(); }
   async function selectView(name) {
+    if (settingsView && settingsState?.busy) return;
     if (settingsView && settingsDirty()) { confirmDiscard("当前设置分区的修改尚未保存，离开后将放弃。", () => { leaveSettingsDrafts(); selectViewNow(name); }); return; }
     if (settingsView) leaveSettingsDrafts();
     await selectViewNow(name);
@@ -3313,6 +3314,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   }
   function safeRender(fn) { try { fn(); return true; } catch (e) { reportRenderFailure(); return false; } }
   async function selectViewNow(name) {
+    if (settingsView && settingsState?.busy) return;
     settingsView = false;
     dashboard = name == null; if (name != null) selected = name;
     safeRender(() => { renderServices(); renderDetail(); });
@@ -3405,6 +3407,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     serviceRows.forEach((r, name) => { if (!seen.has(name)) { r.b.remove(); serviceRows.delete(name); } });
     root.querySelector(".empty")?.remove(); if (!visible) root.append(make("div", "empty", term ? "未找到服务" : "暂无服务"));
     syncStagedBar();
+    if (settingsState?.busy) syncSettingsBusyChrome();
   }
   function isOrderAdjusting() { return !!(orderAdjustMode || (stagedOrder && stagedOrder.length)); }
   function cancelOrderAdjust() {
@@ -6270,6 +6273,22 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const cancel = $("settingsCancel"); if (cancel) cancel.textContent = app ? "返回" : "取消并返回";
     const save = $("settingsSave"); if (save) { save.textContent = "保存本区设置"; save.title = "只保存当前分区的修改，不影响其他分区的草稿"; }
   }
+  function syncSettingsBusyChrome() {
+    const busy = !!settingsState?.busy;
+    const page = $("settingsPage"); if (page) page.classList.toggle("settings-saving", busy);
+    const fields = $("settingsFields"); if (fields) fields.inert = busy;
+    ["settingsCancel", "settingsResetSection", "settingsAdvancedToggle"].forEach(id => { const el = $(id); if (el) el.disabled = busy; });
+    const save = $("settingsSave"); if (save && busy) save.disabled = true;
+    const nav = $("settingsNav"); if (nav) nav.querySelectorAll(".settings-nav-item").forEach(b => { b.disabled = busy; });
+    const dash = $("dashboardButton"); if (dash) dash.disabled = busy;
+    const topOv = $("topnavOverview"); if (topOv) topOv.disabled = busy;
+    const yamlBtn = $("openYaml"); if (yamlBtn) yamlBtn.disabled = busy || !connected;
+    const addBtn = $("addService"); if (addBtn) addBtn.disabled = busy || !connected || mutationBusy;
+    document.querySelectorAll("#serviceList .service-item, #topnavServices .topnav-item, #svcMaster .svc-master-item").forEach(el => { el.disabled = busy; });
+    const sl = $("serviceList"); if (sl) sl.inert = busy;
+    const ts = $("topnavServices"); if (ts) ts.inert = busy;
+    const sm = $("svcMaster"); if (sm) sm.inert = busy;
+  }
   function syncSettingsChrome() {
     applySettingsFooterMode();
     const nav = $("settingsNav"); if (!nav) return;
@@ -6287,6 +6306,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const cur = settingsSectionHasAnyDraft();
     $("settingsResult").dataset.dirty = cur ? "1" : "0";
     if (!settingsState?.busy) $("settingsResult").textContent = cur ? (sectionHasDraft(settingsSection) ? "本区有未保存的修改" : "其他分区有未保存的草稿") : ($("settingsResult").dataset.savedMsg || "");
+    syncSettingsBusyChrome();
   }
   function settingsSectionHasAnyDraft() {
     for (const sec of SECTION_KEYS) if (sectionPaths(sec).some(p => settingsSectionDrafts.has(p))) return true;
@@ -6313,6 +6333,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       b.dataset.section = sec.key; b.type = "button";
       b.setAttribute("data-section", sec.key);
       b.addEventListener("keydown", e => {
+        if (settingsState?.busy) return;
         const idx = SECTION_KEYS.indexOf(sec.key);
         let next = null;
         if (e.key === "ArrowDown" || e.key === "ArrowRight") next = SECTION_KEYS[(idx + 1) % SECTION_KEYS.length];
@@ -6343,7 +6364,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     return page;
   }
   function closeSettings(force) {
-    if (settingsState?.busy && !force) return;
+    if (settingsState?.busy) return;
     const go = () => { const back = settingsReturnTarget; settingsReturnTarget = null; leaveSettingsDrafts(); selectViewNow(back); };
     if (!force && settingsDirty()) { confirmDiscard("设置中还有未保存的修改，返回后将放弃这些草稿。", go); return; }
     go();
@@ -6351,7 +6372,9 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   window.addEventListener("keydown", e => {
     if (e.key !== "Escape" || !settingsView || e.defaultPrevented) return;
     if (document.querySelector("dialog[open]")) return;
-    e.preventDefault(); closeSettings();
+    e.preventDefault();
+    if (settingsState?.busy) return;
+    closeSettings();
   });
   function renderAppearanceSection(container) {
     const sec = make("fieldset", "settings-section appearance-section"), fields = make("div", "fields");
@@ -6553,6 +6576,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   function renderLoadedSettings() {
     buildSettingsShell();
     settingsState = { inputs: new Map(), busy: false, baseRevision: settingsData?.revision || null };
+    const fields = $("settingsFields"); if (fields) fields.inert = false;
     settingsSectionDrafts = new Map(); settingsDraftRevs = new Map(); settingsSectionOrig.clear();
     $("settingsError").hidden = true; $("settingsResult").dataset.savedMsg = "";
     renderSettingsSectionBody(settingsSection);
@@ -6568,6 +6592,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (!settingsView) settingsReturnTarget = dashboard ? null : (selected || null);
     const page = buildSettingsShell();
     if (page.parentNode !== $("serviceDetail")) $("serviceDetail").replaceChildren(page);
+    $("settingsFields").inert = false;
     detailName = "__settings"; settingsView = true; dashboard = false; $("serviceEventSection").hidden = true;
     syncSettingsViewClass(); resetSettingsScroll();
     $("breadcrumb").textContent = "设置";
@@ -6618,7 +6643,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       return;
     }
 
-    openingState.busy = true; mutationBusy = true; $("settingsFields").inert = true; loading($("settingsSave"), true, "保存中"); $("settingsError").hidden = true; $("settingsError").textContent = "";
+    openingState.busy = true; mutationBusy = true; syncSettingsBusyChrome(); loading($("settingsSave"), true, "保存中"); $("settingsError").hidden = true; $("settingsError").textContent = "";
     try {
       const result = await json("/settings", "PUT", patch, ticket);
       if (settingsState !== openingState || !settingsView) return; // User left settings while saving; keep committed state only in memory
@@ -6678,10 +6703,11 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         else if ($("settingsError")) { $("settingsError").textContent = err.message; $("settingsError").hidden = false; }
       }
     } finally {
-      if (settingsState === openingState) {
-        openingState.busy = false;
-        mutationBusy = false; $("settingsFields").inert = false;
-        if (!settingsView) return;
+      openingState.busy = false;
+      mutationBusy = false;
+      const fieldsEl = $("settingsFields"); if (fieldsEl) fieldsEl.inert = false;
+      loading($("settingsSave"), false, "保存本区设置");
+      if (settingsState === openingState && settingsView) {
         const errText = $("settingsError").textContent, errShown = !$("settingsError").hidden && !!errText;
         const savedMsg = $("settingsResult").dataset.savedMsg || "";
         renderSettingsSectionBody(settingsSection);
@@ -6690,7 +6716,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         if (errShown) { $("settingsError").textContent = errText; $("settingsError").hidden = false; $("settingsResult").textContent = "保存未完成，草稿已保留"; }
         else if (savedMsg && !$("settingsResult").dataset.dirty || savedMsg && $("settingsResult").dataset.dirty === "0") { $("settingsResult").dataset.savedMsg = savedMsg; $("settingsResult").textContent = savedMsg; }
         else if (sectionPaths(settingsSection).some(p => settingsSectionDrafts.has(p))) { $("settingsResult").textContent = "本区有未保存的修改"; }
-      } else { mutationBusy = false; }
+      }
+      syncSettingsBusyChrome();
     }
   }
   function applyTheme(theme) {
@@ -6714,7 +6741,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   }
   $("yamlClose").append(icon("close"));
   $("openYaml").onclick = () => {
-    if ($("yamlDialog").open || $("editor").open || $("uaDialog").open) return;
+    if (settingsState?.busy || $("yamlDialog").open || $("editor").open || $("uaDialog").open) return;
     if (settingsDirty()) { notice("设置中有未保存的草稿，请先保存本区或点击「取消并返回」，再编辑整份 YAML。", true); return; }
     $("cfgerr").hidden = true; $("yamlDialog").showModal(); if (!cfgLoaded && !cfgDirty) loadYAML(); $("cfgtext").focus();
   };
