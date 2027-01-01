@@ -104,11 +104,27 @@ jobs:
         env:
           LINKGATE_RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
-          choco install innosetup --no-progress --yes
-          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
-          $compilers = @(Get-ChildItem -LiteralPath ${env:ProgramFiles(x86)} -Directory -Filter 'Inno Setup*' | ForEach-Object { Join-Path $_.FullName 'ISCC.exe' } | Where-Object { Test-Path -LiteralPath $_ })
-          if ($compilers.Count -eq 0) { throw 'Cannot find the installed Inno Setup compiler.' }
-          $iscc = $compilers[-1]
+          function Find-InnoCompiler {
+            foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+              if (-not $base -or -not (Test-Path -LiteralPath $base -PathType Container)) { continue }
+              Get-ChildItem -LiteralPath $base -Directory -Filter 'Inno Setup*' |
+                Sort-Object Name -Descending | ForEach-Object {
+                  $exe = Join-Path $_.FullName 'ISCC.exe'
+                  if (Test-Path -LiteralPath $exe -PathType Leaf) { $exe }
+                }
+            }
+          }
+
+          $compilers = @(Find-InnoCompiler)
+          if ($compilers.Count -eq 0) {
+            Write-Host 'No ISCC.exe found under Program Files; provisioning Inno Setup on the hosted runner.'
+            choco install innosetup --no-progress --yes
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup provisioning failed (exit $LASTEXITCODE)." }
+            $compilers = @(Find-InnoCompiler)
+          }
+          if ($compilers.Count -eq 0) { throw 'No ISCC.exe found under Program Files after provisioning.' }
+          $iscc = $compilers[0]
+          Write-Host "Found $($compilers.Count) ISCC candidate(s); compiling with $iscc"
           $binaryDir = (Resolve-Path bin/windows-setup).Path
           & $iscc "/DMyAppVersion=$env:LINKGATE_RELEASE_VERSION" "/DBinaryDir=$binaryDir" deploy/windows/linkgate.iss
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
