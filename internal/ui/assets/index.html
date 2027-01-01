@@ -522,6 +522,27 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 .settings-section .label-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 18px; }
 .settings-section .label-row label { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; font-weight: 400; cursor: default; }
 .settings-section .field-key { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; letter-spacing: -.1px; }
+/* Settings view: shell, left nav, section nav and footer stay fixed; only right fields pane scrolls */
+.shell.settings-open .sidebar { overflow-y: auto; }
+.shell.settings-open .workspace { display: flex; flex-direction: column; overflow: hidden; }
+.shell.settings-open .workspace > .topnav, .shell.settings-open .workspace > .toolbar { flex: none; }
+.shell.settings-open .content { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 16px; }
+.shell.settings-open .content > #notice, .shell.settings-open .content > #stagedOrderBar { flex: none; }
+.shell.settings-open #serviceDetail { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.shell.settings-open #settingsPage { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; }
+.shell.settings-open .settings-page-form { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.shell.settings-open #settingsPage .settings-shell { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0,1fr); align-items: stretch; }
+.shell.settings-open #settingsPage .settings-nav { position: static; align-self: start; max-height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.shell.settings-open .settings-pane { display: flex; flex-direction: column; min-height: 0; max-height: 100%; overflow: hidden; }
+.shell.settings-open .settings-pane-head { flex: none; }
+.shell.settings-open #settingsBody { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.shell.settings-open #settingsPage .dialog-foot { position: static; flex: none; }
+@media (max-height: 420px) and (min-width: 761px) {
+  .shell.settings-open .toolbar { min-height: 42px; }
+  .shell.settings-open .settings-pane-head { padding: 10px 20px 6px; }
+  .shell.settings-open #settingsPage .dialog-foot { padding: 8px 20px; }
+  .shell.settings-open #settingsFields { padding-bottom: 4px; }
+}
 
 .effect { font-size: 12px; height: 20px; padding: 0 8px; font-weight: 500; height: 18px; padding: 0 6px; border-radius: var(--r-tag); display: inline-flex; align-items: center; white-space: nowrap; background: var(--field); color: var(--muted); margin-left: auto; }
 .effect.restart { background: var(--warn-soft); color: var(--warn); }
@@ -742,11 +763,19 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
   .svc-master, .svc-split.has-master .svc-master:not([hidden]) { display: none !important; }
   #settingsPage .settings-shell { grid-template-columns: minmax(0,1fr) !important; gap: 12px !important; }
   #settingsPage .settings-nav { position: static !important; flex-direction: row !important; overflow-x: auto; }
+  .shell.settings-open #settingsPage .settings-shell { grid-template-rows: auto minmax(0,1fr); }
+  .shell.settings-open .content { padding-bottom: 12px; }
+  .shell.settings-open #settingsPage .settings-nav { max-height: none; overflow-x: auto; overflow-y: hidden; }
+  .shell.settings-open #settingsPage .settings-pane-head { padding-top: 12px; padding-bottom: 8px; }
 }
 @media (max-width: 720px) {
   #settingsPage .settings-shell { grid-template-columns: minmax(0,1fr) !important; }
   #settingsPage .settings-nav { position: static !important; flex-direction: row !important; }
   #settingsPage .settings-section .fields { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-height: 420px) and (max-width: 760px) {
+  .shell.settings-open .toolbar { min-height: 40px; }
+  .shell.settings-open .settings-pane-head { padding-top: 8px; padding-bottom: 6px; }
 }
 /* Linkgate 配置迁移界面样式：只使用 lg-tf- 前缀类名与宿主既有 CSS 变量，不依赖外部资源。 */
 .lg-tf-card,
@@ -3317,6 +3346,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   $("serviceDisclosure").addEventListener("toggle", () => renderSvcMaster(currentGroup()));
   $("search").addEventListener("input", () => { if ($("search").value) $("serviceDisclosure").open = true; renderServices(); });
   function renderServices() {
+    syncSettingsViewClass();
     const root = $("serviceList"), seen = new Set(), term = $("search").value.trim().toLowerCase(); let visible = 0;
     const list = groups();
     $("serviceCount").textContent = list.length;
@@ -5599,7 +5629,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       await api("/groups", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v.payload), revision: rev });
       onboardingService = v.payload.name;
       $("quickServiceDialog").close(); quickState = null;
-      selected = v.payload.name; dashboard = false; settingsView = false; configChanged();
+      selected = v.payload.name; dashboard = false; settingsView = false; syncSettingsViewClass(); configChanged();
       notice(""); connectionNotice = false; connectionNoticeText = "";
       await poll();
     } catch (e) {
@@ -6183,6 +6213,16 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     for (const sec of SECTION_KEYS) if (sectionPaths(sec).some(p => settingsSectionDrafts.has(p))) return true;
     return false;
   }
+  function syncSettingsViewClass() {
+    const shell = $("shell");
+    if (shell) shell.classList.toggle("settings-open", !!settingsView);
+  }
+  function resetSettingsScroll() {
+    const body = $("settingsBody");
+    if (body) body.scrollTop = 0;
+    const ws = document.querySelector(".workspace");
+    if (ws) ws.scrollTop = 0;
+  }
   function buildSettingsShell() {
     if ($("settingsPage")) return $("settingsPage");
     const page = make("section"); page.id = "settingsPage"; page.setAttribute("aria-label", "设置");
@@ -6206,7 +6246,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     });
     const pane = make("div", "settings-pane"), head = make("div", "settings-pane-head"), title = make("h2"); title.id = "settingsPaneTitle";
     const desc = make("p"); desc.id = "settingsPaneDesc"; head.append(title, desc);
-    const body = make("div", "form-body"); body.style.paddingTop = "0";
+    const body = make("div", "form-body"); body.id = "settingsBody"; body.style.paddingTop = "0";
     const fields = make("div"); fields.id = "settingsFields";
     const err = make("div", "error-box"); err.id = "settingsError"; err.setAttribute("role", "alert"); err.hidden = true;
     body.append(fields, err);
@@ -6423,6 +6463,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     settingsSection = nextSection;
     if (!settingsView || !settingsState || !settingsData) return;
     renderSettingsSectionBody(nextSection);
+    resetSettingsScroll();
     if (!settingsSectionHasAnyDraft()) $("settingsResult").dataset.savedMsg = "";
   }
   function openYAMLFromSettings() {
@@ -6448,6 +6489,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const page = buildSettingsShell();
     if (page.parentNode !== $("serviceDetail")) $("serviceDetail").replaceChildren(page);
     detailName = "__settings"; settingsView = true; dashboard = false; $("serviceEventSection").hidden = true;
+    syncSettingsViewClass(); resetSettingsScroll();
     $("breadcrumb").textContent = "设置";
     renderServices(); renderSvcMaster(currentGroup());
     settingsState = { inputs: new Map(), busy: false, baseRevision: null }; settingsSectionDrafts = new Map(); settingsDraftRevs = new Map(); settingsSectionOrig.clear(); settingsData = null;
@@ -6457,6 +6499,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       const data = await api("/settings"); if (!settingsView || settingsState !== opening) return;
       settingsData = data;
       renderLoadedSettings();
+      resetSettingsScroll();
       if (settingsSection === "about") loadUpdate();
     } catch (e) { if (!settingsView || settingsState !== opening) return; $("settingsError").textContent = e.message; $("settingsError").hidden = false; }
   }

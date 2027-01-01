@@ -1545,5 +1545,72 @@ await test("容器不足切紧凑两行（防居中裁字与跨行错位）、�
   assert.ok(htmlSource.includes("overscroll-behavior-x: contain") && htmlSource.includes("touch-action: pan-x pan-y"), "inner touch/pointer horizontal scrolling enabled without page bounce");
 });
 
+await test("设置滚动布局：桌面仅右侧字段区滚动，侧栏/分区栏/底部按钮固定且超矮窄窗可达", async () => {
+  assert.ok(/\.shell\.settings-open \.workspace\s*\{[^}]*display:\s*flex[^}]*overflow:\s*hidden/.test(htmlSource), "settings-open workspace no longer scrolls as a whole");
+  assert.ok(/\.shell\.settings-open #settingsBody\s*\{[^}]*flex:\s*1 1 0[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/.test(htmlSource), "right settingsBody is the bounded vertical scroller");
+  assert.ok(/\.shell\.settings-open #settingsPage \.settings-nav\s*\{[^}]*position:\s*static[^}]*max-height:\s*100%[^}]*overflow-y:\s*auto/.test(htmlSource), "section nav fixed in its column and self-scrolls on ultra-short screens");
+  assert.ok(/\.shell\.settings-open #settingsPage \.dialog-foot\s*\{[^}]*position:\s*static[^}]*flex:\s*none/.test(htmlSource), "footer buttons pinned outside scroller");
+  assert.ok(/\.shell\.settings-open \.sidebar\s*\{[^}]*overflow-y:\s*auto/.test(htmlSource), "main left nav stays fixed and reachable on ultra-short viewports");
+  assert.ok(/@media\s*\(max-height:\s*420px\)\s*and\s*\(min-width:\s*761px\)[\s\S]*?\.shell\.settings-open \.settings-pane-head/.test(htmlSource), "short-height desktop compacts settings head/footer");
+  assert.ok(/@media\s*\(max-width:\s*760px\)\s*\{[\s\S]*?\.shell\.settings-open #settingsPage \.settings-shell\s*\{\s*grid-template-rows:\s*auto minmax\(0,1fr\)/.test(htmlSource), "narrow settings keeps horizontal section strip fixed above scrolling pane");
+  assert.ok(/@media\s*\(max-width:\s*760px\)\s*\{[\s\S]*?\.shell\.settings-open #settingsPage \.settings-nav\s*\{[^}]*max-height:\s*none[^}]*overflow-y:\s*hidden/.test(htmlSource), "narrow nav override has #settingsPage specificity to beat desktop rules");
+
+  const env = await bootPanel({ ...makeFixture(), indexFile: INDEX });
+  const doc = env.doc, shell = doc.getElementById("shell");
+  assert.ok(doc.querySelector(".shell") === shell, ".shell selector matches #shell element");
+  assert.equal(shell.classList.contains("settings-open"), false, "no settings-open class outside settings");
+  await openSettings(env, "connect");
+  assert.equal(shell.classList.contains("settings-open"), true, "settings-open applied while settings open");
+  assert.ok(doc.querySelector(".shell.settings-open #settingsPage .settings-shell"), ".shell.settings-open #settingsPage .settings-shell selector matches real DOM");
+  const body = doc.getElementById("settingsBody");
+  assert.ok(body && body.classList.contains("form-body") && doc.querySelector(".shell.settings-open #settingsBody") === body, "#settingsBody exists and matches .shell.settings-open #settingsBody");
+  assert.ok(body.querySelector("#setting-retry-max_attempts"), "right fields mount inside settingsBody");
+  assert.equal(doc.querySelector(".settings-pane").lastElementChild, doc.getElementById("settingsSave").parentNode, "save footer stays a non-scrolling sibling of settingsBody");
+
+  click(env, doc.getElementById("topnavOverview"));
+  await env.settle(10);
+  assert.equal(shell.classList.contains("settings-open"), false, "leaving via narrow overview removes settings-open");
+  await openSettings(env, "health");
+  assert.equal(shell.classList.contains("settings-open"), true, "reopening settings restores settings-open");
+  click(env, doc.getElementById("settingsCancel"));
+  await env.settle(10);
+  assert.equal(shell.classList.contains("settings-open"), false, "返回 removes settings-open");
+  assert.equal(doc.querySelector(".shell.settings-open #settingsBody"), null, "settingsBody selector absent outside settings");
+
+  await openSettings(env, "connect");
+  assert.equal(shell.classList.contains("settings-open"), true);
+  click(env, doc.getElementById("dashboardButton"));
+  await env.settle(12);
+  assert.equal(shell.classList.contains("settings-open"), false, "left main nav 概览 removes settings-open class");
+  await openSettings(env, "connect");
+  const svcBtn = Array.from(doc.querySelectorAll("#serviceList .service-item"))[0];
+  click(env, svcBtn);
+  await env.settle(12);
+  assert.equal(shell.classList.contains("settings-open"), false, "left service item navigation removes settings-open class");
+});
+
+await test("设置切区从顶部开始且跨区草稿保留", async () => {
+  const env = await bootPanel({ ...makeFixture(), indexFile: INDEX });
+  const doc = env.doc;
+  await openSettings(env, "connect");
+  const body = doc.getElementById("settingsBody");
+  editInput(env, "setting-retry-max_attempts", "7");
+  await env.settle(4);
+  body.scrollTop = 260; doc.querySelector(".workspace").scrollTop = 180;
+  await switchSettings(env, "logs");
+  assert.equal(body.scrollTop, 0, "switching section resets right scroller to top");
+  assert.equal(doc.querySelector(".workspace").scrollTop, 0, "switching section clears legacy workspace scroll");
+  body.scrollTop = 140;
+  await switchSettings(env, "connect");
+  assert.equal(body.scrollTop, 0, "switching back resets scroll to top again");
+  assert.equal(doc.getElementById("setting-retry-max_attempts").value, "7", "unsaved draft survives section switches with new scroll layout");
+  assert.equal(doc.querySelectorAll('.settings-nav-item[data-section="connect"] .dirty-dot').length, 1, "dirty dot kept on drafted section");
+  click(env, doc.getElementById("settingsResetSection"));
+  await env.settle(5);
+  click(env, doc.getElementById("settingsCancel"));
+  await env.settle(8);
+  assert.equal(doc.getElementById("shell").classList.contains("settings-open"), false, "clean cancel after revert leaves settings directly");
+});
+
 console.log(`\n通过 ${passed} / ${passed + failed}${failed ? `，失败 ${failed}` : ""}`);
 if (failed) process.exitCode = 1;
