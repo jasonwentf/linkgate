@@ -135,6 +135,7 @@ function createHarness(initialFetch, initialLocal, htmlPath) {
     const valM = /value="([^"]*)"/.exec(attrs); if (valM) el.value = valM[1];
     if (tag === "option") { const textM = />([^<]*)$/.exec(bodyHtml.slice(0, tagRe.lastIndex)); el._label = textM ? textM[1].trim() : ""; }
     if (attrs.includes("open")) el.open = true;
+    if (/(^|\s)hidden(\s|$)/.test(attrs)) el.hidden = true;
     if (idM) { el.setAttribute("id", idM[1]); elements.set(idM[1], el); }
     (stack.at(-1)?.[1] || document.body).append(el);
     if (!["input", "br", "hr"].includes(tag)) stack.push([idM?.[1] || null, el]);
@@ -1408,6 +1409,7 @@ test("Quick-create feedback: single visible copy surface, clean before/after req
   copyBtn.click();
   await h.settle(20);
   assert.equal(h.$("notice").hidden, true, "clicking copy does not re-surface top banner");
+  assert.equal(h.$("copyToast").hidden, true, "button with inline short feedback does not pop a second floating toast");
   assert.equal(h.$("qsOnboardingStatus").textContent, "此入口已收到 2 次请求", "status text unchanged by copy");
 });
 

@@ -448,5 +448,127 @@ await test("负测：断线恢复只清自有提示，不误清同期重载成�
   assert.ok(env.doc.getElementById("notice").textContent.includes("复制失败"), "render recovery did not wipe later user feedback");
 });
 
+await test("复制成功独立浮动 toast：约2秒消失、连续复制重置且旧计时器不误清、不动断线通知、失败保留手抄", async () => {
+  const g = freshGroup("copy-svc", [freshUpstream("主线", 10, "copy-svc")], "127.0.0.1:19501");
+  const env = await bootPanel({
+    indexFile: INDEX, status: statusOf([g], { revision: '"r1"' }), stats: statsOf([statsGroup("copy-svc", [])]),
+  });
+  await openService(env, "copy-svc");
+  const doc = env.doc, toast = doc.getElementById("copyToast"), noticeEl = doc.getElementById("notice");
+  assert.ok(toast, "floating copy toast element present");
+  assert.equal(toast.hidden, true, "toast initially hidden");
+
+  // Fake timers only inside the vm (openService/waitFor above already used real timers).
+  let nextId = 0;
+  const timers = new Map();
+  env.sandbox.setTimeout = (fn, ms) => { const id = ++nextId; timers.set(id, { fn, ms, canceled: false }); return id; };
+  env.sandbox.clearTimeout = id => { const t = timers.get(id); if (t) t.canceled = true; };
+  const toastTimers = () => Array.from(timers.values()).filter(t => t.ms === 2000);
+  const copyBtn = Array.from(doc.querySelectorAll("button")).find(b => b.getAttribute("aria-label") === "复制本地地址");
+  assert.ok(copyBtn, "service header copy button present");
+
+  const copied = [];
+  env.sandbox.navigator.clipboard.writeText = async t => { copied.push(t); };
+  click(env, copyBtn); await env.settle(12);
+  assert.deepEqual(copied, ["http://127.0.0.1:19501"]);
+  assert.equal(toast.hidden, false, "toast shown on copy success");
+  assert.equal(toast.textContent, "已复制本地地址");
+  assert.equal(noticeEl.textContent, "", "copy success does not write global #notice");
+  assert.equal(toastTimers().length, 1, "exactly one ~2s toast timer scheduled");
+  const t1 = toastTimers()[0];
+
+  // Second copy resets timer; firing stale timer1 manually must NOT hide newer toast.
+  click(env, copyBtn); await env.settle(12);
+  const timers2 = toastTimers();
+  const t2 = timers2.find(t => t !== t1);
+  assert.ok(t2, "second copy schedules a fresh timer");
+  assert.ok(t1.canceled, "old toast timer cleared on consecutive copy");
+  t1.fn(); // simulate already-queued stale callback ignoring clearTimeout
+  assert.equal(toast.hidden, false, "stale timer callback cannot clear newer toast");
+  assert.equal(toast.textContent, "已复制本地地址");
+
+  // Disconnection notice in #notice is independent: toast and its timer never touch it.
+  let netDown = true;
+  interceptFetch(env, (p) => { if (p === "/status" && netDown) throw new TypeError("Load failed"); return undefined; });
+  await env.poll();
+  assert.equal(doc.getElementById("conntext").textContent, "面板连不上后台");
+  const offlineNotice = noticeEl.textContent;
+  assert.ok(offlineNotice, "disconnect notice present in #notice");
+  t2.fn();
+  assert.equal(toast.hidden, true, "own timer hides toast after ~2s");
+  assert.equal(noticeEl.textContent, offlineNotice, "toast timer does NOT clear disconnect notice");
+
+  // Failure hides any lingering success toast and leaves manual-copy guidance (with address) in #notice.
+  netDown = false; await env.poll();
+  click(env, copyBtn); await env.settle(10);
+  assert.equal(toast.hidden, false, "toast visible again before failure");
+  env.sandbox.navigator.clipboard.writeText = async () => { throw new Error("denied"); };
+  click(env, copyBtn); await env.settle(12);
+  assert.equal(toast.hidden, true, "failed copy dismisses previous success toast");
+  assert.ok(noticeEl.textContent.includes("复制失败，请手动复制") && noticeEl.textContent.includes("http://127.0.0.1:19501"), "manual copy address shown on failure: " + noticeEl.textContent);
+  for (const t of timers.values()) t.fn();
+  assert.ok(noticeEl.textContent.includes("复制失败，请手动复制"), "old timers never clear manual-copy failure notice");
+
+  // Overview expanded row text button also uses floating toast on success.
+  click(env, doc.getElementById("dashboardButton"));
+  await env.waitFor(() => doc.querySelector('.ov-row[data-svc="copy-svc"] .ov-row-main'), 2000);
+  click(env, doc.querySelector('.ov-row[data-svc="copy-svc"] .ov-row-main')); await env.settle(10);
+  const ovCopy = Array.from(doc.querySelectorAll(".ov-row-detail button")).find(b => b.textContent === "复制本地地址");
+  assert.ok(ovCopy, "overview row copy button present");
+  env.sandbox.navigator.clipboard.writeText = async () => {};
+  click(env, ovCopy); await env.settle(10);
+  assert.equal(toast.hidden, false, "overview row copy success shows toast");
+  assert.ok(!noticeEl.textContent.includes("已复制本地地址"), "overview row copy success does not write #notice");
+
+  // English UI translates toast text automatically on language switch.
+  const language = doc.getElementById("langSelect");
+  if (language) {
+    language.value = "en";
+    env.emit(language, "change");
+  } else {
+    click(env, doc.getElementById("langToggle"));
+  }
+  await env.settle(10);
+  assert.equal(toast.textContent, "Local URL copied", "visible toast follows English switch: " + toast.textContent);
+});
+
+await test("有按钮内短反馈的复制（接入提示条）只改按钮文案、不弹第二份浮动 toast", async () => {
+  const env = await bootPanel({
+    indexFile: INDEX,
+    status: statusOf([], { revision: '"r1"' }), stats: statsOf([]),
+    config: { revision: '"r1"', groups: [], yaml: "version: 1\ngroups: []\n" },
+  });
+  let rev = 1;
+  env.onMutation = (p, method, body) => {
+    if (p === "/groups" && method === "POST") {
+      rev++;
+      const ups = (body.upstreams || []).map((u, i) => ({ ...freshUpstream(u.name, u.priority || (i + 1) * 10, body.name), url: u.url, kind: u.kind || "direct" }));
+      const g = freshGroup(body.name, ups, body.listen); g.path_mode = body.path_mode;
+      env.status.groups.push(g); env.status.revision = `"r${rev}"`;
+      env.stats.groups.push(statsGroup(g.name, [], { total: 0, success: 0, failed: 0, health: "unknown", last_request_at: ZERO }));
+      env.stats.service_count = env.status.groups.length; env.stats.line_count += ups.length; env.config.revision = `"r${rev}"`;
+      env.config.groups.push(g);
+      return { ok: true };
+    }
+  };
+  click(env, Array.from(env.doc.getElementById("overviewEmpty").querySelectorAll("button")).find(b => b.textContent === "填写原服务地址"));
+  await env.waitFor(() => env.doc.getElementById("quickServiceDialog").open, 1500);
+  env.doc.getElementById("qsMainUrl").value = "https://api.example.com/v1"; env.emit(env.doc.getElementById("qsMainUrl"), "input");
+  env.doc.getElementById("qsName").value = "onb-svc"; env.emit(env.doc.getElementById("qsName"), "input");
+  env.doc.getElementById("qsPort").value = "19503"; env.emit(env.doc.getElementById("qsPort"), "input");
+  env.emit(env.doc.getElementById("quickServiceForm"), "submit");
+  await env.waitFor(() => !env.doc.getElementById("quickServiceDialog").open && !env.doc.getElementById("qsOnboarding").hidden, 2000);
+  await env.settle(16);
+  const toast = env.doc.getElementById("copyToast");
+  const copyB = Array.from(env.doc.getElementById("qsOnboarding").querySelectorAll("button")).find(b => b.textContent === "复制客户端地址");
+  assert.ok(copyB, "onboarding copy button present");
+  click(env, copyB);
+  await env.settle(4);
+  assert.equal(copyB.textContent, "已复制客户端地址", "onboarding button shows inline short feedback");
+  await env.settle(10);
+  assert.equal(toast.hidden, true, "onboarding copy never pops a duplicate floating toast");
+  assert.equal(env.doc.getElementById("notice").hidden, true, "onboarding copy success never pops top banner");
+});
+
 console.log(`\n通过 ${passed} / ${passed + failed}`);
 if (failed > 0) process.exit(1);
