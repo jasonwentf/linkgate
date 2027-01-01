@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
-	"strconv"
 	"strings"
 	"time"
 
@@ -47,17 +46,27 @@ func (darwinTrayUpdateInstaller) Start(ctx context.Context, s localSettings, sel
 }
 
 const darwinConfirmUpdateScript = `on run argv
-	set selectedVersion to item 1 of argv
-	set inflightCount to item 2 of argv
-	set detail to "即将安装 Linkgate v" & selectedVersion & "。安装将中断正在转发的请求（当前在途：" & inflightCount & "）。内核健康检查失败时会恢复原安装。"
+	set promptTitle to item 1 of argv
+	set detail to item 2 of argv
+	set cancelLabel to item 3 of argv
+	set installLabel to item 4 of argv
 	try
-		set answer to display alert "安装 Linkgate 更新？" message detail as warning buttons {"取消", "安装更新"} default button "取消" cancel button "取消" giving up after 60
-		if gave up of answer is false and button returned of answer is "安装更新" then return "install"
+		set answer to display alert promptTitle message detail as warning buttons {cancelLabel, installLabel} default button cancelLabel cancel button cancelLabel giving up after 60
+		if gave up of answer is false and button returned of answer is installLabel then return "install"
 		return "cancel"
 	on error number -128
 		return "cancel"
 	end try
 end run`
+
+func darwinUpdateDialogCopy(version string, inflight int) trayDialogCopy {
+	return trayDialogCopy{
+		title:   trayCopy("安装 Linkgate 更新？", "Install the Linkgate Update?"),
+		body:    fmt.Sprintf(trayCopy("即将安装 Linkgate v%s。安装将中断正在转发的请求（当前在途：%d）。内核健康检查失败时会恢复原安装。", "Linkgate v%s will be installed. Installation will interrupt forwarding (%d requests currently in flight). If the service fails its health check, the original installation will be restored."), version, max(0, inflight)),
+		cancel:  trayCopy("取消", "Cancel"),
+		confirm: trayCopy("安装更新", "Install Update"),
+	}
+}
 
 func confirmDarwinTrayUpdate(ctx context.Context, selected trayUpdateSelection, inflight int) (bool, error) {
 	if selected.Channel != app.UpdateMacOSManual || selected.Version == "" || !darwinUpdateID.MatchString(selected.TransactionID) {
@@ -65,7 +74,8 @@ func confirmDarwinTrayUpdate(ctx context.Context, selected trayUpdateSelection, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 65*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "/usr/bin/osascript", "-e", darwinConfirmUpdateScript, "--", selected.Version, strconv.Itoa(max(0, inflight))).Output()
+	copy := darwinUpdateDialogCopy(selected.Version, inflight)
+	out, err := exec.CommandContext(ctx, "/usr/bin/osascript", "-e", darwinConfirmUpdateScript, "--", copy.title, copy.body, copy.cancel, copy.confirm).Output()
 	if err != nil {
 		return false, fmt.Errorf("无法打开 macOS 更新确认对话框: %w", err)
 	}

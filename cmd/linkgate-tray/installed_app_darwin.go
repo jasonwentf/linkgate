@@ -3,9 +3,10 @@
 package main
 
 /*
+#include <stdlib.h>
 #cgo LDFLAGS: -framework Cocoa -framework ApplicationServices
 void linkgate_run_app(void);
-void linkgate_panel_warning(int reason);
+void linkgate_panel_warning(const char *title, const char *body, const char *dismiss);
 void linkgate_launch_panel_result(int result);
 */
 import "C"
@@ -16,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"time"
+	"unsafe"
 
 	"fyne.io/systray"
 )
@@ -57,7 +59,7 @@ func init() {
 				case panelUpdateInProgress:
 					C.linkgate_launch_panel_result(3)
 				}
-				C.linkgate_panel_warning(C.int(reason))
+				showDarwinPanelWarning(reason)
 			},
 		}
 		installedAppPanel = t.appPanel
@@ -88,3 +90,12 @@ func linkgate_app_started() { installedAppStart() }
 
 //export linkgate_finder_open
 func linkgate_finder_open() { installedAppPanel.request(time.Now()) }
+
+func showDarwinPanelWarning(reason panelOpenFailure) {
+	copy := darwinPanelWarningCopy(reason)
+	title, body, dismiss := C.CString(copy.title), C.CString(copy.body), C.CString(copy.confirm)
+	defer C.free(unsafe.Pointer(title))
+	defer C.free(unsafe.Pointer(body))
+	defer C.free(unsafe.Pointer(dismiss))
+	C.linkgate_panel_warning(title, body, dismiss)
+}

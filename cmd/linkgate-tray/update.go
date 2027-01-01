@@ -46,49 +46,6 @@ func updateFailure(kind, message string) trayUpdateStatus {
 	return trayUpdateStatus{State: "error", Error: &trayUpdateError{Kind: kind, Message: message}}
 }
 
-func (s trayUpdateStatus) menuText() (string, string) {
-	if info, ok := s.workflowMenuText(); ok {
-		release := ""
-		if isLinkgateReleaseURL(s.ReleaseURL) {
-			release = "打开发布页"
-		}
-		return info, release
-	}
-	switch s.State {
-	case "checking":
-		return "正在检查…", ""
-	case "uptodate":
-		if s.Message != "" {
-			return "已是最新 · " + s.Message, ""
-		}
-		return "已是最新", ""
-	case "available":
-		v := "v" + strings.TrimPrefix(s.Latest, "v")
-		text := "有新版 " + v
-		if s.AssetReady != nil && !*s.AssetReady {
-			text += " · 新版已发布，安装包准备中"
-		}
-		return text, "打开发布页 " + v
-	case "error":
-		label := "其他错误"
-		message := "未收到错误详情"
-		if s.Error != nil {
-			switch s.Error.Kind {
-			case "network", "timeout":
-				label = "网络错误"
-			case "ratelimit":
-				label = "限流"
-			}
-			if s.Error.Message != "" {
-				message = strings.Join(strings.Fields(s.Error.Message), " ")
-			}
-		}
-		return "检查失败 · " + label + "：" + message, ""
-	default:
-		return "", ""
-	}
-}
-
 func checkTrayUpdates(ctx context.Context, c client) trayUpdateStatus {
 	ctx, cancel := context.WithTimeout(ctx, updateCheckDeadline)
 	defer cancel()
