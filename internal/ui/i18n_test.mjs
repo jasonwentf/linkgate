@@ -118,24 +118,37 @@ await test("Single inline script, no external framework, frozen prototype-less d
   assert.equal(env.doc.documentElement.lang, "en");
 });
 
-await test("Top-right buttons placement, a11y names, browser-local storage only (no config writes, no external data keys)", async () => {
+function selectLang(el, value, env) {
+  el.value = value;
+  env.emit(el, "change", {});
+}
+
+await test("Top-right language dropdown placement, a11y names, browser-local storage only (no config writes)", async () => {
   const env = await bootPanel(richOptions());
   const doc = env.doc, prefs = doc.querySelector(".toolbar-prefs"), toolbar = doc.querySelector(".toolbar");
   assert.ok(prefs && prefs.parentNode === toolbar);
   const kids = Array.from(toolbar.children);
   assert.equal(kids[kids.length - 1], prefs, "controls are rightmost in toolbar");
   assert.equal(kids[kids.length - 2].id, "reload");
-  assert.equal(doc.getElementById("langToggle").type, "button");
-  for (const id of ["langToggle", "themeToggle"]) {
+  assert.equal(doc.getElementById("langToggle"), null, "old EN/中 toggle button removed");
+  const topSel = doc.getElementById("langSelect");
+  assert.ok(topSel && topSel.tagName === "SELECT", "topbar language control is a compact select dropdown");
+  assert.deepEqual(Array.from(topSel.querySelectorAll("option")).map(o => o.value), ["browser", "zh", "en"]);
+  assert.equal(topSel.parentNode.lastElementChild.id, "themeToggle", "theme toggle stays to the right of language dropdown");
+  for (const id of ["langSelect", "themeToggle"]) {
     const b = doc.getElementById(id);
     assert.ok(b.getAttribute("aria-label") && b.title);
     assertNoCjk(b.title, id + " title");
   }
-  env.click(doc.getElementById("langToggle"));
+  assert.equal(topSel.title, "Language");
+  selectLang(topSel, "zh", env);
   assert.equal(env.getPref("lang"), "zh");
-  env.click(doc.getElementById("langToggle"));
+  selectLang(topSel, "en", env);
   assert.equal(env.getPref("lang"), "en");
-  assert.equal(env.mutations.filter(m => m.path === "/config" || m.path === "/settings").length, 0, "no config/settings writes from language or theme toggles");
+  selectLang(topSel, "browser", env);
+  assert.equal(env.getPref("lang"), undefined, "follow-browser removes explicit linkgate.lang key");
+  assert.equal(env.storage.has("linkgate.lang"), false);
+  assert.equal(env.mutations.filter(m => m.path === "/config" || m.path === "/settings").length, 0, "no config/settings writes from language or theme controls");
 });
 
 await test("User real data never translated: names colliding with UI words, URLs, remarks, UA notes, header values, YAML, credentials", async () => {
@@ -164,7 +177,7 @@ await test("User real data never translated: names colliding with UI words, URLs
   pairInputs[0].value = "X-测试-Token"; pairInputs[1].value = "sk-live-密码-123";
   const nameField = $("field-name");
   if (nameField) nameField.value = "测试";
-  env.click($("langToggle")); await env.settle(10);
+  selectLang($("langSelect"), "zh", env); await env.settle(10);
   assert.equal(pairInputs[0].value, "X-测试-Token");
   assert.equal(pairInputs[1].value, "sk-live-密码-123", "header value resembling credential never translated");
   assert.equal($("editor").open, true);
@@ -193,7 +206,7 @@ await test("Language switch on open dialogs preserves drafts/nodes, triggers no 
   env.click($("addService")); await env.settle(20);
   $("qsMainUrl").value = "https://draft.example.com/v1"; $("qsName").value = "用户草稿名";
   const mainNode = $("qsMainUrl");
-  env.click($("langToggle")); await env.settle(10);
+  selectLang($("langSelect"), "en", env); await env.settle(10);
   assert.equal($("quickServiceDialog").open, true);
   assert.equal($("qsMainUrl"), mainNode, "same input DOM node (no rebuild)");
   assert.equal($("qsMainUrl").value, "https://draft.example.com/v1");
@@ -214,10 +227,10 @@ await test("Language switch on open dialogs preserves drafts/nodes, triggers no 
 });
 
 function switchTo(env, target) {
-  if (env.window.LinkgateI18n.lang !== target) env.click(env.doc.getElementById("langToggle"));
+  if (env.window.LinkgateI18n.lang !== target) selectLang(env.doc.getElementById("langSelect"), target, env);
 }
 
-await test("Settings drafts & If-Match baseline survive switches; settings select and topbar button sync", async () => {
+await test("Settings drafts & If-Match baseline survive switches; settings select and topbar select sync", async () => {
   const env = await bootPanel(richOptions());
   const doc = env.doc, $ = id => doc.getElementById(id);
   env.click($("settingsButton")); await env.settle(30);
@@ -234,10 +247,14 @@ await test("Settings drafts & If-Match baseline survive switches; settings selec
   env.click(app); await env.settle(20);
   const langSel = $("setting-lang");
   assert.equal(langSel.value, "en");
-  langSel.value = "zh"; env.emit(langSel, "change", {}); await env.settle(10);
-  assert.equal($("langToggle").textContent, "EN");
-  langSel.value = "en"; env.emit(langSel, "change", {}); await env.settle(10);
-  assert.equal($("langToggle").textContent, "中");
+  assert.deepEqual(Array.from(langSel.querySelectorAll("option")).map(o => o.value), ["browser", "zh", "en"], "settings language dropdown has same 3 options");
+  selectLang(langSel, "zh", env); await env.settle(10);
+  assert.equal($("langSelect").value, "zh", "topbar select synced from settings select");
+  assert.equal(env.getPref("lang"), "zh");
+  selectLang(langSel, "en", env); await env.settle(10);
+  assert.equal($("langSelect").value, "en");
+  selectLang($("langSelect"), "browser", env); await env.settle(10);
+  assert.equal(langSel.value, "browser", "settings select synced back to follow-browser");
 });
 
 await test("YAML dirty draft, topbar Apply-from-disk confirmation & distinction copy, draft retained after apply", async () => {
@@ -547,8 +564,8 @@ await test("Draft dictionary maintainability, WeakRef bounds under churn and no 
   for (let round = 0; round < 35; round++) {
     env.click($("dashboardButton")); await env.settle(6);
     await openSvc(env, round % 2 ? "my-prod" : "测试");
-    env.click($("langToggle")); // switch back and forth inside loop to also exercise repeated switch compaction
-    env.click($("langToggle"));
+    selectLang($("langSelect"), "zh", env); // switch back and forth inside loop to also exercise repeated switch compaction
+    selectLang($("langSelect"), "en", env);
     samples.push(L.stats().tracked);
   }
   const maxTracked = Math.max.apply(null, samples);
@@ -703,5 +720,136 @@ await test("Relative time & singular/plural UI labels (request/route switch, Las
   // User Chinese service name, route name and remark still Chinese in English mode
   assert.ok(ov.includes("工作助手") && ov.includes("边缘入口") && ov.includes("主线"), "Chinese names kept raw");
 });
+
+await test("语言下拉三档「跟随浏览器 / 简体中文 / English」：默认跟随不写存储、能切回、兼容旧值、响应 languagechange", async () => {
+  const env = await bootPanel(richOptions({}));
+  const doc = env.doc, $ = id => doc.getElementById(id), L = env.window.LinkgateI18n;
+  const topSel = $("langSelect");
+  assert.equal(L.langPref, "browser", "no saved lang means follow-browser preference");
+  assert.equal(L.lang, "zh", "offline shim without navigator.language defaults to zh");
+  assert.equal(topSel.value, "browser");
+  assert.deepEqual(Array.from(topSel.querySelectorAll("option")).map(o => o.textContent), ["跟随浏览器", "简体中文", "English"]);
+  assert.equal(env.getPref("lang"), undefined, "follow-browser not written on boot");
+
+  // Browser language changes while following browser: live switch, dropdown stays on browser option, storage untouched
+  env.sandbox.navigator.language = "en-US";
+  env.sandbox.navigator.languages = ["en-US"];
+  env.emit(env.window, "languagechange");
+  await env.settle(10);
+  assert.equal(L.lang, "en");
+  assert.equal(L.langPref, "browser");
+  assert.equal(topSel.value, "browser");
+  assert.equal(doc.documentElement.lang, "en");
+  assert.deepEqual(Array.from(topSel.querySelectorAll("option")).map(o => o.textContent), ["Follow browser", "简体中文", "English"]);
+  assert.equal(env.storage.has("linkgate.lang"), false, "languagechange in follow-browser never writes linkgate.lang");
+
+  // Explicit zh via dropdown beats subsequent browser language changes; legacy storage format is JSON "zh"
+  selectLang(topSel, "zh", env);
+  await env.settle(10);
+  assert.equal(env.getPref("lang"), "zh");
+  assert.equal(env.storage.get("linkgate.lang"), JSON.stringify("zh"));
+  env.sandbox.navigator.language = "en-GB";
+  env.emit(env.window, "languagechange");
+  await env.settle(10);
+  assert.equal(L.lang, "zh", "explicit zh choice ignores languagechange");
+  assert.equal(topSel.value, "zh");
+
+  // Switch back to follow-browser: key removed and immediately re-resolves current browser language
+  selectLang(topSel, "browser", env);
+  await env.settle(10);
+  assert.equal(L.langPref, "browser");
+  assert.equal(L.lang, "en", "switching back to browser applies current navigator.language immediately");
+  assert.equal(env.storage.has("linkgate.lang"), false);
+  env.sandbox.navigator.language = "zh-TW";
+  env.emit(env.window, "languagechange");
+  await env.settle(10);
+  assert.equal(L.lang, "zh");
+  assert.equal(topSel.value, "browser");
+
+  // Settings select also offers follow-browser and switches back cleanly
+  env.click($("settingsButton")); await env.settle(30);
+  const appNav = Array.from(doc.querySelectorAll(".settings-nav-item")).find(b => b.dataset.section === "appearance");
+  env.click(appNav); await env.settle(20);
+  const setSel = $("setting-lang");
+  assert.equal(setSel.value, "browser");
+  assert.deepEqual(Array.from(setSel.querySelectorAll("option")).map(o => o.textContent), ["跟随浏览器", "简体中文", "English"]);
+  selectLang(setSel, "en", env);
+  await env.settle(10);
+  assert.equal(L.lang, "en");
+  assert.equal(topSel.value, "en");
+  assert.equal(env.getPref("lang"), "en");
+  selectLang(setSel, "browser", env);
+  await env.settle(10);
+  assert.equal(topSel.value, "browser");
+  assert.equal(env.getPref("lang"), undefined);
+
+  // Legacy explicit saved values and unknown values at boot
+  const legacyEn = await bootPanel(richOptions({ lang: "en" }));
+  legacyEn.sandbox.navigator.language = "zh-CN";
+  legacyEn.emit(legacyEn.window, "languagechange");
+  await legacyEn.settle(10);
+  assert.equal(legacyEn.window.LinkgateI18n.lang, "en");
+  assert.equal(legacyEn.doc.getElementById("langSelect").value, "en");
+  const legacyBad = await bootPanel(richOptions({ lang: "auto-whatever" }));
+  assert.equal(legacyBad.window.LinkgateI18n.langPref, "browser", "unrecognized stored lang value falls back to follow-browser");
+  assert.equal(legacyBad.doc.getElementById("langSelect").value, "browser");
+  assert.equal(legacyBad.window.LinkgateI18n.resolveLang("browser", "zh-CN"), "zh");
+});
+
+await test("语言下拉切换与 languagechange：不重载、不丢表单/YAML/用户内容草稿、零共享配置写请求", async () => {
+  const env = await bootPanel(richOptions({ lang: "en" }));
+  const doc = env.doc, $ = id => doc.getElementById(id);
+  let reloads = 0;
+  env.sandbox.location.reload = () => { reloads++; };
+  const topSel = $("langSelect");
+
+  env.click($("addService")); await env.settle(20);
+  $("qsMainUrl").value = "https://draft.example.com/v1"; env.emit($("qsMainUrl"), "input", {});
+  $("qsName").value = "草稿服务名"; env.emit($("qsName"), "input", {});
+  const urlNode = $("qsMainUrl"), nameNode = $("qsName");
+
+  selectLang(topSel, "browser", env); // browser lang unset in shim -> zh
+  await env.settle(10);
+  env.sandbox.navigator.language = "zh-CN";
+  env.emit(env.window, "languagechange"); await env.settle(10);
+  assert.equal($("quickServiceDialog").open, true, "dialog stays open across dropdown and languagechange");
+  assert.equal($("qsMainUrl"), urlNode, "same input DOM node kept");
+  assert.equal($("qsName"), nameNode);
+  assert.equal($("qsMainUrl").value, "https://draft.example.com/v1");
+  assert.equal($("qsName").value, "草稿服务名");
+  assert.equal($("qsTitle").textContent, "接入服务");
+
+  env.sandbox.navigator.language = "fr-FR";
+  env.emit(env.window, "languagechange"); await env.settle(10);
+  assert.equal($("qsTitle").textContent, "Connect service", "browser fr-FR follows to English UI");
+  assert.equal($("qsMainUrl").value, "https://draft.example.com/v1");
+  assert.equal($("qsName").value, "草稿服务名");
+
+  env.click($("qsClose")); await env.settle(5);
+  assert.equal($("discard").open, true);
+  env.click($("discardAccept")); await env.settle(10);
+  assert.equal($("quickServiceDialog").open, false);
+
+  // Dirty YAML draft survives dropdown switches and browser languagechange
+  env.click($("openYaml")); await env.settle(30);
+  const draftText = "groups:\n  - name: 下拉切换草稿\n    port: 18099\n";
+  $("cfgtext").value = draftText; env.emit($("cfgtext"), "input", {}); await env.settle(5);
+  const cfgNode = $("cfgtext");
+  selectLang(topSel, "zh", env); await env.settle(10);
+  assert.equal($("yamlTitle").textContent, "编辑配置 YAML");
+  selectLang(topSel, "en", env); await env.settle(10);
+  assert.equal($("yamlTitle").textContent, "Edit config YAML");
+  selectLang(topSel, "browser", env); await env.settle(10);
+  assert.equal($("cfgtext"), cfgNode, "same YAML textarea node");
+  assert.equal($("cfgtext").value, draftText, "dirty YAML text untouched");
+  env.sandbox.navigator.language = "en-US";
+  env.emit(env.window, "languagechange"); await env.settle(10);
+  assert.equal($("cfgtext").value, draftText, "dirty YAML text untouched by languagechange");
+
+  assert.equal(reloads, 0, "never reloads page");
+  assert.equal(env.mutations.length, 0, "zero mutating API requests (no config/settings/reload writes)");
+  assert.deepEqual(env.errors, [], "no async handler errors");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
