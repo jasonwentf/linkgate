@@ -17,15 +17,31 @@ import (
 	"time"
 )
 
+var (
+	freeAddressMu   sync.Mutex
+	freeAddressUsed = map[string]bool{}
+)
+
 func freeAddress(t *testing.T) string {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	freeAddressMu.Lock()
+	defer freeAddressMu.Unlock()
+	for range 64 {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := ln.Addr().String()
+		ln.Close()
+		// 内核可能把刚关闭的临时端口立刻再分配；同一测试进程内不复用，
+		// 避免相邻的 admin/group listen 拿到同一端口而误触发配置冲突。
+		if !freeAddressUsed[addr] {
+			freeAddressUsed[addr] = true
+			return addr
+		}
 	}
-	addr := ln.Addr().String()
-	ln.Close()
-	return addr
+	t.Fatal("unable to allocate distinct free loopback address")
+	return ""
 }
 
 func managerFixture(t *testing.T) (*ConfigManager, *AdminServer, *Config) {
