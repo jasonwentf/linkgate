@@ -255,6 +255,7 @@ button.pstrip-collapsed:hover { background: var(--hover); }
 .dashboard-heading { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .dashboard-heading label { font-size: 12px; }
 .dashboard-summary { display: flex; gap: 6px 18px; flex-wrap: wrap; margin-bottom: 24px; color: var(--muted); font-size: 12px; }
+#stagedOrderBar { align-items: center; }
 .dashboard-summary b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(280px,1fr)); gap: 16px; }
 .dashboard-card { background: var(--surface); border-radius: var(--r-card); padding: 18px 20px 12px; display: flex; flex-direction: column; box-shadow: var(--card-shadow); min-width: 0; }
@@ -1062,7 +1063,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     <div class="toolbar"><button class="icon quiet sidebar-toggle" id="expandSidebar" aria-label="展开服务导航" title="展开服务导航"></button><div class="breadcrumb"><span>Linkgate</span><span aria-hidden="true">/</span><span id="breadcrumb">概览</span></div><span class="spacer"></span><span id="reloadResult" class="result" role="status"></span><button class="quiet" id="openYaml" type="button" title="直接编辑整份配置文件（YAML）">编辑 YAML</button><button class="quiet" id="reload" type="button" title="应用磁盘上的 config.yaml 到运行中的服务（不是导入迁移文件，也不是刷新面板；改文本配置请用「编辑 YAML」）">从磁盘应用配置</button><div class="toolbar-prefs" id="toolbarPrefs" role="group" aria-label="语言与主题"><select class="lang-select" id="langSelect" aria-label="界面语言" title="界面语言"><option value="browser">跟随浏览器</option><option value="zh">简体中文</option><option value="en">English</option></select><button type="button" class="icon quiet theme-toggle" id="themeToggle" aria-label="切换到深色主题" title="切换到深色主题"></button></div></div>
     <div class="content">
       <div class="notice" id="notice" role="status" hidden></div>
-      <div class="dashboard-summary" id="stagedOrderBar" hidden><span id="stagedOrderText">有未保存的服务顺序调整（仅本窗口预览）</span><button id="stagedOrderSave" class="primary small" type="button">保存服务顺序</button><button id="stagedOrderCancel" class="quiet small" type="button">放弃调整</button></div>
+      <div class="dashboard-summary" id="stagedOrderBar" hidden><span id="stagedOrderText">有未保存的服务顺序调整（仅本窗口预览）</span><label id="sharedSortModeLabel" for="sharedSortModeSelect">共享排序方式</label><select id="sharedSortModeSelect" aria-label="共享排序方式"><option value="manual">手动顺序</option><option value="recent">最近调用</option><option value="added">添加顺序</option></select><button id="stagedOrderSave" class="primary small" type="button">保存服务顺序</button><button id="stagedOrderCancel" class="quiet small" type="button">放弃调整</button></div>
       <div id="serviceDetail"></div>
       <section class="event-section" id="serviceEventSection" aria-labelledby="eventTitle">
         <div class="section-heading"><h2 id="eventTitle">本服务事件</h2><span class="caption" id="eventCount"></span><span class="spacer"></span><select id="eventFilter" aria-label="本服务事件类型"><option value="state">重要</option><option value="failover">换线</option><option value="health">健康</option><option value="request">请求</option><option value="all">全部</option></select><button type="button" id="viewGlobalEvents" class="quiet small">在全局事件中查看</button></div>
@@ -1891,7 +1892,23 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "不要分享此令牌文件。": "Do not share this token file.",
     "旧字段，面板不再写入；请改用全局探针超时": "Legacy field, no longer written by panel; use global probe timeout instead",
     "填入新字段": "Copy into new field",
-    "留空或 0s = 不设全局值，按通道默认（CF 8s，其余 3s）；线路自己的 probe.timeout 优先。想恢复旧版统一 3s，填 3s。": "Blank or 0s = no global value, use channel default (CF 8s, others 3s); a route's own probe.timeout wins. For legacy uniform 3s, enter 3s.",
+    "全局最大并发请求数": "Global max concurrent requests",
+    "最大请求体（字节）": "Max request body (bytes)",
+    "请求体落盘阈值（字节）": "Request body spill threshold (bytes)",
+    "读取请求体超时（0s = 默认）": "Request body read timeout (0s = default)",
+    "临时落盘目录（只读）": "Spill temp directory (read-only)",
+    "配置结构版本": "Config schema version",
+    "管理接口停用（只读）": "Admin interface disabled (read-only)",
+    "每主机空闲连接上限（0 = 默认）": "Max idle connections per host (0 = default)",
+    "禁用压缩": "Disable compression",
+    "系统临时目录": "System temporary directory",
+    "共享排序方式": "Shared sort mode",
+    "手动顺序": "Manual order",
+    "添加顺序": "Added order",
+    "容量、并发数与阈值必须是大于 0 的整数": "Capacity, concurrency, and threshold values must be positive integers",
+    "每主机空闲连接上限必须是不小于 0 的整数": "Max idle connections per host must be an integer of at least 0",
+    "读取请求体超时必须是非负时长（如 30s、2m；0s 表示默认）": "Request body read timeout must be a non-negative duration (e.g. 30s, 2m; 0s for default)",
+    "落盘阈值不能大于最大请求体大小": "Spill threshold cannot exceed max request body size",
     "需重启": "Restart required",
     "保存后，重启后台才生效。": "Takes effect after saving and restarting the backend.",
     "下一轮检查": "Next check cycle",
@@ -1934,7 +1951,10 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "换线策略": "Failover policy",
     "仅在连接未建立时换线；已建立连接的请求不会重发。": "Fail over only before connection is established; requests on established connections are never replayed.",
     "HTTP 与连接超时": "HTTP & connection timeouts",
-    "时长写法如 2s、90s、1m30s。留空或 0s 保存后按默认处理。": "Duration syntax like 2s, 90s, 1m30s. Blank or 0s saved uses defaults.",
+    "时长写法如 2s、90s、1m30s。留空或 0s 保存后按默认处理。": "Duration syntax like 2s, 90s, 1m30s (blank rejected; non-negative only).",
+    "时长需为非负时长且不能为空（如 2s、500ms、0s）": "Duration must be non-negative and cannot be empty (e.g. 2s, 500ms, 0s)",
+    "时长写法如 2s、90s、1m30s（非负时长，不能留空）。": "Duration syntax like 2s, 90s, 1m30s (non-negative duration, cannot be left blank).",
+    "留空或 0s = 不设新版全局值，按通道默认（CF 8s，其余 3s）；线路自己的 probe.timeout 最优先。": "Blank or 0s = no new global value; channel default applies (CF 8s, others 3s); a route's own probe.timeout wins.",
     "健康探针": "Health probes",
 
     // 7. YAML 编辑、冲突、确认与从磁盘应用
@@ -2498,10 +2518,11 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     ["^备用线路地址末尾带\\ /v1，路径可能重复（/v1/v1）；面板不会替你删改，请对照上方示例。$", "The backup URL ends with /v1, so paths may duplicate (/v1/v1); the panel never rewrites them for you. Compare against the sample above."],
     ["^主线地址末尾带\\ /v1，路径可能重复（/v1/v1）；面板不会替你删改，请对照上方示例。$", "The primary URL ends with /v1, so paths may duplicate (/v1/v1); the panel never rewrites them for you. Compare against the sample above."],
     ["^「([^\\n]+)」· 让指定调用方优先走某条线路；指定线路不可用时仍按优先级换线。$", "\"$1\" · matching callers prefer the specified route; when unavailable, Linkgate still fails over by priority."],
-    ["^旧字段\\ ([^\\n]*)\\ 仍作为全局探针时限生效。建议改用上方新版探针超时。$", "Legacy field $1 still applies as global probe timeout. Prefer the new probe timeout above."],
+    ["^旧字段 ([^\\n]*) 当前作为全局探针时限生效（低于线路 probe.timeout 与新版全局探针超时）。建议改用新版。$", "Legacy field $1 currently acts as the global probe timeout (below route probe.timeout and new global probe timeout). Prefer switching to the new field."],
+    ["^旧字段 ([^\\n]*) 不生效（0s 归为默认 3s，3s 为历史默认值）；未设其它探针超时时按通道默认。$", "Legacy field $1 is inactive (0s maps to default 3s, 3s is the historical default); channel default applies when no other probe timeout is set."],
     ["^([^\\n]*)每分钟请求\\ ·\\ 共\\ ([0-9.]+)\\ 次\\ ·\\ 失败\\ ([0-9.]+)\\\n蓝\\ =\\ 成功，红\\ =\\ 失败；按完成时间计，重启清零$", "${t:1} requests per minute · $2 total · $3 failed\nBlue = success, red = failure; counted by completion time, cleared on restart"],
     ["^将移除并停止以下监听与服务：([^\\n]*)。进行中的连接可能被中断。$", "The following listeners and services will be removed and stopped: $1. Active connections may be interrupted."],
-    ["^旧字段\\ ([^\\n]*)\\ 为历史默认值，不生效：探针时限按通道默认（CF\\ 8s，其余\\ 3s）。$", "Legacy field $1 is a historical default and inactive: probe budget uses channel default (CF 8s, others 3s)."],
+    ["^旧字段 ([^\\n]*) 当前被新版全局探针超时（([^\\n]*)）覆盖；若新版清空或改为 0s，此旧值会重新生效。$", "Legacy field $1 is currently overridden by new global probe timeout ($2); if the new value is cleared or set to 0s, this legacy value takes effect again."],
     ["^请求体超过\\ ([^\\n]*)\\ 时暂存临时文件，转发后删除；超过\\ ([^\\n]*)\\ 直接拒绝$", "Bodies over $1 are spooled to temp files and deleted after forwarding; over $2 rejected outright"],
     ["^仅填写确定由此线路产生的状态码；留空跟随通道默认（([^\\n]+)）$", "Only list status codes this route actually produces; leave blank for channel default (${t:1})"],
     ["^UA\\ 规则\\ ([^\\n]*)\\\n按调用方类别推断，内核以原始\\ UA\\ 匹配；不禁止兜底$", "UA rule: ${t:1}\nInferred from caller class; kernel matches raw UA; fallback is never blocked"],
@@ -2510,7 +2531,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     ["^换出\\ ([^\\n]*)\\ ·\\ 备用选中\\ ([^\\n]*)\\\n单击锁定\\ ·\\ 双击或按\\ Enter\\ 定位线路卡片$", "Failed over out $1 · selected as backup $2\nClick to pin · double-click or press Enter to locate route card"],
     ["^本次勾选中有重复的新服务名「([^\\n]+)」，请改成不同名称$", "Duplicate new service name \"$1\" in selection; choose a different name"],
     ["^名称「([^\\n]+)」与本机已有服务同名，请改名新增或跳过$", "Name \"$1\" matches an existing local service; rename to add or skip"],
-    ["^旧字段已被新版探针超时（([^\\n]*)）取代，不再生效。$", "Legacy field superseded by new probe timeout ($1) and no longer takes effect."],
+    ["^新版全局超时 ([^\\n]*) 当前优先于旧字段 ([^\\n]*)；若清空或填 0s，旧字段 ([^\\n]*) 会重新生效，而非通道默认。$", "New global timeout $1 currently takes precedence over legacy $2; clearing or entering 0s makes legacy $3 take effect again instead of channel defaults."],
+    ["^本项留空或 0s = 未设新版全局值；旧字段 ([^\\n]*) 正作为全局探针时限生效，不走通道默认。$", "Blank or 0s here means no new global timeout; legacy field $1 is currently active as global probe timeout rather than channel default."],
     ["^已勾选 (\\d+) 个服务 · 内容已修改，需重新预览$", "$1 services checked · edited; preview again"],
     ["^单次导入最多支持 (\\d+) 个服务，请分批导入。$", "Import supports at most $1 services at a time; import in batches."],
     ["^本次预览：新增\\ ([0-9.]+)\\ 个服务，变更\\ ([0-9.]+)\\ 个，移除\\ ([0-9.]+)\\ 个。$", "This preview: $1 services added, $2 changed, $3 removed."],
@@ -3168,7 +3190,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   const key = (group, name) => JSON.stringify([group, name]);
   const groups = () => {
     const list = [...(lastStatus?.groups || [])];
-    const orderSrc = (panelSort === "config" && stagedOrder?.length) ? stagedOrder : (lastStatus?.ui?.service_order || null);
+    const sharedMode = stagedOrder?.length ? (stagedSortMode || sharedSortModeBaseline()) : (lastStatus?.ui?.sort_mode || "manual");
+    const orderSrc = panelSort === "config" && sharedMode === "manual" ? (stagedOrder?.length ? stagedOrder : (lastStatus?.ui?.service_order || null)) : null;
     if (panelSort === "recent") { const t = g => timeMs(g.last_request_at) || 0; list.sort((a, b) => t(b) - t(a)); }
     else if (panelSort === "config" && orderSrc?.length) { const rank = new Map(orderSrc.map((name, i) => [name, i])); list.sort((a, b) => (rank.get(a.name) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.name) ?? Number.MAX_SAFE_INTEGER)); }
     else if (panelSort === "volume") { const vol = new Map((lastStats?.groups || []).map(s => [s.name, s.total || 0])); list.sort((a, b) => (vol.get(b.name) || 0) - (vol.get(a.name) || 0)); }
@@ -3409,9 +3432,20 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     syncStagedBar();
     if (settingsState?.busy) syncSettingsBusyChrome();
   }
+  function sharedSortModeBaseline() {
+    const m = lastStatus?.ui?.sort_mode || lastStats?.ui?.sort_mode || "added";
+    return ["manual", "recent", "added"].includes(m) ? m : "added";
+  }
+  function sharedSortModeChanged() { return stagedSortMode !== null && stagedSortMode !== sharedSortModeBaseline(); }
   function isOrderAdjusting() { return !!(orderAdjustMode || (stagedOrder && stagedOrder.length)); }
+  function restorePersonalPanelSort() { panelSort = prefEnumLocal("sort", ["config", "recent", "volume"]); }
+  function ensureOrderDraftTicket() { if (!dragSnapshot?.revision) dragSnapshot = { revision: viewRevision() }; }
+  function resetOrderDraft() {
+    stagedOrder = null; dragSnapshot = null; orderAdjustMode = false; stagedSortMode = null;
+    restorePersonalPanelSort();
+  }
   function cancelOrderAdjust() {
-    stagedOrder = null; dragSnapshot = null; orderAdjustMode = false;
+    resetOrderDraft();
     renderServices(); renderDetail();
   }
   function syncStagedBar() {
@@ -3421,19 +3455,34 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     bar.hidden = !show;
     if (show) {
       setText($("stagedOrderText"), hasStaged ? "有未保存的服务顺序调整（仅本窗口预览）" : "正在调整共享服务顺序（调整后在此保存或放弃）");
-      $("stagedOrderSave").disabled = !hasStaged || !canWriteConfig() || mutationBusy || cfgDirty;
+      const modeSel = $("sharedSortModeSelect");
+      if (modeSel) { modeSel.value = stagedSortMode || sharedSortModeBaseline(); modeSel.disabled = !canWriteConfig() || mutationBusy || cfgDirty; }
+      $("stagedOrderSave").disabled = (!hasStaged && !sharedSortModeChanged()) || !canWriteConfig() || mutationBusy || cfgDirty;
       $("stagedOrderSave").onclick = () => commitStagedServiceOrder();
       $("stagedOrderCancel").onclick = () => cancelOrderAdjust();
     }
   }
+  $("sharedSortModeSelect").onchange = () => {
+    const v = $("sharedSortModeSelect")?.value;
+    if (!["manual", "recent", "added"].includes(v)) return;
+    ensureOrderDraftTicket();
+    stagedSortMode = v;
+    syncStagedBar();
+  };
   const settingsParking=make("div");settingsParking.hidden=true;document.body.append(settingsParking);
   // Drag service order is staged locally first and committed via explicit button
   // with the snapshot revision captured at drag start (never re-fetched to overwrite).
-  let stagedOrder = null, dragSnapshot = null;
+  let stagedOrder = null, dragSnapshot = null, stagedSortMode = null;
   const statusRevision = () => (typeof lastStatus?.revision === "string" && lastStatus.revision) || null;
   const viewRevision = () => statusRevision() || configSnapshot.revision || null;
   function canWriteConfig() { return !!viewRevision(); }
-  function beginServiceDrag(from) { if (!stagedOrder) { stagedOrder = groups().map(g => g.name); dragSnapshot = { revision: viewRevision() }; } return stagedOrder; }
+  function beginServiceDrag(from) {
+    ensureOrderDraftTicket();
+    if (!stagedOrder) stagedOrder = groups().map(g => g.name);
+    stagedSortMode = "manual";
+    syncStagedBar();
+    return stagedOrder;
+  }
   function parkSettings(){if($("settingsPage"))settingsParking.append($("settingsPage"));}
   function buildDetail(g) {
     parkSettings();
@@ -3920,8 +3969,9 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const ctx = conflictContext.ctx; $("conflictDialog").close();
     // Never resend the stale order list under a fresh ticket. Drop staged order,
     // read the current state from the backend, and ask the user to re-order on fresh data.
-    stagedOrder = null; dragSnapshot = null;
+    stagedOrder = null; dragSnapshot = null; stagedSortMode = null;
     if (ctx.type === "reorder" || ctx.type === "service_order") {
+      orderAdjustMode = false; restorePersonalPanelSort();
       notice("已放弃过期的排序，正在读取最新配置顺序；请在最新列表上重新调整后再保存。");
       await poll();
       renderServices(); renderDetail();
@@ -4148,7 +4198,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     mutationBusy = true; renderServices();
     try {
       await json("/ui/order", "PUT", Object.assign({ sort_mode: "manual" }, payload), rev);
-      stagedOrder = null; dragSnapshot = null; configChanged(); notice("服务顺序已保存到配置");
+      stagedOrder = null; dragSnapshot = null; stagedSortMode = null; orderAdjustMode = false; restorePersonalPanelSort(); configChanged(); notice("服务顺序已保存到配置");
     }
     catch (e) {
       if (e?.status === 412 || e?.status === 428) showConflict(e, { type: "service_order", payload, label: "保存服务顺序", okText: "保存服务顺序" });
@@ -4157,8 +4207,12 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     finally { mutationBusy = false; renderServices(); renderDetail(); await poll(); }
   }
   function commitStagedServiceOrder() {
-    if (!stagedOrder || !stagedOrder.length) return;
-    const payload = { service_order: stagedOrder.slice(), sort_mode: "manual" };
+    const hasOrder = !!(stagedOrder && stagedOrder.length), modeDirty = sharedSortModeChanged();
+    if (!hasOrder && !modeDirty) return;
+    const payload = {};
+    const mode = stagedSortMode || sharedSortModeBaseline();
+    if (hasOrder) { payload.service_order = stagedOrder.slice(); payload.sort_mode = mode; }
+    else payload.sort_mode = mode;
     confirmDialog({
       title: "保存共享服务顺序？",
       copy: "保存后，其他使用配置顺序的窗口也会按此排列。",
@@ -4172,7 +4226,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const i = list.indexOf(from), j = list.indexOf(to);
     if (i < 0 || j < 0) return;
     list.splice(i, 1); list.splice(j, 0, from);
-    stagedOrder = list; if (!dragSnapshot?.revision) dragSnapshot = { revision: viewRevision() };
+    ensureOrderDraftTicket();
+    stagedOrder = list; stagedSortMode = "manual";
     renderServices(); renderDetail();
   }
   // Same wording as the route pills: the best enabled route's selection state.
@@ -4217,7 +4272,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   function overviewSignature(items) {
     // Only user-visible, non-clock-drift data: never include probe_window.since or wall-clock buckets.
     return JSON.stringify([
-      overviewLayout, panelSort, orderAdjustMode, !!stagedOrder?.length, canWriteConfig(), connected, mutationBusy, settingsView, dashboard,
+      overviewLayout, panelSort, orderAdjustMode, stagedSortMode, !!stagedOrder?.length, canWriteConfig(), connected, mutationBusy, settingsView, dashboard,
       openOverviewKey(items),
       attentionItems().map(a => [a.key, a.dot]),
       items.map(({ g, st, sum, ups, reqText, reqBad, pfTotal }) => [
@@ -4259,7 +4314,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         title: "手动调整共享服务顺序",
         copy: "调整后只在当前窗口预览，确认保存前不影响其他窗口；平时切换「配置顺序 / 最近调用 / 请求量」只看当前浏览器，不会写配置。",
         okText: "开始调整", danger: false,
-        onOk: async () => { orderAdjustMode = true; panelSort = "config"; preferences.write("sort", "config"); renderServices(); dashOvSig = ""; dashHeadSig = ""; renderDashboard(); }
+        onOk: async () => { orderAdjustMode = true; stagedOrder = null; stagedSortMode = null; dragSnapshot = { revision: viewRevision() }; panelSort = "config"; renderServices(); dashOvSig = ""; dashHeadSig = ""; renderDashboard(); }
       });
     });
     writeSort.id = "editSharedOrder";
@@ -6081,6 +6136,10 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "health.probe.expect_status": "探针期望状态码（0 = 默认）", "health.probe.method": "探针请求方法", "health.probe.path": "探针路径",
     "health.probe.timeout": "全局探针超时", "health.probe.type": "默认探针类型",
     "health.probe_method": "旧版探测方法", "health.probe_path": "旧版探测路径", "health.timeout": "旧版探测超时",
+    "buffer.max_request_bytes": "最大请求体（字节）", "buffer.spill_threshold": "请求体落盘阈值（字节）",
+    "buffer.global_max_concurrent": "全局最大并发请求数", "buffer.read_idle_timeout": "读取请求体超时（0s = 默认）",
+    "buffer.temp_dir": "临时落盘目录（只读）", "version": "配置结构版本", "admin.disabled": "管理接口停用（只读）",
+    "http.max_idle_conns_per_host": "每主机空闲连接上限（0 = 默认）", "http.disable_compression": "禁用压缩",
     "http.connect_timeout": "建连超时", "http.idle_conn_timeout": "空闲连接超时", "http.keep_alive": "TCP Keep-Alive 间隔",
     "http.reconnect_after_idle": "空闲后重连等待", "http.response_header_timeout": "响应头超时",
     "http.response_header_warn_after": "响应头慢告警时间", "http.stream_idle_timeout": "流式空闲超时",
@@ -6142,17 +6201,18 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (settingTipEl) settingTipEl.hidden = true;
   }
   function makeSettingTipButton(path) {
-    const text = SETTING_TIPS[path], btn = make("button", "setting-info-btn", "i");
+    const btn = make("button", "setting-info-btn", "i");
+    btn.dataset.settingTipPath = path;
     btn.type = "button"; btn.setAttribute("aria-label", SETTING_TIP_ARIA[path] || "字段说明");
-    btn.addEventListener("mouseenter", () => showSettingTip(btn, text, false));
+    btn.addEventListener("mouseenter", () => showSettingTip(btn, SETTING_TIPS[path], false));
     btn.addEventListener("mouseleave", () => { if (!settingTipPinned && document.activeElement !== btn) hideSettingTip(btn); });
-    btn.addEventListener("focus", () => showSettingTip(btn, text, false));
+    btn.addEventListener("focus", () => showSettingTip(btn, SETTING_TIPS[path], false));
     btn.addEventListener("blur", () => { if (!settingTipPinned) hideSettingTip(btn); });
     btn.addEventListener("click", e => {
       if (e?.preventDefault) e.preventDefault();
       if (e?.stopPropagation) e.stopPropagation();
       if (settingTipOwner === btn && settingTipPinned) hideSettingTip(btn);
-      else showSettingTip(btn, text, true);
+      else showSettingTip(btn, SETTING_TIPS[path], true);
     });
     return btn;
   }
@@ -6165,21 +6225,24 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   });
   window.addEventListener("resize", () => { if (settingTipOwner) placeSettingTip(); });
   const zeroDuration = v => !v || /^0+(?:\.0*)?(?:ns|us|µs|μs|ms|s|m|h)?$/.test(String(v).trim());
+  const legacyTimeoutActive = v => !zeroDuration(v) && String(v).trim() !== "3s";
   function legacyProbeTimeout(ui) {
-    const legacy = ui["health.timeout"], next = ui["health.probe.timeout"]; if (!legacy || !legacy.input || !legacy.note) return;
+    const legacy = ui["health.timeout"], next = ui["health.probe.timeout"]; if (!legacy || !legacy.input || !legacy.note || !next || !next.input) return;
     legacy.input.readOnly = true; legacy.input.title = "旧字段，面板不再写入；请改用全局探针超时";
     const render = () => {
-      const old = legacy.input.value.trim(), now = next?.input.value.trim() || "";
-      const inert = zeroDuration(old) || old === "3s";
+      const old = legacy.input.value.trim(), now = next.input.value.trim() || "";
+      const legacyOn = legacyTimeoutActive(old), nextOn = !zeroDuration(now);
       legacy.note.replaceChildren();
-      if (!zeroDuration(now)) legacy.note.append(`旧字段已被新版探针超时（${now}）取代，不再生效。`);
-      else if (inert) legacy.note.append(`旧字段 ${old || "0s"} 为历史默认值，不生效：探针时限按通道默认（CF 8s，其余 3s）。`);
-      else {
-        legacy.note.append(`旧字段 ${old} 仍作为全局探针时限生效。建议改用上方新版探针超时。`);
-        if (next) legacy.note.append(button("填入新字段", "small quiet", () => { next.input.value = old; next.input.dispatchEvent(typeof Event === "function" ? new Event("input") : { type: "input" }); next.input.focus(); }));
-      }
+      if (!legacyOn) legacy.note.append(`旧字段 ${old || "0s"} 不生效（0s 归为默认 3s，3s 为历史默认值）；未设其它探针超时时按通道默认。`);
+      else if (nextOn) legacy.note.append(`旧字段 ${old} 当前被新版全局探针超时（${now}）覆盖；若新版清空或改为 0s，此旧值会重新生效。`);
+      else legacy.note.append(`旧字段 ${old} 当前作为全局探针时限生效（低于线路 probe.timeout 与新版全局探针超时）。建议改用新版。`);
+      if (legacyOn) legacy.note.append(button("填入新字段", "small quiet", () => { next.input.value = old; next.input.dispatchEvent(typeof Event === "function" ? new Event("input") : { type: "input" }); next.input.focus(); }));
+      SETTING_TIPS["health.probe.timeout"] = legacyOn
+        ? (nextOn ? `新版全局超时 ${now} 当前优先于旧字段 ${old}；若清空或填 0s，旧字段 ${old} 会重新生效，而非通道默认。` : `本项留空或 0s = 未设新版全局值；旧字段 ${old} 正作为全局探针时限生效，不走通道默认。`)
+        : "留空或 0s = 不设新版全局值，按通道默认（CF 8s，其余 3s）；线路自己的 probe.timeout 最优先。";
+      if (settingTipOwner && settingTipOwner.dataset?.settingTipPath === "health.probe.timeout" && settingTipEl && !settingTipEl.hidden) settingTipEl.textContent = SETTING_TIPS["health.probe.timeout"];
     };
-    next?.input.addEventListener("input", render); render();
+    next.input.addEventListener("input", render); render();
   }
   const SETTING_EFFECTS = {
     restart: ["需重启", "保存后，重启后台才生效。"],
@@ -6190,8 +6253,13 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (root === "retry" || root === "http") return "connect";
     if (root === "health") return "health";
     if (root === "log" || root === "buffer") return "logs";
-    if (root === "admin" || p === "data_dir") return "config";
+    if (p === "version" || root === "admin" || p === "data_dir") return "config";
     return "logs";
+  }
+  const SETTINGS_READ_ONLY = new Set(["version", "admin.disabled", "buffer.temp_dir"]);
+  function isReadOnlySetting(fOrPath) {
+    if (fOrPath && typeof fOrPath === "object") return fOrPath.read_only === true || SETTINGS_READ_ONLY.has(fOrPath.path);
+    return SETTINGS_READ_ONLY.has(fOrPath);
   }
   function sectionPaths(sectionKey, data = settingsData) {
     if (!data?.fields) return [];
@@ -6202,6 +6270,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     return settingsDraftRevs.get(secKey) || null; // Bound to draft baseline revision, NEVER polled /status revision
   }
   function serverCanonKey(path, v) {
+    if (path === "http.disable_compression") return v === false || v === "false" ? "b:0" : "b:1";
     if (path === "health.probe.suppress_on_recent_success") return v === true || v === "true" ? "b:1" : v === false || v === "false" ? "b:0" : "b:none";
     if (typeof v === "boolean") return v ? "b:1" : "b:0";
     if (typeof v === "number") return "n:" + (Number.isFinite(v) ? v : 0);
@@ -6210,7 +6279,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (path === "health.probe.timeout") return "s:" + (str.trim() === "" ? "0s" : str.trim());
     return "s:" + str;
   }
-  const NUMERIC_SETTING_PATHS = new Set(["buffer.max_concurrent", "log.ring_size", "log.max_size_bytes", "log.max_backups", "retry.max_attempts", "health.fail_threshold", "health.recover_threshold", "health.expect_status", "health.probe.expect_status"]);
+  const NUMERIC_SETTING_PATHS = new Set(["buffer.max_concurrent", "buffer.max_request_bytes", "buffer.spill_threshold", "buffer.global_max_concurrent", "http.max_idle_conns_per_host", "log.ring_size", "log.max_size_bytes", "log.max_backups", "retry.max_attempts", "health.fail_threshold", "health.recover_threshold", "health.expect_status", "health.probe.expect_status"]);
   function inputCanonKey(input, v) {
     if (input.dataset?.nullableBool === "1") return v === true || v === "true" ? "b:1" : v === false || v === "false" ? "b:0" : "b:none";
     if (input.type === "checkbox") return v === true || v === "true" ? "b:1" : "b:0";
@@ -6220,7 +6289,10 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     return "s:" + str;
   }
   function wireDraftValue(path, rec, raw) {
-    if (rec?.nullableBool || path === "health.probe.suppress_on_recent_success") return raw === true || raw === "true";
+    if (rec?.nullableBool || path === "health.probe.suppress_on_recent_success") {
+      if (raw === null || raw === undefined || raw === "") return null;
+      return raw === true || raw === "true";
+    }
     if (rec?.input?.type === "checkbox" || typeof raw === "boolean") return !!raw;
     if (rec?.input?.type === "number" || NUMERIC_SETTING_PATHS.has(path)) return Number(raw);
     if (path === "health.probe.timeout" && !String(raw).trim()) return "0s";
@@ -6241,7 +6313,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   function syncSectionDraftFromDOM(sectionKey = settingsSection) {
     if (!settingsState?.inputs || sectionKey === "appearance" || !settingsData) return;
     settingsState.inputs.forEach((rec, path) => {
-      if (rec.section !== sectionKey) return;
+      if (rec.section !== sectionKey || rec.readOnly || rec.input.disabled) return;
       const raw = rawInputValue(rec.input);
       const curKey = inputCanonKey(rec.input, raw);
       const savedKey = serverCanonKey(path, atPath(settingsData.settings, path));
@@ -6416,31 +6488,36 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     return String(v ?? "");
   };
   function makeSettingField(f, data, container) {
-    const value = atPath(data.settings, f.path), hasDraft = settingsSectionDrafts.has(f.path), effective = hasDraft ? settingsSectionDrafts.get(f.path) : value;
+    const value = atPath(data.settings, f.path), hasDraft = settingsSectionDrafts.has(f.path), effective = hasDraft ? settingsSectionDrafts.get(f.path) : value, readOnly = isReadOnlySetting(f);
     const wrap = make("div", "field"), label = make("label"), keyText = make("span", "field-key", f.path), id = "setting-" + f.path.replaceAll(".", "-");
     label.htmlFor = id; keyText.hidden = !showFieldKeys;
     label.append(make("span", "field-name", SETTING_NAMES[f.path] || f.path), keyText);
     label.title = SETTING_NAMES[f.path] ? `${SETTING_NAMES[f.path]}（${f.path}）` : f.path;
-    const nullableBool = f.path === "health.probe.suppress_on_recent_success";
+    const nullableBool = f.path === "health.probe.suppress_on_recent_success", disableComp = f.path === "http.disable_compression";
     const choices = f.path === "log.level" ? [["debug","调试 debug"],["info","信息 info"],["warn","警告 warn"],["error","错误 error"]]
       : f.path === "retry.mode" ? [["connect","连接未建立时换线（connect）"],["none","不换线路（none）"]]
       : f.path === "health.probe.type" ? [["", "跟随线路/HTTP 默认"],["http","HTTP"],["tcp_connect","TCP 连接（tcp_connect）"]]
       : f.path === "log.format" ? [["", "默认格式"],["text", "text"],["json", "json"]]
-      : nullableBool ? (value == null ? [["", "跟随全局设置"], ["true", "开启"], ["false", "关闭"]] : [["true", "开启"], ["false", "关闭"]]) : null;
+      : nullableBool ? [["", "跟随全局设置"], ["true", "开启"], ["false", "关闭"]] : null;
     const input = make(choices ? "select" : "input"); input.id = id;
     if (choices) choices.forEach(([v, t]) => { const option = make("option", null, t); option.value = v; input.append(option); });
-    else input.type = typeof value === "boolean" ? "checkbox" : (typeof value === "number" || /expect_status$/.test(f.path)) ? "number" : "text";
+    else input.type = (disableComp || typeof value === "boolean") ? "checkbox" : (typeof value === "number" || /expect_status$/.test(f.path)) ? "number" : "text";
     if (nullableBool) input.dataset.nullableBool = "1";
+    if (f.path === "health.timeout") input.readOnly = true;
     const numeric = input.type === "number", durationField = /(timeout|interval|cooldown|backoff|keep_alive|reconnect_after_idle|warn_after)$/.test(f.path);
     const formatVal = v => {
-      if (input.type === "checkbox") return !!v;
+      if (input.type === "checkbox") return disableComp && v == null ? true : !!v;
       if (nullableBool) return v === true || v === "true" ? "true" : v === false || v === "false" ? "false" : "";
       if (choices) return v == null ? "" : String(v);
       return v == null ? (numeric ? "0" : durationField ? "0s" : "") : String(v);
     };
     if (input.type === "checkbox") input.checked = formatVal(effective);
     else input.value = formatVal(effective);
+    if (["buffer.max_request_bytes", "buffer.spill_threshold", "buffer.global_max_concurrent"].includes(f.path)) { input.min = "1"; input.step = "1"; }
+    else if (f.path === "http.max_idle_conns_per_host") { input.min = "0"; input.step = "1"; }
     input.autocomplete = "off";
+    if (f.path === "buffer.temp_dir") input.placeholder = "系统临时目录";
+    if (readOnly) { input.disabled = true; input.setAttribute("data-readonly", "1"); wrap.classList.add("field-readonly"); }
     const pending = data.pending_restart?.includes(f.path), timing = pending ? ["待重启", "已保存，重启后台后生效。"] : f.effect === "restart" || f.effect === "next_cycle" ? SETTING_EFFECTS[f.effect] : null;
     const labelRow = make("div", "label-row");
     if (SETTING_TIPS[f.path]) { const lw = make("div", "label-with-info"); lw.append(label, makeSettingTipButton(f.path)); labelRow.append(lw); }
@@ -6455,7 +6532,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (input.type === "checkbox") { input.className = "switch"; input.setAttribute("role", "switch"); input.setAttribute("aria-label", SETTING_NAMES[f.path] || f.path); wrap.className = "field toggle"; wrap.append(labelRow, input); }
     else wrap.append(labelRow, input);
     const onEdit = () => {
-      const fRef = settingsState?.inputs.get(f.path); if (!fRef) return;
+      const fRef = settingsState?.inputs.get(f.path); if (!fRef || fRef.readOnly || input.disabled) return;
       const raw = rawInputValue(input);
       const curKey = inputCanonKey(input, raw), savedKey = serverCanonKey(f.path, atPath(settingsData.settings, f.path));
       if (curKey !== savedKey) { settingsSectionDrafts.set(f.path, raw); ensureDraftBaseline(f.section); }
@@ -6469,7 +6546,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (SETTING_WARNINGS[f.path]) wrap.append(make("span", "field-hint risk settings-field-warning", SETTING_WARNINGS[f.path]));
     container.append(wrap);
     const secKey = sectionOfField(f), normInitial = formatVal(value);
-    settingsState.inputs.set(f.path, { input, hint, effect: f.effect, initial: normInitial, serverInitial: normInitial, type: numeric ? "number" : nullableBool ? "boolean" : typeof value, nullableBool, section: secKey });
+    settingsState.inputs.set(f.path, { input, hint, effect: f.effect, initial: normInitial, serverInitial: normInitial, type: numeric ? "number" : nullableBool ? "boolean" : typeof value, nullableBool, readOnly: readOnly || f.path === "health.timeout", section: secKey });
     return { wrap, input };
   }
   function renderSettingsSectionBody(sectionKey) {
@@ -6502,15 +6579,17 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const preferredOrder = {
       retry: ["retry.mode", "retry.max_attempts", "retry.backoff"],
       health: ["health.enabled", "health.interval", "health.fail_threshold", "health.recover_threshold", "health.cooldown", "health.probe.type", "health.probe.path", "health.probe.method", "health.probe.timeout", "health.expect_status", "health.probe.expect_status", "health.suppress_on_recent_success", "health.probe.suppress_on_recent_success"],
-      http: ["http.connect_timeout", "http.response_header_timeout", "http.tls_handshake_timeout", "http.stream_idle_timeout", "http.upload_idle_timeout", "http.response_header_warn_after", "http.idle_conn_timeout", "http.keep_alive", "http.reconnect_after_idle"],
+      http: ["http.connect_timeout", "http.response_header_timeout", "http.tls_handshake_timeout", "http.stream_idle_timeout", "http.upload_idle_timeout", "http.response_header_warn_after", "http.idle_conn_timeout", "http.keep_alive", "http.reconnect_after_idle", "http.max_idle_conns_per_host", "http.disable_compression"],
+      buffer: ["buffer.max_concurrent", "buffer.global_max_concurrent", "buffer.max_request_bytes", "buffer.spill_threshold", "buffer.read_idle_timeout", "buffer.temp_dir"],
       log: ["log.level", "log.ring_size", "log.file", "log.format", "log.max_size_bytes", "log.max_backups"]
     };
     const sortInGroup = (g, list) => { const ord = preferredOrder[g]; if (!ord) return list; return [...list].sort((a, b) => { const ia = ord.indexOf(a.path), ib = ord.indexOf(b.path); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }); };
     const fieldList = make("div", "fields");
     const probeTimeoutUI = {};
     const buildInto = (target, f) => {
-      const { wrap } = makeSettingField(f, data, target);
-      if (f.path === "health.timeout") { const note = make("span", "field-hint"); wrap.append(note); probeTimeoutUI[f.path] = { input: $("setting-" + f.path.replaceAll(".", "-")), note, wrap }; }
+      const { wrap, input } = makeSettingField(f, data, target);
+      if (f.path === "health.timeout") { const note = make("span", "field-hint"); wrap.append(note); probeTimeoutUI[f.path] = { input, note, wrap }; }
+      else if (f.path === "health.probe.timeout") probeTimeoutUI[f.path] = { input, note: null, wrap };
     };
     for (const g of fieldList && fieldGroupOrder) {
       const list = sortInGroup(g, groups.get(g) || []); if (!list.length) continue;
@@ -6623,15 +6702,61 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     settingsSaveInflight = p;
     return p.finally(() => { if (settingsSaveInflight === p) settingsSaveInflight = null; });
   }
+  function validNonNegGoDuration(v) {
+    const s = String(v ?? "").trim();
+    if (!s || s.startsWith("-")) return false;
+    return s === "0" || /^(?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|s|m|h))+$/.test(s);
+  }
+  function validateSettingsPatch(patch, savedPaths) {
+    const posInt = new Set(["buffer.max_request_bytes", "buffer.spill_threshold", "buffer.global_max_concurrent"]);
+    for (const p of savedPaths) {
+      if (posInt.has(p)) { const n = Number(atPath(patch, p)); if (!Number.isInteger(n) || n <= 0) return { msg: "容量、并发数与阈值必须是大于 0 的整数", path: p }; }
+    }
+    if (savedPaths.includes("http.max_idle_conns_per_host")) {
+      const n = Number(atPath(patch, "http.max_idle_conns_per_host"));
+      if (!Number.isInteger(n) || n < 0) return { msg: "每主机空闲连接上限必须是不小于 0 的整数", path: "http.max_idle_conns_per_host" };
+    }
+    if (savedPaths.includes("buffer.read_idle_timeout") && !validNonNegGoDuration(atPath(patch, "buffer.read_idle_timeout"))) {
+      return { msg: "读取请求体超时必须是非负时长（如 30s、2m；0s 表示默认）", path: "buffer.read_idle_timeout" };
+    }
+    for (const p of savedPaths) {
+      if (!/(timeout|interval|cooldown|backoff|keep_alive|reconnect_after_idle|warn_after)$/.test(p)) continue;
+      const raw = String(atPath(patch, p) ?? "").trim();
+      if (!raw || !validNonNegGoDuration(raw)) return { msg: "时长需为非负时长且不能为空（如 2s、500ms、0s）", path: p };
+    }
+    if (savedPaths.includes("buffer.max_request_bytes") || savedPaths.includes("buffer.spill_threshold")) {
+      const eff = p => patch.buffer && Object.prototype.hasOwnProperty.call(patch.buffer, p.split(".")[1]) ? atPath(patch, p) : atPath(settingsData.settings, p);
+      const mx = Number(eff("buffer.max_request_bytes")), sp = Number(eff("buffer.spill_threshold"));
+      if (Number.isFinite(mx) && Number.isFinite(sp) && sp > mx) return { msg: "落盘阈值不能大于最大请求体大小", path: "buffer.spill_threshold" };
+    }
+    return null;
+  }
   async function doSettingsSubmit(openingState, targetSection) {
     syncSectionDraftFromDOM(targetSection);
-    const patch = {}, savedPaths = [];
+    $("settingsError").hidden = true;
+    const patch = {}, savedPaths = [], fieldMeta = path => (settingsData?.fields || []).find(f => f.path === path);
     sectionPaths(targetSection).forEach(path => {
       if (!settingsSectionDrafts.has(path)) return;
-      const rec = openingState.inputs.get(path), raw = settingsSectionDrafts.get(path);
+      const rec = openingState.inputs.get(path), meta = fieldMeta(path);
+      if (rec?.readOnly || rec?.input?.disabled || isReadOnlySetting(meta || path)) return;
+      const raw = settingsSectionDrafts.get(path);
       putPath(patch, path, wireDraftValue(path, rec, raw)); savedPaths.push(path);
     });
+    if (targetSection === "logs" && (savedPaths.includes("buffer.max_request_bytes") || savedPaths.includes("buffer.spill_threshold"))) {
+      ["buffer.max_request_bytes", "buffer.spill_threshold"].forEach(p => {
+        if (savedPaths.includes(p)) return;
+        const meta = fieldMeta(p), rec = openingState.inputs.get(p);
+        if (!meta || isReadOnlySetting(meta) || !rec || rec.readOnly || rec.input.disabled) return;
+        putPath(patch, p, wireDraftValue(p, rec, rawInputValue(rec.input))); savedPaths.push(p);
+      });
+    }
     if (!savedPaths.length) { $("settingsResult").dataset.savedMsg = ""; $("settingsResult").textContent = "本区没有未保存的修改"; return; }
+    const invalid = validateSettingsPatch(patch, savedPaths);
+    if (invalid) {
+      $("settingsError").textContent = invalid.msg; $("settingsError").hidden = false;
+      openingState.inputs.get(invalid.path)?.input?.focus?.();
+      return;
+    }
 
     const ticket = sectionTicket(targetSection);
     if (!ticket) {
@@ -6658,7 +6783,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         putPath(settingsData.settings, path, wire);
         const rec = openingState.inputs.get(path);
         if (rec) {
-          const normSaved = rec.input.type === "checkbox" ? !!wire : rec.nullableBool ? (wire ? "true" : "false") : String(wire ?? "");
+          const normSaved = rec.input.type === "checkbox" ? !!wire : rec.nullableBool ? (wire == null ? "" : wire === true || wire === "true" ? "true" : "false") : String(wire ?? "");
           rec.serverInitial = normSaved; rec.initial = normSaved;
           if (rec.effect === "restart") { const pending = Array.isArray(result?.pending_restart) && result.pending_restart.includes(path); rec.hint.textContent = pending ? "待重启" : "需重启"; rec.hint.className = "effect " + (pending ? "saved" : "restart"); rec.hint.title = pending ? "已保存，重启后台后生效。" : SETTING_EFFECTS.restart[1]; }
         }

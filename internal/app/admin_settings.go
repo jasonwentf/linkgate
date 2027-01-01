@@ -8,9 +8,10 @@ import (
 	"sort"
 )
 
-// This schema is deliberately a writable subset, not Config. Startup resources
-// cannot sneak into PUT; nested keys reuse the CRUD byte-exact schema decoder.
+// Settings exposes the global configuration that the panel can present. A few
+// values remain read-only in the structured endpoint (see settingsReadOnly).
 type Settings struct {
+	Version int            `json:"version"`
 	Log     SettingsLog    `json:"log"`
 	DataDir string         `json:"data_dir"`
 	Admin   SettingsAdmin  `json:"admin"`
@@ -22,6 +23,7 @@ type Settings struct {
 type SettingsAdmin struct {
 	Listen    string `json:"listen"`
 	TokenFile string `json:"token_file"`
+	Disabled  bool   `json:"disabled"`
 }
 type SettingsLog struct {
 	File         string `json:"file"`
@@ -32,47 +34,104 @@ type SettingsLog struct {
 	Level        string `json:"level"`
 }
 type SettingsBuffer struct {
-	MaxConcurrent int `json:"max_concurrent"`
+	MaxRequestBytes     int64    `json:"max_request_bytes"`
+	SpillThreshold      int64    `json:"spill_threshold"`
+	MaxConcurrent       int      `json:"max_concurrent"`
+	GlobalMaxConcurrent int      `json:"global_max_concurrent"`
+	TempDir             string   `json:"temp_dir"`
+	ReadIdleTimeout     Duration `json:"read_idle_timeout"`
 }
-type SettingsHTTP struct {
-	ConnectTimeout          Duration `json:"connect_timeout"`
-	TLSHandshakeTimeout     Duration `json:"tls_handshake_timeout"`
-	ResponseHeaderTimeout   Duration `json:"response_header_timeout"`
-	StreamIdleTimeout       Duration `json:"stream_idle_timeout"`
-	UploadIdleTimeout       Duration `json:"upload_idle_timeout"`
-	IdleConnTimeout         Duration `json:"idle_conn_timeout"`
-	ReconnectAfterIdle      Duration `json:"reconnect_after_idle"`
-	KeepAlive               Duration `json:"keep_alive"`
-	ResponseHeaderWarnAfter Duration `json:"response_header_warn_after"`
-}
+
+type SettingsHTTP HTTPConfig
 
 var settingsSchema = buildSchema(reflect.TypeOf(Settings{}))
 var uiSchema = buildSchema(reflect.TypeOf(UIConfig{}))
 
 func settingsOf(cfg *Config) Settings {
-	h := cfg.HTTP
-	return Settings{Log: SettingsLog{RingSize: cfg.Log.RingSize, Level: cfg.Log.Level, File: cfg.Log.File, Format: cfg.Log.Format, MaxSizeBytes: cfg.Log.MaxSizeBytes, MaxBackups: cfg.Log.MaxBackups}, DataDir: cfg.DataDir, Admin: SettingsAdmin{cfg.Admin.Listen, cfg.Admin.TokenFile}, Health: cfg.Health, Retry: cfg.Retry, Buffer: SettingsBuffer{cfg.Buffer.MaxConcurrent}, HTTP: SettingsHTTP{h.ConnectTimeout, h.TLSHandshakeTimeout, h.ResponseHeaderTimeout, h.StreamIdleTimeout, h.UploadIdleTimeout, h.IdleConnTimeout, h.ReconnectAfterIdle, h.KeepAlive, h.ResponseHeaderWarnAfter}}
+	return Settings{
+		Version: cfg.Version,
+		Log: SettingsLog{
+			RingSize: cfg.Log.RingSize, Level: cfg.Log.Level, File: cfg.Log.File,
+			Format: cfg.Log.Format, MaxSizeBytes: cfg.Log.MaxSizeBytes, MaxBackups: cfg.Log.MaxBackups,
+		},
+		DataDir: cfg.DataDir,
+		Admin:   SettingsAdmin{Listen: cfg.Admin.Listen, TokenFile: cfg.Admin.TokenFile, Disabled: cfg.Admin.Disabled},
+		Health:  cfg.Health,
+		Retry:   cfg.Retry,
+		Buffer:  SettingsBuffer(cfg.Buffer),
+		HTTP:    SettingsHTTP(cfg.HTTP),
+	}
 }
 
-// Settings objects patch recursively; arrays/scalars replace. Null is rejected
-// rather than silently clearing a required scalar or bypassing numeric validation.
-func rejectNull(fields map[string]json.RawMessage) error {
-	for _, raw := range fields {
-		if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-			return &APIError{400, "设置不接受 null；请填写明确的值"}
+func settingsReadOnly(path string) bool {
+	switch path {
+	case "version", "admin.disabled", "buffer.temp_dir":
+		return true
+	}
+	return false
+}
+
+// Newly exposed writes require a baseline. Old clients retain the optional
+// If-Match contract for the fields that were writable before.
+func settingsRequireRevision(path string) bool {
+	switch path {
+	case "buffer.max_request_bytes", "buffer.spill_threshold", "buffer.global_max_concurrent", "buffer.read_idle_timeout", "http.max_idle_conns_per_host", "http.disable_compression":
+		return true
+	}
+	return false
+}
+
+func walkPatchFields(fields map[string]json.RawMessage, prefix string, visit func(string, []byte) error) error {
+	for key, raw := range fields {
+		path := joinFieldPath(prefix, key)
+		value := bytes.TrimSpace(raw)
+		if err := visit(path, value); err != nil {
+			return err
 		}
-		if len(bytes.TrimSpace(raw)) > 0 && bytes.TrimSpace(raw)[0] == '{' {
-			obj, err := decodeObjectStrict(raw)
+		if len(value) > 0 && value[0] == '{' {
+			obj, err := decodeObjectStrict(value)
 			if err != nil {
 				return err
 			}
-			if err := rejectNull(obj); err != nil {
+			if err := walkPatchFields(obj, path, visit); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
 }
+
+func rejectNullValue(value []byte) error {
+	if bytes.Equal(value, []byte("null")) {
+		return &APIError{400, "设置不接受 null；请填写明确的值"}
+	}
+	return nil
+}
+
+func rejectNull(fields map[string]json.RawMessage) error {
+	return walkPatchFields(fields, "", func(_ string, value []byte) error { return rejectNullValue(value) })
+}
+
+func checkSettingsPatch(fields map[string]json.RawMessage) (bool, error) {
+	requireRevision := false
+	err := walkPatchFields(fields, "", func(path string, value []byte) error {
+		if settingsReadOnly(path) {
+			return &APIError{400, path + " 为只读设置；不可通过此接口修改"}
+		}
+		if settingsRequireRevision(path) {
+			requireRevision = true
+		}
+		if path == "health.probe.suppress_on_recent_success" && bytes.Equal(value, []byte("null")) {
+			requireRevision = true
+			return nil
+		}
+		return rejectNullValue(value)
+	})
+	return requireRevision, err
+}
+
+// Settings objects patch recursively; arrays/scalars replace. Null is allowed
+// only for the explicitly inheritable probe flag checked by checkSettingsPatch.
 func mergePatch(old any, fields map[string]json.RawMessage, dst any) error {
 	b, err := json.Marshal(old)
 	if err != nil {
@@ -111,8 +170,9 @@ func mergePatch(old any, fields map[string]json.RawMessage, dst any) error {
 }
 
 type SettingField struct {
-	Path   string `json:"path"`
-	Effect string `json:"effect"`
+	Path     string `json:"path"`
+	Effect   string `json:"effect"`
+	ReadOnly bool   `json:"read_only,omitempty"`
 }
 
 func settingFields(node *schemaNode, prefix string) []SettingField {
@@ -130,7 +190,7 @@ func settingFields(node *schemaNode, prefix string) []SettingField {
 			case "log.file", "log.format", "log.max_size_bytes", "log.max_backups", "data_dir", "admin.listen", "admin.token_file":
 				effect = "restart"
 			}
-			out = append(out, SettingField{path, effect})
+			out = append(out, SettingField{Path: path, Effect: effect, ReadOnly: settingsReadOnly(path)})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
@@ -159,12 +219,13 @@ func (a *AdminServer) handleSettings(w http.ResponseWriter, r *http.Request) {
 		var input Settings
 		var result settingsCommitResult
 		fields, err := decodeFields(r, settingsSchema, &input)
+		requireRevision := false
 		if err == nil {
-			err = rejectNull(fields)
+			requireRevision, err = checkSettingsPatch(fields)
 		}
 		if err == nil {
 			var revision string
-			revision, err = configIfMatch(r, false)
+			revision, err = configIfMatch(r, requireRevision)
 			if err != nil {
 				a.mutationResult(w, r.Method, err)
 				return
@@ -177,15 +238,19 @@ func (a *AdminServer) handleSettings(w http.ResponseWriter, r *http.Request) {
 				if next.Log.RingSize < 1 || next.Log.RingSize > 100000 || next.Buffer.MaxConcurrent < 1 || next.Retry.MaxAttempts < 1 || next.Health.FailThreshold < 1 || next.Health.RecoverThreshold < 1 {
 					return &APIError{400, "容量、并发数、尝试次数与健康阈值必须大于 0；ring_size 上限 100000"}
 				}
+				if next.Buffer.MaxRequestBytes <= 0 || next.Buffer.SpillThreshold <= 0 || next.Buffer.GlobalMaxConcurrent <= 0 {
+					return &APIError{400, "buffer.max_request_bytes、spill_threshold、global_max_concurrent 必须大于 0"}
+				}
+				if next.HTTP.MaxIdleConnsPerHost < 0 {
+					return &APIError{400, "http.max_idle_conns_per_host 不能为负"}
+				}
 				cfg.Log.File, cfg.Log.Format, cfg.Log.MaxSizeBytes, cfg.Log.MaxBackups = next.Log.File, next.Log.Format, next.Log.MaxSizeBytes, next.Log.MaxBackups
 				cfg.DataDir = next.DataDir
 				cfg.Admin.Listen, cfg.Admin.TokenFile = next.Admin.Listen, next.Admin.TokenFile
-				cfg.Log.RingSize, cfg.Log.Level, cfg.Buffer.MaxConcurrent = next.Log.RingSize, next.Log.Level, next.Buffer.MaxConcurrent
+				cfg.Log.RingSize, cfg.Log.Level = next.Log.RingSize, next.Log.Level
+				cfg.Buffer = BufferConfig(next.Buffer)
 				cfg.Health, cfg.Retry = next.Health, next.Retry
-				h := next.HTTP
-				cfg.HTTP.ConnectTimeout, cfg.HTTP.TLSHandshakeTimeout, cfg.HTTP.ResponseHeaderTimeout = h.ConnectTimeout, h.TLSHandshakeTimeout, h.ResponseHeaderTimeout
-				cfg.HTTP.StreamIdleTimeout, cfg.HTTP.UploadIdleTimeout, cfg.HTTP.IdleConnTimeout = h.StreamIdleTimeout, h.UploadIdleTimeout, h.IdleConnTimeout
-				cfg.HTTP.ReconnectAfterIdle, cfg.HTTP.KeepAlive, cfg.HTTP.ResponseHeaderWarnAfter = h.ReconnectAfterIdle, h.KeepAlive, h.ResponseHeaderWarnAfter
+				cfg.HTTP = HTTPConfig(next.HTTP)
 				return nil
 			})
 		}

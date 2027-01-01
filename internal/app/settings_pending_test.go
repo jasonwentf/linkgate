@@ -62,9 +62,11 @@ func TestSettingsPendingRestartPersistsWithoutApplyingAndSurvivesCRUD(t *testing
 	if st.Settings.Admin.Listen != newAdmin || st.Active.Admin.Listen != cfg.Admin.Listen || len(st.Pending) != 7 {
 		t.Fatalf("%+v", st)
 	}
-	active := settingsOf(m.cfg)
-	b, _ := json.Marshal(active)
-	expectCode(t, adminRequest(a, "PUT", "/__linkgate/v1/settings", string(b)), 200)
+	// Restore the staged fields through the legacy wire contract. The GET
+	// representation now also contains paths that are deliberately read-only.
+	active := st.Active
+	body = fmt.Sprintf(`{"data_dir":%q,"admin":{"listen":%q,"token_file":%q},"log":{"file":%q,"format":%q,"max_backups":%d,"max_size_bytes":%d}}`, active.DataDir, active.Admin.Listen, active.Admin.TokenFile, active.Log.File, active.Log.Format, active.Log.MaxBackups, active.Log.MaxSizeBytes)
+	expectCode(t, adminRequest(a, "PUT", "/__linkgate/v1/settings", body), 200)
 	if len(m.PendingRestart()) != 0 {
 		t.Fatal("pending not cleared after restoring active")
 	}
