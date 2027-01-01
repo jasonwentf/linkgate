@@ -24,6 +24,8 @@ internal/ui           内嵌单页面板（原生 JS，无框架）
 
 托盘是可选壳：内核单独跑在服务器上也能用（面板用浏览器打开）。
 
+macOS 安装包内的托盘在 App 位于 `/Applications` 或 `~/Applications`（排除 `/Volumes` 与 App Translocation）时进入安装包运行模式（`runInstalledTray`）：用 `systray.RunWithExternalLoop` 配合 Cocoa 主线程（`LSUIElement=true`），由 `LinkgateAppDelegate` 接管 `kAEOpenApplication` 与 `kAEReopenApplication` AppleEvent。只有发送方验证为 Finder（或发送方为 LaunchServices 且事件原始地址为 Finder）、且非登录项/登录服务项/状态恢复等后台事件时才投递打开面板意图。`installedPanelRequest`（`cmd/linkgate-tray/installed_panel.go`）在托盘循环内合并并发触发并在 10 秒期限内核实后台归属与管理目标（URL 不含 token），随后用 `/usr/bin/open` 交给系统默认浏览器（普通浏览器页面，不走 Chromium app 窗口）；核实不到可信连接、后台更新/恢复中或默认浏览器打开失败时各只弹一次 `NSAlert` 引导用户去菜单栏处理。登录项、后台启动或 `open -g` 不保证触发这一行为；菜单栏「打开面板」等原有菜单保持不变。DMG 窗口布局由 `deploy/macos/dmg/layout.json` 定义（窗口 660×420，图标 128px，`Linkgate.app` 在左 `[168,192]`，`Applications` 在右 `[492,192]`），背景图提示从左往右拖拽复制；构建时 `deploy/macos/dmg-layout.py` 直接写入 `.DS_Store`（`hdiutil makehybrid` 全程不挂载镜像、不与 Finder 交互），产出 UDZO 后做字节往返核对。拖入「应用程序」只是复制 App，不会启动它。
+
 ## 3. 一次请求的生命周期
 
 ```
@@ -208,7 +210,11 @@ Go 的 `http.Transport` 对复用的空闲连接还有一条内置重试：仅�
 
 见 [configs/linkgate.example.yaml](../configs/linkgate.example.yaml)。真实地址只写在用户自己的 `~/.linkgate/config.yaml`，不进仓库、不进示例。
 
-优先级用整数表示，越小越优先；同优先级保持书写顺序。线路 `enabled`（布尔指针，省略为 true）是配置启用开关；运行时临时暂停不写回该字段，通过 `configured_enabled` 与 `enabled` 区分返回。线路可单独设置 `host`、`headers`（CF Access 的 Service Token 放这里）、`tls_insecure_skip_verify`、`failure_statuses`（`null`/省略 = 跟随通道默认，`[]` = 显式关闭）、`probe.timeout` / `probe.suppress_on_recent_success`、独立的建连/响应头超时。`ui.service_order` 与 `ui.sort_mode` 保存共享服务顺序；面板「配置顺序 / 最近调用 / 请求量」查看排序本身只存浏览器 `localStorage`，不写 `ui` 配置。
+优先级用整数表示，越小越优先；同优先级保持书写顺序。线路 `enabled`（布尔指针，省略为 true）是配置启用开关；运行时临时暂停不写回该字段，通过 `configured_enabled` 与 `enabled` 区分返回。线路可单独设置 `host`、`headers`（CF Access 的 Service Token 放这里）、`tls_insecure_skip_verify`、`failure_statuses`（`null`/省略 = 跟随通道默认，`[]` = 显式关闭）、`probe.timeout` / `probe.suppress_on_recent_success`、独立的建连/响应头超时。`ui.service_order` 与 `ui.sort_mode` 保存共享服务顺序；面板「配置顺序 / 最近调用 / 请求量」查看排序本身只存浏览器 `localStorage`，不写 `ui` 配置。顶栏语言/主题快捷与「布局与外观」的主题、界面语言、概览风格、强调色同样只存 `localStorage`（`linkgate.theme`、`linkgate.lang`、`linkgate.overviewLayout`、`linkgate.accent`），不发 `PUT /settings`、不写 `config.yaml`、不触发重载。面板顶栏语言/主题按钮与「布局与外观」下拉双向同步；切换语言不改动用户数据文本或草稿。
+
+面板顶栏「从磁盘应用配置」与首屏选项分开：零服务首屏的「填写原服务地址」「只创建本地入口」「从迁移文件导入」分别对应主备快速建组、只建本地端口与导入既有迁移文件；磁盘重载只由「从磁盘应用配置」确认框触发一次 `POST /__linkgate/v1/reload`（把磁盘 `config.yaml` 应用到运行态，不是导入迁移文件，也不是刷新面板页面）。有未保存 YAML 草稿时重载成功后草稿文本仍保留并提示基于旧版本。重载成功提示不会被随后的断线恢复轮询清掉。
+
+面板 2 秒轮询区分连接故障与本地渲染故障。只有 `GET /status` 的网络错误或 HTTP 非 2xx 进入 `connectionFailure`：401 给固定令牌指引，其他 HTTP 状态只显示状态码（如 `内核返回 HTTP 503（每 2 秒重试）`）而不回显后端 `error` 正文，网络失败显示浏览器 fetch 错误摘要，三者都保持 2 秒重试并在恢复后清除自己的提示。`/status` 成功后的渲染步骤异常进入 `safeRender`/`reportRenderFailure`：状态栏保持「面板已连接后台」，只显示固定文案「面板界面渲染异常（后台已连接，每 2 秒自动重试恢复）」，异常原文不进通知或 `console.error`（防泄露地址/凭据/配置），不抛未处理拒绝，也不写表单、设置或 YAML 草稿；下一次完整渲染成功自动清除。断线提示与渲染提示各自记录所有权文本，只在当前通知仍为自己所设时才清空，因此不会误清「已从磁盘应用配置」或复制失败等后续操作反馈；真断线提示也不会被渲染提示覆盖。具体写操作（如 `POST /reload`）仍在各自弹窗内显示真实后端错误，不走状态轮询的脱敏简写。
 
 ### 路径拼接模式（`path_mode`）
 
@@ -305,3 +311,6 @@ JSON 沿用 `buildSchema` / `decodeObjectStrict` 的严格嵌套键校验，未�
 - 布局与二级设置回归：`node internal/ui/layout_settings_test.mjs`——复用 `flow-regression.mjs` 导出的 `bootPanel` 等测具（默认读 `internal/ui/assets/index.html`，可用环境变量 `LINKGATE_INDEX_FILE` 指定待测 HTML），验证默认列表/可选卡片概览、同一分栏详情及跨视图桑基跳转联动、二级设置分区导航/分区草稿/版本守卫与保存、手动测试启用/停用说明与面板后台连接文案、轮询下焦点保持。脚本只读不写文件、不发网络请求。
 - 服务迁移回归（迁移测试入口）：`node internal/ui/transfer_ui_test.cjs`——离线验证按服务导出（模板/本人模式与保留项开关）、迁移预览与补录、二次确认与版本守卫（412/409 不自动重试、保选择）、阻断项跳过与导出下载保护。同样只使用 Node 内置模块与 DOM 测具执行内嵌脚本，不启动后端、不开浏览器。
 - 首用与安全交互回归：`node internal/ui/panel_frontend_test.cjs`——覆盖主备一次创建、「只创建本地入口」、示例路径手动切换对照（不自动改写）、端口与防自指限制及既有安全契约。配套 `scripts/panel-safety-smoke.py` 需显式传 `--binary <新编译内核路径>` 才会在本机临时目录与回环端口运行，不属于纯 Node 无后端组。
+- 概览往返与连接/渲染分离守卫：`node internal/ui/overview_connectivity_test.mjs`——复用同一 `bootPanel` 测具（支持 `LINKGATE_INDEX_FILE`），验证 DOM `insertBefore` 非子节点参照抛 `NotFoundError`、零服务空态经真实弹窗新建主备后详情↔概览反复往返、0 线路本地入口与卡片缺统计容错、Safari 无 `Array.prototype.at` 兼容、真实断网/401/HTTP 503 不隐藏且 2 秒重试恢复、渲染异常与真断线并发时正确区分、异常原文与后端 `error` 正文不进提示或控制台、重载成功与后续操作提示所有权、YAML 脏草稿保留及自动恢复。纯离线 Node。
+- 中英双语与主题守卫：`node internal/ui/i18n_test.mjs`——验证顶栏语言/主题按钮与设置下拉同步、只写 `linkgate.lang`/`linkgate.theme` 等本地偏好、用户数据（服务名/URL/备注/请求头/YAML）不被翻译、弹窗与表单/设置/YAML 草稿及 `If-Match` 基线跨语言保持、磁盘重载确认区分文案、中英文下渲染/HTTP 通知脱敏与提示所有权、无逐轮询节点重写。纯离线 Node。
+- macOS DMG Finder 布局记录测试：`python3 -I deploy/macos/test-dmg-layout.py`——纯 Python 标准库 `unittest`（隔离模式 `-I`），校验 `deploy/macos/dmg/layout.json` 几何约束（左 `Linkgate.app`、右 `Applications`、不裁切不重叠）、`.DS_Store` 单叶 B-tree 与别名记录确定性与回读、错误位置拒绝；CoreFoundation 别名转书签原生校验仅在 macOS 运行，其他平台自动跳过。不挂载 DMG、不开 Finder、不访问网络。

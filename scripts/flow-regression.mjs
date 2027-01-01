@@ -299,9 +299,11 @@ class Element {
   replaceChildren(...items) { this._clearChildren(); this.append(...items); }
   insertBefore(node, ref) {
     if (ref == null) { this._appendOne(node); return node; }
-    const idx = this.childNodes.indexOf(ref); if (idx < 0) { this._appendOne(node); return node; }
+    if (this.childNodes.indexOf(ref) < 0) { const err = new Error("The object can not be found here."); err.name = "NotFoundError"; throw err; }
+    if (node === ref) return node;
     if (node.nodeType === 11) { for (const c of [...node.childNodes]) this.insertBefore(c, ref); return node; }
     if (node.parentNode) node.parentNode.removeChild(node);
+    const idx = this.childNodes.indexOf(ref);
     node.parentNode = this; this.childNodes.splice(idx, 0, node); return node;
   }
   removeChild(node) {

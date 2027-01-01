@@ -16,6 +16,16 @@ linkgate_macos_version "$VERSION"
 for tool in lipo vtool sips iconutil codesign ditto; do
   command -v "$tool" >/dev/null || { printf 'Required macOS tool missing: %s\n' "$tool" >&2; exit 1; }
 done
+MAC_APP_ICON="$ROOT/deploy/macos/app-icon-1024.png"
+if [ ! -f "$MAC_APP_ICON" ] || [ -L "$MAC_APP_ICON" ]; then
+  printf 'Missing macOS app icon source: %s\n' "$MAC_APP_ICON" >&2
+  exit 1
+fi
+ICON_SIZE="$(sips -g pixelWidth -g pixelHeight "$MAC_APP_ICON" | awk '/pixelWidth:/{w=$2} /pixelHeight:/{h=$2} END{print w"x"h}')"
+if [ "$ICON_SIZE" != "1024x1024" ]; then
+  printf 'macOS app icon source must be 1024x1024, got %s: %s\n' "$ICON_SIZE" "$MAC_APP_ICON" >&2
+  exit 1
+fi
 mkdir -p "$OUTPUT_DIR"
 OUTPUT_DIR="$(cd "$OUTPUT_DIR" && pwd)"
 APP="$OUTPUT_DIR/Linkgate.app"
@@ -85,9 +95,9 @@ fi
 ICONSET="$WORK/AppIcon.iconset"
 mkdir "$ICONSET"
 for size in 16 32 128 256 512; do
-  sips -z "$size" "$size" "$ROOT/cmd/linkgate-tray/icons/logo.png" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+  sips -z "$size" "$size" "$MAC_APP_ICON" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
   double=$((size * 2))
-  sips -z "$double" "$double" "$ROOT/cmd/linkgate-tray/icons/logo.png" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+  sips -z "$double" "$double" "$MAC_APP_ICON" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$STAGED_APP/Contents/Resources/AppIcon.icns"
 

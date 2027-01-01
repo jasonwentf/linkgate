@@ -1000,6 +1000,14 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   .flow-scroll { scrollbar-width: thin; }
 }
 
+
+.toolbar > #reload { margin-right: 0; }
+.toolbar-prefs { display: flex; align-items: center; gap: 4px; flex: none; margin-left: 2px; margin-right: -6px; }
+.toolbar-prefs .lang-toggle { min-height: 30px; min-width: 32px; padding: 3px 7px; font-size: 12px; font-weight: 600; }
+.toolbar-prefs .theme-toggle { min-width: 30px; min-height: 30px; }
+.entry-choices { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 4px 22px; }
+.entry-choice { display: flex; flex-direction: column; align-items: center; max-width: 230px; }
+.entry-choice-hint { max-width: 230px; text-align: center; line-height: 1.4; margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -1014,7 +1022,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   </aside>
   <main class="workspace">
     <nav class="topnav" id="topnav" aria-label="窄窗快捷导航"><button class="topnav-item" id="topnavOverview" type="button">概览</button><span id="topnavServices" style="display:contents"></span><button class="topnav-item" id="topnavSettings" type="button">设置</button></nav>
-    <div class="toolbar"><button class="icon quiet sidebar-toggle" id="expandSidebar" aria-label="展开服务导航" title="展开服务导航"></button><div class="breadcrumb"><span>Linkgate</span><span aria-hidden="true">/</span><span id="breadcrumb">概览</span></div><span class="spacer"></span><span id="reloadResult" class="result" role="status"></span><button class="quiet" id="openYaml" type="button" title="直接编辑整份配置文件（YAML）">编辑 YAML</button><button class="quiet" id="reload" type="button" title="读取磁盘上的配置文件并应用到运行中服务（不是刷新面板数据）">从磁盘应用配置</button></div>
+    <div class="toolbar"><button class="icon quiet sidebar-toggle" id="expandSidebar" aria-label="展开服务导航" title="展开服务导航"></button><div class="breadcrumb"><span>Linkgate</span><span aria-hidden="true">/</span><span id="breadcrumb">概览</span></div><span class="spacer"></span><span id="reloadResult" class="result" role="status"></span><button class="quiet" id="openYaml" type="button" title="直接编辑整份配置文件（YAML）">编辑 YAML</button><button class="quiet" id="reload" type="button" title="应用磁盘上的 config.yaml 到运行中的服务（不是导入迁移文件，也不是刷新面板；改文本配置请用「编辑 YAML」）">从磁盘应用配置</button><div class="toolbar-prefs" id="toolbarPrefs" role="group" aria-label="语言与主题"><button type="button" class="quiet lang-toggle" id="langToggle" aria-label="切换中英文界面语言" title="切换中英文界面语言">EN</button><button type="button" class="icon quiet theme-toggle" id="themeToggle" aria-label="切换到深色主题" title="切换到深色主题"></button></div></div>
     <div class="content">
       <div class="notice" id="notice" role="status" hidden></div>
       <div class="dashboard-summary" id="stagedOrderBar" hidden><span id="stagedOrderText">有未保存的服务顺序调整（仅本窗口预览）</span><button id="stagedOrderSave" class="primary small" type="button">保存服务顺序</button><button id="stagedOrderCancel" class="quiet small" type="button">放弃调整</button></div>
@@ -1081,11 +1089,1944 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   if (token) history.replaceState(null, "", location.pathname + location.search);
   const $ = id => document.getElementById(id);
   const eventText = { start: "启动", request: "请求", failover: "换线路", health: "健康", probe: "测试", config: "配置" };
-  const icons = { network: "M3 4h7v6H3z M14 14h7v6h-7z M6.5 10v7H14 M10 7h7.5v7", server: "M4 3h16v7H4z M4 14h16v7H4z M7 6.5h.01 M7 17.5h.01", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13 M16 16l5 5", sidebar: "M3 4h18v16H3z M9 4v16", edit: "M15 4l5 5 M4 20l5-1L21 7l-5-5L4 14z", trash: "M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7", close: "M6 6l12 12 M18 6L6 18", up: "M6 14l6-6 6 6", down: "M6 10l6 6 6-6", copy: "M9 8h11v13H9z M15 8V3H4v13h5", settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z", dashboard: "M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z", plus: "M12 5v14 M5 12h14", maximize: "M6 12l6-6 6 6 M6 18l6-6 6 6", restore: "M6 6l6 6 6-6 M6 12l6 6 6-6", spin: "M21 12a9 9 0 1 1-3-6 M21 3v6h-6", pin: "M9 3h6 M10 3v6l-3 4h10l-3-4V3 M12 13v8" };
+  const icons = { network: "M3 4h7v6H3z M14 14h7v6h-7z M6.5 10v7H14 M10 7h7.5v7", server: "M4 3h16v7H4z M4 14h16v7H4z M7 6.5h.01 M7 17.5h.01", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13 M16 16l5 5", sidebar: "M3 4h18v16H3z M9 4v16", edit: "M15 4l5 5 M4 20l5-1L21 7l-5-5L4 14z", trash: "M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7", close: "M6 6l12 12 M18 6L6 18", up: "M6 14l6-6 6 6", down: "M6 10l6 6 6-6", copy: "M9 8h11v13H9z M15 8V3H4v13h5", settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z", dashboard: "M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z", plus: "M12 5v14 M5 12h14", maximize: "M6 12l6-6 6 6 M6 18l6-6 6 6", restore: "M6 6l6 6 6-6 M6 12l6 6 6-6", spin: "M21 12a9 9 0 1 1-3-6 M21 3v6h-6", pin: "M9 3h6 M10 3v6l-3 4h10l-3-4V3 M12 13v8", sun: "M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6l1.4 1.4 M17 17l1.4 1.4 M18.4 5.6L17 7 M7 17l-1.4 1.4 M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0", moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" };
   const preferences = { read(k, fallback) { try { return JSON.parse(localStorage.getItem("linkgate." + k)) ?? fallback; } catch (_) { return fallback; } }, write(k,v) { try { localStorage.setItem("linkgate." + k, JSON.stringify(v)); } catch (_) {} } };
   let panelSort = prefEnumLocal("sort", ["config", "recent", "volume"]), settingsView = false, settingsSection = "appearance";
   function prefEnumLocal(k, allowed) { try { const v = JSON.parse(localStorage.getItem("linkgate." + k)); return allowed.includes(v) ? v : allowed[0]; } catch (_) { return allowed[0]; } }
   let overviewLayout = prefEnumLocal("overviewLayout", ["list", "cards"]), orderAdjustMode = false;
+  // ---------- Panel language (中文 / English): frozen dictionary + anchored templates, DOM-write boundary ----------
+  // Maintained data-only tables above the runtime; lookup is prototype-less and frozen. Source strings stay
+  // Chinese inside JS logic so internal comparisons never depend on display language. Only DOM label writes
+  // are translated; service/route names, URLs, remarks, YAML, credentials and raw backend strings pass through.
+  const I18N_ZH_EN = Object.freeze(Object.assign(Object.create(null), {
+    // 零服务三入口各自按钮下方短句
+    "粘贴工具当前的地址，可同时添加备用线路": "Paste the URL your tool uses now; backup route optional",
+    "先建本机端口，稍后补线路": "Create local port first, add routes later",
+    "从 Linkgate 导出的 JSON 中选择服务，先预览": "Choose from a Linkgate-exported JSON; preview first",    // 1. 静态骨架、通用按钮与无障碍名称
+    "本地入口，多条线路。": "One local entry, multiple routes.",
+    "概览": "Overview",
+    "服务": "Services",
+    "添加服务": "Add service",
+    "设置": "Settings",
+    "编辑 YAML": "Edit YAML",
+    "从磁盘应用配置": "Apply config from disk",
+    "有未保存的服务顺序调整（仅本窗口预览）": "Unsaved service order changes (preview in this window only)",
+    "保存服务顺序": "Save service order",
+    "放弃调整": "Discard reorder",
+    "本服务事件": "Service events",
+    "重要": "Important",
+    "换线": "Failover",
+    "健康": "Health",
+    "请求": "Request",
+    "全部": "All",
+    "在全局事件中查看": "View in global events",
+    "全局事件": "Global events",
+    "运行状况": "Runtime",
+    "全部服务": "All services",
+    "跟随最新": "Follow latest",
+    "正在连接后台": "Connecting to backend",
+    "运行": "Uptime",
+    "展开全局面板": "Expand bottom panel",
+    "保存后用于新请求，并备份原配置；进行中的请求继续用原规则。名称在创建时确定。": "Applies to new requests after saving and backs up the old config; in-flight requests keep the previous rules. Names are fixed at creation.",
+    "取消": "Cancel",
+    "保存": "Save",
+    "接入服务": "Connect service",
+    "创建后，把生成的本机地址填回工具。": "After creating, paste the generated local URL back into your tool.",
+    "原服务地址": "Original service URL",
+    "粘贴工具里原来填写的地址，不是 Linkgate 生成的本机地址。": "Paste the URL your tool currently uses, not the local URL generated by Linkgate.",
+    "备用地址（可选）": "Backup URL (optional)",
+    "主线连不上时按顺序尝试。": "Tried in order when the primary route cannot connect.",
+    "服务名": "Service name",
+    "用于区分服务，创建后不可修改。": "Identifies this service; cannot be changed after creation.",
+    "本地监听端口": "Local listen port",
+    "换建议端口": "Suggest another port",
+    "仅此电脑可用。创建时会检查端口是否可用。": "Only reachable on this computer. Port availability is checked on creation.",
+    "更多设置": "More options",
+    "去掉路径前缀（可选）": "Strip path prefix (optional)",
+    "只裁完整路径段，例如填 /v1 不会裁到 /v10；不会自动去重或补路径。": "Only strips whole path segments, so /v1 does not strip /v10; never auto-deduplicates or adds paths.",
+    "只创建本地入口": "Create local entry only",
+    "先建本地端口，稍后逐条添加线路。": "Create only a local port first and add routes one by one later.",
+    "工具原来填的地址：": "Address in your tool:",
+    "创建后填回工具的地址：": "Local URL to paste back into your tool:",
+    "示例请求路径（可切换对照）": "Sample request path (switch to compare)",
+    "按示例将发往：": "Sent by sample to:",
+    "按示例备用线路将发往：": "Sent by sample on backup route to:",
+    "这里只是本地预览，不会向目标地址发请求；查询参数按工具实际请求原样带上。": "Local preview only; no requests are sent to the target URL. Query parameters are passed through as your tool sends them.",
+    "创建并生成本机地址": "Create and generate local URL",
+    "删除": "Delete",
+    "从磁盘应用配置？": "Apply config from disk?",
+    "另一窗口改过配置": "Another window changed the config",
+    "查看差异": "View differences",
+    "核对后重试本次操作": "Recheck and retry this operation",
+    "保留草稿": "Keep draft",
+    "跳过服务器证书验证？": "Skip server certificate verification?",
+    "连接仍然加密，但无法确认服务器身份，凭据和内容可能被截取或篡改。Linkgate 不再核实对端是不是真正的服务器。网络路径上的冒充者可以出示任意证书，读取或篡改这条线路上的请求头、凭据（API Key、Cookie 等）和请求与响应正文。探针成功也不能证明身份可信。": "The connection stays encrypted, but the server identity cannot be verified, so credentials and content could be intercepted or altered. Linkgate no longer checks whether the peer is the real server. An impostor on the network path could present any certificate and read or alter headers, credentials (API keys, cookies, etc.), and request/response bodies on this route. A passing probe does not prove identity.",
+    "仅供临时诊断，排查完请关闭。长期做法是修复服务端证书，或为私有 CA 配置 tls_ca_file、为别名连接配置 tls_server_name。": "For temporary diagnosis only; turn this off after troubleshooting. Long-term, fix the server certificate, or configure tls_ca_file for a private CA and tls_server_name for alias connections.",
+    "保持验证": "Keep verification",
+    "我了解风险，跳过验证": "I understand the risk, skip verification",
+    "放弃未保存的修改？": "Discard unsaved changes?",
+    "继续编辑": "Keep editing",
+    "放弃修改": "Discard changes",
+    "编辑配置 YAML": "Edit config YAML",
+    "与结构化编辑等价。保存前先校验，通过后立即应用；原配置保留在 .bak 中。": "Equivalent to structured editing. Validates before saving and applies immediately on success; the previous config is kept in .bak.",
+    "结构化编辑会重新排版 YAML，原注释保留在备份中。未改身份与目标的临时暂停会保留；改名、换目标或配置禁用按文件处理。": "Structured edits reformat YAML; original comments remain in the backup. Temporary pauses with unchanged identity and target are kept; renames, target changes, or config disabling follow the file.",
+    "重新读取": "Reload",
+    "关闭": "Close",
+    "校验并保存": "Validate and save",
+    "UA 规则": "UA rules",
+    "保存规则": "Save rules",
+    "服务导航": "Service navigation",
+    "收起服务导航": "Collapse service navigation",
+    "搜索服务": "Search services",
+    "选择服务": "Select service",
+    "窄窗快捷导航": "Quick navigation for narrow windows",
+    "展开服务导航": "Expand service navigation",
+    "直接编辑整份配置文件（YAML）": "Edit the entire config file (YAML) directly",
+    "读取磁盘上的配置文件并应用到运行中服务（不是刷新面板数据）": "Apply the config.yaml on disk to running services (not importing a migration file, not refreshing the panel; edit text with Edit YAML)",
+    "本服务事件类型": "Service event type filter",
+    "事件流": "Event stream",
+    "全局面板": "Bottom panel",
+    "全局面板页签": "Bottom panel tabs",
+    "全局事件服务": "Global event service",
+    "全局事件类型": "Global event type",
+    "搜索事件": "Search events",
+    "搜索全局事件": "Search global events",
+    "最大化全局面板": "Maximize bottom panel",
+    "关闭全局面板": "Close bottom panel",
+    "关闭全局面板（Esc）": "Close bottom panel (Esc)",
+    "全局事件流": "Global event stream",
+    "此状态只表示面板与后台的连接，不代表上游线路可用。": "This status only reflects the connection between panel and backend, not upstream route availability.",
+    "⌘J 切换全局面板": "⌘J toggles the bottom panel",
+    "关闭表单": "Close form",
+    "关闭接入服务表单": "Close connect-service form",
+    "可选：另一条备用地址": "Optional: another backup URL",
+    "例如 openai": "e.g. openai",
+    "留空不裁剪": "Leave blank to keep path",
+    "示例路径切换": "Sample path switch",
+    "关闭 YAML 编辑": "Close YAML editor",
+    "配置 YAML": "Config YAML",
+    "关闭 UA 规则": "Close UA rules",
+
+    // 2. 状态、探针与证书错误说明
+    "启动": "Start",
+    "换线路": "Route switch",
+    "测试": "Test",
+    "配置": "Config",
+    "蓝": "Blue",
+    "靛蓝": "Indigo",
+    "青蓝": "Teal",
+    "梅紫": "Plum",
+    "缺少配置版本条件，请升级内核": "Missing configuration version condition; please upgrade the kernel",
+    "配置已被其他窗口或外部修改": "Config was changed by another window or externally",
+    "可用": "Available",
+    "已降级": "Degraded",
+    "待测试": "Untested",
+    "已停用": "Disabled",
+    "同线路且目标未变时持续到恢复使用或后台重启；改名、换目标、配置禁用或重启后按配置处理": "Lasts until resumed or backend restart when route and target are unchanged; renames, target changes, config disabling, or restarts follow config",
+    "旧内核运行时状态：保存配置或重载可能恢复文件设置，重启后按配置": "Legacy kernel runtime state: saving config or reloading may restore file settings; restarts follow config",
+    "配置禁用": "Disabled in config",
+    "临时暂停": "Temporary pause",
+    "不可达": "Unreachable",
+    "正常": "Healthy",
+    "已连通": "Connected",
+    "刚刚": "just now",
+    "DNS 解析失败": "DNS lookup failed",
+    "DNS 解析超时": "DNS lookup timed out",
+    "已取消": "Canceled",
+    "连接被拒绝": "Connection refused",
+    "连接被中断": "Connection reset",
+    "主机不可达": "Host unreachable",
+    "网络不可达": "Network unreachable",
+    "网络地址无效": "Invalid network address",
+    "网络读写失败": "Network I/O failed",
+    "连接失败": "Connection failed",
+    "先核对本机时钟，再检查叶证书及中间证书的续期和部署。": "Check this computer's clock first, then check renewal and deployment of the leaf and intermediate certificates.",
+    "证书名称不匹配": "Certificate name mismatch",
+    "证书与此线路校验的名称不匹配。": "Certificate does not match the name verified for this route.",
+    "核对 URL 与证书的 SAN；只有确实经 IP 或别名连接已知服务时，才在高级配置里设置预期的 tls_server_name。修改 Host 覆盖不能修复 TLS。": "Check the URL and certificate SANs; only set tls_server_name in advanced settings when connecting to a known service by IP or alias. Changing the Host override does not fix TLS.",
+    "证书已过期": "Certificate expired",
+    "证书已过期。": "The certificate has expired.",
+    "证书尚未生效": "Certificate not yet valid",
+    "证书尚未生效。": "The certificate is not yet valid.",
+    "证书有效期错误": "Certificate validity error",
+    "证书链有效期错误。": "Certificate chain validity period is invalid.",
+    "证书链不受信任": "Certificate chain not trusted",
+    "无法建立到受信任机构的证书链。可能是私有 CA、自签证书，或服务端未发送中间证书。": "Cannot build a chain to a trusted authority. Possible causes: private CA, self-signed certificate, or missing intermediate certificate from the server.",
+    "私有服务：从可信渠道核实签发机构；公共证书：请服务端部署完整中间链。浏览器能打开，不代表 Linkgate 所用的信任库也能验证。": "Private service: verify the issuer through a trusted channel. Public certificate: ask the server operator to serve the full intermediate chain. Opening in a browser does not prove Linkgate's trust store can verify it.",
+    "自签证书不受信任": "Self-signed certificate untrusted",
+    "服务端出示自签叶证书，本机不信任。这只描述收到的证书，不代表对端身份已确认。": "The server presented a self-signed leaf certificate that this machine does not trust. This describes only the certificate received, not confirmed peer identity.",
+    "核实预期证书，优先更换为受信任且名称正确的证书。": "Verify the expected certificate; prefer replacing it with a trusted certificate with the correct name.",
+    "证书校验失败": "Certificate verification failed",
+    "服务器证书未通过校验。": "The server certificate failed verification.",
+    "核对 URL、tls_server_name 与服务端证书链。关闭证书校验会让这条线路失去身份保护，不应作为修复手段。": "Check the URL, tls_server_name, and server certificate chain. Turning off verification removes identity protection on this route and is not a fix.",
+    "超时": "Timeout",
+    "不可达：": "Unreachable: ",
+    "DNS、连接、TLS 或超时失败": "DNS, connection, TLS, or timeout failure",
+    "已连通，端点正常响应": "Connected; endpoint responded normally",
+    "已连通，但需要认证": "Connected, but authentication is required",
+    "已连通，但此路径不存在；可改探针路径": "Connected, but this path does not exist; try changing the probe path",
+    "已连通，但服务端返回错误": "Connected, but the server returned an error",
+    "已连通，但端点返回非预期响应": "Connected, but endpoint returned an unexpected response",
+    "（未满足配置的健康期望）": " (configured health expectation not met)",
+    "当前设置分区的修改尚未保存，离开后将放弃。": "Unsaved changes in this settings section will be discarded if you leave.",
+
+    // 3. 服务详情、线路卡片与探针条
+    "当前内核版本过旧，暂不支持安全调整服务顺序，请先升级后台。": "This kernel is too old to safely reorder services; please upgrade the backend first.",
+    "暂无可用线路": "No available route",
+    "未找到服务": "No matching service",
+    "暂无服务": "No services yet",
+    "正在调整共享服务顺序（调整后在此保存或放弃）": "Adjusting shared service order (save or discard here when done)",
+    "接入第一个服务": "Connect your first service",
+    "先填工具原来用的地址，再用生成的本机地址替换它。": "First enter the URL your tool uses now, then replace it with the generated local URL.",
+    "填写原服务地址": "Enter original service URL",
+    "从迁移文件导入": "Import from migration file",
+    "← 返回概览": "← Back to overview",
+    "切换服务": "Switch service",
+    "复制本地地址": "Copy local URL",
+    "已复制本地地址": "Local URL copied",
+    "复制失败：": "Copy failed: ",
+    "编辑服务": "Edit service",
+    "删除服务": "Delete service",
+    "+ 添加线路": "+ Add route",
+    "导出此服务": "Export this service",
+    "线路": "Routes",
+    "上面的线路优先尝试；上下箭头调整优先级（按 10、20、30… 重排）": "Routes above are tried first; up/down arrows adjust priority (reordered in steps of 10, 20, 30…)",
+    "子串": "Substring",
+    "完全相同": "Exact match",
+    "前缀": "Prefix",
+    "正则": "Regex",
+    "无 UA 规则": "No UA rules",
+    "\n点击查看规则": "\nClick to view rules",
+    "未配置 UA 规则：所有调用方按线路优先级选路。点击配置": "No UA rules configured: all callers follow route priority. Click to configure",
+    "编辑规则": "Edit rules",
+    "+ 添加规则": "+ Add rule",
+    "先添加线路，才能把调用方指定到线路": "Add a route first before assigning callers to a route",
+    "未配置": "Not configured",
+    "命中的调用方优先落到指定线路；指定线路不可用时仍按优先级换线，不会锁死。匹配不区分大小写（正则除外），UA 为调用方自报。": "Matching callers prefer the specified route; if that route is unavailable, Linkgate still fails over by priority and never locks onto it. Matching is case-insensitive (except regex); UA is self-reported by the caller.",
+    "所有调用方都按线路优先级选路。想让某个工具（如 codex、claude-code）优先走某条线路，就添加一条规则。": "All callers follow route priority. To make a tool (such as codex or claude-code) prefer a specific route, add a rule.",
+    "方式": "Match type",
+    "匹配 UA": "Match UA",
+    "→ 指定线路": "→ Preferred route",
+    "备注": "Note",
+    "启用线路：测试结果计入健康检查，可能影响后续选路。": "Enabled route: test results count toward health checks and may affect subsequent routing.",
+    "停用线路：测试仅供诊断，不更新线路健康。": "Disabled route: test is diagnostic only and does not update route health.",
+    "当前选中": "Active",
+    "未验证服务器身份": "Server identity not verified",
+    "此线路启用了 tls_insecure_skip_verify：连接仍加密，但不会验证服务器身份。这条线路上的请求头、凭据和正文可能被冒充服务器读取或篡改。仅用于临时诊断；探针成功不代表身份可信。": "This route has tls_insecure_skip_verify enabled: traffic stays encrypted, but server identity is not verified. Headers, credentials, and bodies on this route could be read or altered by an impostor. For temporary diagnosis only; a passing probe does not prove identity.",
+    "未验证服务器身份：": "Server identity not verified: ",
+    "探针延迟": "Probe latency",
+    "请求延迟": "Request latency",
+    "成功": "Succeeded",
+    "失败": "Failed",
+    "换出": "Failed over out",
+    "备用选中": "Selected as backup",
+    "仅影响运行时（临时暂停 / 恢复使用）": "Runtime only (temporary pause / resume)",
+    "编辑": "Edit",
+    "线路指定": "Route pinned",
+    "全局设置": "Global setting",
+    "CF 默认": "CF default",
+    "通道默认": "Channel default",
+    "来源未知": "Source unknown",
+    "此线路的 probe.timeout": "this route's probe.timeout",
+    "全局 health.probe.timeout（或非默认的旧 health.timeout）": "global health.probe.timeout (or non-default legacy health.timeout)",
+    "通道默认（CF 8s，其余 3s）": "channel default (CF 8s, others 3s)",
+    "内核未说明来源": "kernel did not report the source",
+    "时间未知": "time unknown",
+    "此后已恢复": "recovered since",
+    "已超过 30 分钟": "more than 30 minutes ago",
+    "（取自最近一次请求时间，可能晚于实际发生时间）": "(based on last request time, may be later than actual occurrence)",
+    "\n这条错误属于已结束或较早的故障期，不代表线路此刻不可用。": "\nThis error belongs to a past or earlier fault period and does not mean the route is currently unavailable.",
+    " 下一步：": " Next step: ",
+    "未标注": "unlabeled",
+    "通道类型：": "Channel type: ",
+    "配置中已禁用此线路：需通过「编辑启用设置」修改配置并保存后才会生效。": "This route is disabled in config; changes take effect only after using \"Edit enable setting\" and saving.",
+    "临时暂停中（不写配置文件）：": "Temporarily paused (not written to config file):",
+    "。「可用」不代表每次都成功，「已降级」仍可能作为兜底被选用；最近一次探针结果见卡片下方。": ". \"Available\" does not mean every request succeeds; \"Degraded\" routes can still serve as fallback. See below the card for the latest probe result.",
+    "测试中": "Testing",
+    " · 结果已过时，以卡片下方的最近探针为准": " · result is stale; use the latest probe below the card",
+    "更新中": "Updating",
+    "编辑启用设置": "Edit enable setting",
+    "恢复使用": "Resume",
+    "此线路在配置中已禁用，临时恢复无效；点击打开编辑启用设置": "This route is disabled in config, so temporary resume has no effect; click to open Edit enable setting",
+    "临时暂停：不写配置文件。": "Temporarily pause: does not write to config file.",
+    "恢复使用：解除本次临时暂停": "Resume: lift this temporary pause",
+    "恢复使用（当前后台未区分配置禁用与运行时停用；若仍不生效，请点击「编辑」检查启用设置）": "Resume (this backend does not distinguish config-disabled from runtime-disabled; if it still does not take effect, click \"Edit\" to check enable settings)",
+    "当前内核版本过旧，暂不支持安全调整顺序，请先升级后台": "This kernel is too old to safely reorder; please upgrade the backend first",
+    "处理中 ": "In flight ",
+
+    // 4. 概览、排序、事件抽屉与流向图
+    "正在缓冲或转发的请求；不含排队请求。右侧数字是本服务的并发上限。": "Requests currently buffering or forwarding (excludes queued requests). The number on the right is this service's concurrency limit.",
+    "近 30 分钟": "Last 30 minutes",
+    "本机地址已生成：": "Local URL generated: ",
+    "复制客户端地址": "Copy client URL",
+    "已复制客户端地址": "Client URL copied",
+    "复制失败，请手动复制：": "Copy failed, please copy manually: ",
+    "知道了": "Got it",
+    "还没收到请求。把这个地址填回工具，再发一次测试请求。": "No requests received yet. Paste this URL into your tool and send one test request.",
+    "还没有线路：添加第一条线路后才能转发请求。": "No routes yet: add the first route before traffic can be forwarded.",
+    "请先保存或放弃 YAML 草稿，再编辑启用设置。": "Save or discard the YAML draft before editing enable settings.",
+    "此线路由配置禁用，临时恢复无效；请在编辑中启用并保存配置": "Disabled in config; temporary resume has no effect. Enable and save it in Edit first.",
+    "当前显示的状态缺少版本标识，已取消操作，请刷新后再试": "The displayed state has no version tag; action canceled. Please refresh and try again",
+    "已处于恢复使用状态（已刷新最新状态）": "Already in resumed state (refreshed to latest status)",
+    "已处于临时暂停状态（已刷新最新状态）": "Already temporarily paused (refreshed to latest status)",
+    "此服务将无法接收新转发请求": "This service will stop accepting new forwarded requests",
+    "正在探测…": "Probing…",
+    " · 停用期间仅供诊断": " · diagnostic only while disabled",
+    "当前状态缺少版本标识，未执行暂停/恢复": "Current state has no version tag; pause/resume was not executed",
+    "线路目标在确认前已改变，本次暂停/恢复未执行，请核对最新状态后再操作": "Route target changed before confirmation; pause/resume was not executed. Check the latest status and try again",
+    "正在更新运行时…": "Updating runtime…",
+    "未能恢复：此线路在配置中仍被禁用，请在编辑中启用并保存": "Could not resume: this route is still disabled in config. Enable and save it in Edit first",
+    "已恢复使用（运行时临时状态，保存配置或重启后按配置文件）": "Resumed (runtime state only; saving config or restarting follows the config file)",
+    "此线路已在配置中禁用，请编辑启用设置并保存后启用（未恢复使用）": "This route is disabled in config; edit enable settings and save to enable it (not resumed)",
+    "配置已被其他窗口修改，本次暂停/恢复未执行，请核对后再操作": "Config was changed by another window; pause/resume was not executed. Check and try again",
+    "配置已在别处更新；此草稿基于旧版本，保存会被拒绝，请先查看差异": "Config was updated elsewhere; this draft is based on an older version and saving will be rejected. View differences first",
+    "草稿或当前配置过大，无法生成逐行差异，请保留草稿后人工比对。": "Draft or current config is too large to show a line-by-line diff; keep the draft and compare manually.",
+    "放弃本次旧顺序并读取最新": "Discard this stale order and load latest",
+    "当前后台不支持安全提交": "Current backend does not support safe commits",
+    "当前后台缺少安全提交所需的版本核对（或后台版本过旧）。你的草稿或操作没有被提交，草稿已保留。请升级后台后重试。": "This backend lacks the version check required for safe commits (or is too old). Nothing was submitted and your draft is kept. Upgrade the backend and try again.",
+    "本次操作": "This operation",
+    "已放弃过期的排序，正在读取最新配置顺序；请在最新列表上重新调整后再保存。": "Discarded the stale order and loading latest config order; re-adjust on the latest list before saving.",
+    "仅显示服务名与顺序（不显示 YAML、请求头或密钥内容）：": "Showing service names and order only (no YAML, headers, or secrets shown):",
+    "本次原本想保存的顺序：": "Order you tried to save:",
+    "当前运行中的服务顺序：": "Currently running service order:",
+    "服务间差异以各服务名称/顺序为准；不会展示配置中的请求头或凭据。": "Differences are based on service names/order only; headers and credentials are never shown.",
+    "当前最新线路顺序：": "Latest route order:",
+    "（服务已不存在）": "(service no longer exists)",
+    "请在最新顺序上重新点击上下移。": "Click move up/down again on the latest order.",
+    "当前服务/线路概要（仅名称、监听与线路名，不展示请求头或正文）：": "Current service/route summary (names, listen address, and route names only; no headers or bodies shown):",
+    "仅对比你本次编辑前后的草稿（请求头值、凭据与查询串已隐藏；不回读磁盘明文配置）：\n\n": "Comparing only your draft before and after this edit (header values, credentials, and query strings hidden; disk config is not re-read):\n\n",
+    "你的草稿相对读取时未变化": "Your draft is unchanged since it was read",
+    "读取当前状态失败：": "Failed to read current status: ",
+    "请先保存或放弃 YAML 草稿，再调整顺序。": "Save or discard the YAML draft before reordering.",
+    "当前显示的服务列表缺少版本标识，已取消调序；请等下一轮完整刷新后再试。": "The displayed service list has no version tag; reorder canceled. Try again after the next full refresh.",
+    "正在保存线路顺序…": "Saving route order…",
+    "线路顺序已保存 · 上面的线路优先尝试": "Route order saved · routes above are tried first",
+    "线路排序": "Route order",
+    "保存线路顺序": "Save route order",
+    "排序未保存：": "Order not saved: ",
+    "处理结果未知": "Outcome unknown",
+    "当前缓冲内没有此服务的事件": "No events for this service in the current buffer",
+    "本服务事件 · ": "Service events · ",
+    "令牌无效": "Invalid token",
+    "内核错误": "Kernel error",
+    "面板连不上后台": "Panel cannot reach backend",
+    "\n点击打开全局事件（重要）": "\nClick to open global events (important)",
+    "正在缓冲或转发的请求；不含排队请求。右侧数字是全局并发上限。已删除服务尚未完成的请求也计入。": "Requests currently buffering or forwarding (excludes queued requests). The number on the right is the global concurrency limit. Unfinished requests from deleted services are also counted.",
+    "面板已连接后台": "Panel connected to backend",
+    "事件读取失败：": "Failed to read events: ",
+    "请先保存或放弃 YAML 草稿，再保存服务顺序。": "Save or discard the YAML draft before saving service order.",
+    "当前显示的服务顺序缺少版本标识，未保存排序；请刷新后重新调整。": "The displayed service order has no version tag; sort was not saved. Refresh and reorder.",
+    "服务顺序已保存到配置": "Service order saved to config",
+    "保存共享服务顺序？": "Save shared service order?",
+    "保存后，其他使用配置顺序的窗口也会按此排列。": "After saving, other windows using config order will also follow this order.",
+    "无启用线路": "No enabled routes",
+    "所有线路均已配置禁用或临时暂停": "All routes are disabled in config or temporarily paused",
+    "还没有线路": "No routes yet",
+    "已连通 · 端点需确认": "Connected · endpoint needs check",
+    "尚无线路完成测试": "No route has completed a test yet",
+    "所有启用线路均已降级；仍会按优先级兜底尝试": "All enabled routes are degraded; still tried as fallback by priority",
+    "尚无请求": "No requests yet",
+    "请求计数未知": "Request count unknown",
+    "0 次请求": "0 requests",
+    "概览风格": "Overview style",
+    "列表": "List",
+    "卡片": "Cards",
+    "服务排序": "Service sort",
+    "配置顺序": "Config order",
+    "最近调用": "Recent calls",
+    "请求量": "Request volume",
+    "三种查看排序都只影响当前浏览器，不写配置文件": "All three sort orders affect only this browser and never write to config",
+    "排序": "Sort",
+    "退出调整": "Exit reorder",
+    "调整共享顺序": "Adjust shared order",
+    "请先保存或放弃 YAML 草稿，再调整服务顺序。": "Save or discard the YAML draft before adjusting service order.",
+    "手动调整共享服务顺序": "Manually adjust shared service order",
+    "调整后只在当前窗口预览，确认保存前不影响其他窗口；平时切换「配置顺序 / 最近调用 / 请求量」只看当前浏览器，不会写配置。": "Adjustments preview only in this window and do not affect other windows until saved; switching Config order / Recent calls / Request volume normally only changes this browser and never writes config.",
+    "开始调整": "Start adjusting",
+    "个服务": "services",
+    "条线路": "routes",
+    "服务列表": "Service list",
+    "暂无默认首选": "No default primary",
+    "待添加线路": "Routes not added yet",
+    "最近请求 ": "Last request ",
+    "暂无请求": "No requests yet",
+    "详情": "Details",
+    "调整顺序只在本窗口预览，点「保存服务顺序」才写入配置": "Order changes preview only in this window; click \"Save service order\" to write config",
+    "还没有线路。进入服务详情添加第一条线路。": "No routes yet. Open service details to add the first route.",
+    "进入服务详情": "Open service details",
+    "测试首条线路": "Test first route",
+    "暂无": "None",
+    "近 60 分钟": "Last 60 minutes",
+    "查看线路": "View routes",
+    " · 仍作兜底": " · still used as fallback",
+    "未验证服务器身份（tls_insecure_skip_verify）": "Server identity not verified (tls_insecure_skip_verify)",
+    "需要注意": "Needs attention",
+    "还原全局面板高度": "Reset bottom panel height",
+    "还原高度（双击把手同效）": "Reset height (double-click handle)",
+    "最大化（双击把手同效）": "Maximize (double-click handle)",
+    "收起全局面板": "Collapse bottom panel",
+    "当前缓冲内没有匹配事件": "No matching events in current buffer",
+    "回到底部并继续跟随": "Back to bottom and keep following",
+    "回到底部（跟随最新已关闭）": "Back to bottom (follow latest is off)",
+    "内核未提供": "Not reported by kernel",
+    "（已满，最早的会被覆盖）": " (full; oldest entries are overwritten)",
+    "状态": "Status",
+    "状态环保存换线、健康、配置与测试事件（容量 = log.ring_size）；请求环保存请求错误与警告（最多 500）。都只在内存，重启清零。": "Status ring keeps route-switch, health, config, and test events (capacity = log.ring_size); request ring keeps request errors and warnings (up to 500). Both are memory-only and cleared on restart.",
+    "计数、UA 聚合、事件、探针历史与每分钟请求只在内存，重启清零": "Counters, UA aggregates, events, probe history, and per-minute requests are memory-only and cleared on restart",
+    "不记录请求内容，也不保存原始 UA": "Does not log request content or store raw UA",
+    "会写盘：配置文件、配置备份 .bak、管理令牌": "Written to disk: config file, config backup .bak, admin token",
+    "已配置日志文件（log.file）": "Log file configured (log.file)",
+    "未配置日志文件；服务管理器仍可能收集标准输出": "No log file configured; service manager may still collect stdout",
+    "版本": "Version",
+    "启动时间": "Started at",
+    "运行时长": "Uptime",
+    "配置文件": "Config file",
+    "待重启项": "Pending restart items",
+    "无": "None",
+    "处理中的请求": "In-flight requests",
+    "事件环": "Event rings",
+    "存储足迹": "Storage footprint",
+    "其他调用方": "Other callers",
+    "其他": "Other",
+    "无 UA": "No UA",
+    "本地拒绝": "Rejected locally",
+    "请求在本地被拒绝（如超过本地请求体上限），未发往上游。": "Request was rejected locally (e.g. exceeded local body limit) and never sent upstream.",
+    "连接未建立": "Connection not established",
+    "到上游的连接未建立，没有收到上游响应。": "Connection to upstream was not established; no upstream response received.",
+    "结果未知": "Outcome unknown",
+    "没有收到上游响应，处理结果未知。可能已处理，请先确认结果，不要直接重发。": "No upstream response received; outcome unknown. It may already have been processed. Verify the result first; do not resend blindly.",
+    "应答后中断": "Interrupted after response started",
+    "上游已开始响应但传输中断；是否处理完成请向业务端确认，不要直接重发。": "Upstream started responding but transfer broke off; check with the downstream service whether it completed. Do not resend blindly.",
+    "有上游响应记录": "Upstream response recorded",
+    "收到过上游响应；最终处理结果以业务端为准。": "An upstream response was received; final outcome is determined by the downstream service.",
+    "未取得上游响应记录": "No upstream response recorded",
+    "客户端取消": "Client canceled",
+    "结果不一（含未知）": "Mixed results (incl. unknown)",
+    "部分请求没有收到上游响应，处理结果未知。可能已处理，请先确认结果，不要直接重发。": "Some requests got no upstream response and their outcome is unknown. They may have been processed. Verify results first; do not resend blindly.",
+    "包含多种结果（如本地拒绝与连接未建立），请逐条查看；不要未经确认直接重发。": "Contains multiple result types (such as local rejection and connection not established); inspect individually. Do not resend blindly without confirming.",
+    "调用方": "Caller",
+    "当前 · ": "Current · ",
+    "失败 0": "0 failed",
+    "深色实线 = 刚完成的请求": "Dark solid line = just-finished request",
+    "光点 = 刚完成的请求": "Dot = just-finished request",
+    "粗 = 请求多": "Thick = more requests",
+    "淡 = 近 15 分钟": "Faint = last 15 min",
+    "灰虚线 = 更早": "Gray dashed = older",
+    "红 = 失败 ≥5%": "Red = failures ≥5%",
+    "细红芯 = 少量失败": "Thin red core = few failures",
+    "橙 = 已连通但端点异常": "Orange = connected but endpoint error",
+    "红虚线 = 未取得上游响应记录（结果未知，勿盲目重发）": "Red dashed = no upstream response record (outcome unknown; do not resend blindly)",
+    "虚线框 = 合并 / 无上游响应记录": "Dashed box = merged / no upstream response record",
+    "= UA 规则指定": "= pinned by UA rule",
+    "颜色 = 调用方（红色只表示失败）": "Color = caller (red only means failure)",
+    "本次打开面板后新出现的调用方；悬停或点过后消失": "Callers newly seen since opening this panel; disappears on hover or click",
+    "新": "New",
+    "没有收到上游响应，处理结果未知": "No upstream response received; outcome unknown",
+    " · 最近 ": " · last ",
+    "合并了：": "Merged: ",
+    "没有收到上游响应，处理结果未知。请先确认结果，不要直接重发。": "No upstream response received; outcome unknown. Confirm the result first; do not resend blindly.",
+    "\n（客户端主动取消不计入此列）": "\n(client-initiated cancellations are excluded from this count)",
+    "点击选中这条路径 · Esc 取消": "Click to select this path · Esc to clear",
+    "点击查看服务": "Click to view service",
+    "取消选中": "Clear selection",
+    "：只突出经过它的线。点一条线看详情。": ": only lines passing through it are highlighted. Click a line for details.",
+    "取消锁定": "Unlock",
+    " 逐层取消": " to step back",
+    "左右滑动 ›": "Scroll horizontally ›",
+    "桑基图（可左右滑动查看）": "Sankey chart (scroll horizontally to view)",
+    "默认按状态着色（蓝 正常 / 橙 端点异常 / 红 失败）。打开后正常的线按调用方区分颜色，红色仍只表示失败。仅存此浏览器。": "Colors by status by default (blue healthy / orange endpoint error / red failure). When enabled, normal lines are colored by caller while red still only means failure. Stored in this browser only.",
+    "按调用方着色": "Color by caller",
+    "调用方视图": "Caller view",
+    "汇聚图": "Merged graph",
+    "表格": "Table",
+    "调用方 → 线路": "Caller → Route",
+    "谁在用这个服务；故障时谁受影响": "Who uses this service and who is affected during failures",
+    "按优先级选路；带图钉标记的调用方命中 UA 规则，优先落到所示线路（标记按调用方类别推断，内核以原始 UA 匹配）。": "Routes by priority; callers with a pin icon hit a UA rule and prefer the shown route (pin inferred from caller class; kernel matches raw UA).",
+    "按优先级选路；本服务未配置 UA 规则。": "Routes by priority; no UA rules configured on this service.",
+    "下图为自启动以来各调用方的最终落点；UA 为自报身份，不代表认证。": "Below shows final destinations per caller since startup; UA is self-reported and is not authentication.",
+    "无落点记录中含「结果未知」时：没有收到上游响应，可能已处理，请先确认结果，不要直接重发。": "When \"Outcome unknown\" appears in destinations: no upstream response was received and processing may have happened. Confirm results first; do not resend blindly.",
+    "有调用后，这里显示各调用方落在哪条线路。": "After calls arrive, this shows which route each caller landed on.",
+    "最终落点": "Final destination",
+    "最近出现": "Last seen",
+    "悬停 = 预览 · 单击节点 = 锁定 · 双击线路 = 定位卡片 · 点连线 = 看详情 · ": "Hover = preview · click node = pin · double-click route = locate card · click link = details · ",
+    "点击锁定 · 再点取消": "Click to pin · click again to clear",
+    "流向视图": "Flow view",
+    "全局流向": "Global flow",
+    "各服务": "By service",
+    "调用方 → 服务 → 线路": "Caller → Service → Route",
+    "调用方 → 线路 · 各服务": "Caller → Route · by service",
+    "自启动以来各调用方的最终落点": "Final destinations per caller since startup",
+    "有调用后，这里显示本机各调用方经过哪个服务、落在哪条线路。": "After calls arrive, this shows which service and route each caller on this machine used.",
+    "悬停 = 预览 · 单击节点 = 锁定 · 双击服务或线路 = 跳转 · 点连线 = 看详情 · ": "Hover = preview · click node = pin · double-click service or route = jump · click link = details · ",
+    "单击锁定 · 双击或按 Enter ": "Click to pin · double-click or press Enter ",
+    "进入服务页查看结果未知详情": "Open service page to inspect outcome-unknown details",
+    "进入服务页并定位线路": "Open service page and locate route",
+    "进入服务页": "Open service page",
+    "点击图进入服务查看详情": "Click chart to open service details",
+    "查看": "View",
+    "探针配置错误": "Probe config error",
+    "TLS 握手失败": "TLS handshake failed",
+    "其他错误": "Other error",
+    "近 15 分钟": "Last 15 minutes",
+    "近 1 小时": "Last 1 hour",
+    "-15 分": "-15 min",
+    "-1 小时": "-1 hr",
+    "-7.5 分": "-7.5 min",
+    "-30 分": "-30 min",
+    "本次运行": "This run",
+    "线路临时暂停，不探测": "Route temporarily paused; not probing",
+    "线路配置禁用，不探测": "Route disabled in config; not probing",
+    "近 1 小时尚无记录": "No samples in the last hour",
+    "全部正常": "All healthy",
+    "展开历史 ▸": "Expand history ▸",
+    "探针历史（内核保留最近 240 次，重启清零）。点击展开": "Probe history (kernel keeps last 240 probes, cleared on restart). Click to expand",
+    "探针历史窗口": "Probe history window",
+    "15 分钟": "15 minutes",
+    "1 小时": "1 hour",
+    "收起": "Collapse",
+    "探针历史": "Probe history",
+    "时限未知": "Budget unknown",
+    "每分钟真实请求（灰 = 成功，红 = 失败）；按完成时间计，线路计尝试": "Real requests per minute (gray = success, red = failure); counted by completion time, per-route counts attempts",
+    "现在": "Now",
+    "探针历史读取失败，稍后重试": "Failed to load probe history; retry shortly",
+    "正在读取探针历史…": "Loading probe history…",
+    "（线路临时暂停）": "(route temporarily paused)",
+    "（线路配置禁用）": "(route disabled in config)",
+    "全部失败 · ": "All failed · ",
+    "探针历史：": "Probe history: ",
+    "。左右方向键逐格查看": ". Use left/right arrow keys to inspect",
+    "此段没有探针": "No probes in this segment",
+    " · 手动测试": " · manual test",
+    " · 定时探针": " · scheduled probe",
+    "（偏慢，超过时限一半）": " (slow, over half of budget)",
+    " · 含手动测试": " · includes manual tests",
+    "失败原因：": "Failure reason: ",
+
+    // 5. 主备接入、地址校验与服务/线路表单
+    "请填写原服务地址": "Enter the original service URL",
+    "地址格式不正确，请填写以 http:// 或 https:// 开头的完整地址": "Invalid URL; enter a full URL starting with http:// or https://",
+    "地址不能包含空格、换行或反斜杠；如有特殊字符请使用百分号编码": "URL cannot contain spaces, newlines, or backslashes; percent-encode special characters",
+    "URL 不能包含查询串（?...）。客户端请求带的查询参数会自动原样透传": "URL cannot contain a query string (?...). Query parameters from client requests are passed through unchanged",
+    "URL 不能包含片段（#...），请只保留协议、主机和路径": "URL cannot contain a fragment (#...); keep only scheme, host, and path",
+    "地址格式不正确，请填写以 http:// 或 https:// 开头的地址": "Invalid URL; enter a URL starting with http:// or https://",
+    "只支持 http:// 或 https:// 地址": "Only http:// or https:// URLs are supported",
+    "URL 不能包含用户名或密码等凭据；请在工具自身的认证配置里填写密钥": "URL cannot contain credentials such as username or password; configure keys in the tool's own auth settings",
+    "地址缺少主机名": "URL is missing a hostname",
+    "端口必须在 1–65535 之间": "Port must be between 1 and 65535",
+    "主机名请使用 ASCII 域名或 IP 地址（不支持未编码的特殊字符）": "Hostname must be an ASCII domain name or IP address (unencoded special characters not supported)",
+    "路径中不能包含反斜杠（含 %5C 编码反斜杠），请改用普通 / 分隔路径": "Path cannot contain backslashes (including %5C); use regular / separators",
+    "路径中不能包含 . 或 .. 段（含编码形式），请填写明确的完整路径，避免规范化后落点不同": "Path cannot contain . or .. segments (including encoded forms); enter an explicit full path to avoid different normalized destinations",
+    "路径包含不正确的百分号编码（% 后需两位十六进制），或非 ASCII 字符。请把中文等特殊字符写成百分号编码（如 %E4%B8%AD）": "Path has invalid percent-encoding (two hex digits required after %) or non-ASCII characters. Percent-encode special characters like Chinese (e.g. %E4%B8%AD)",
+    "路径混用了无需编码字符的转义或特殊编码，无法精确预览；请使用标准路径或编码字符（如 %2F 保持原样）": "Path mixes escapes of unreserved characters or special encodings so exact preview is impossible; use a standard path or encoded characters (e.g. keep %2F as-is)",
+    "（示例路径不能含 # 片段，浏览器/工具不会把片段发给服务器，预览无法代表实际请求）": "(Sample path cannot contain a # fragment; browsers/tools do not send fragments to the server, so preview would not match real requests)",
+    "（示例路径含多个 ? 或非法查询形式，请只保留一个简单的 ?query 再预览）": "(Sample path contains multiple ? or invalid query form; keep only one simple ?query before previewing)",
+    "（示例路径含空格、反斜杠、未编码中文或 . / .. 段，无法精确预览；请填写明确的 ASCII 路径如 /v1/messages）": "(Sample path contains spaces, backslashes, unencoded Chinese, or . / .. segments and cannot be previewed accurately; enter an explicit ASCII path like /v1/messages)",
+    "（未填写）": "(not filled in)",
+    "（未填端口）": "(no port filled)",
+    "（地址需修正后才能预览）": "(fix address before previewing)",
+    "（备用地址需修正）": "(fix backup address first)",
+    "备用线路": "Backup route",
+    "请先保存或放弃 YAML 草稿，再创建服务。": "Save or discard the YAML draft before creating a service.",
+    "设置中有未保存的草稿，请先保存本区或还原后再操作。": "There are unsaved settings drafts; save this section or revert it before proceeding.",
+    "已填写的服务地址、端口或名称尚未创建，关闭后这些草稿将丢失。": "Entered service URL, port, or name have not been created yet and will be lost if closed.",
+    "切换到「只创建本地入口」会清空当前已填内容，确定继续？": "Switching to \"Create local entry only\" clears entered fields. Continue?",
+    "请填写服务名": "Enter a service name",
+    "名称不能是 . 或 ..，不能含 /、?、#、反斜杠或控制字符": "Name cannot be . or .. and cannot contain /, ?, #, backslash, or control characters",
+    "端口必须是 1–65535 的整数": "Port must be an integer from 1 to 65535",
+    "建议使用 1024–65535 的非特权端口（例如 18000–20000）": "Recommended: unprivileged ports 1024–65535 (e.g. 18000–20000)",
+    "请以 / 开头填写路径前缀（如 /v1），不要含空格、反斜杠、# 或 . / .. 段": "Enter path prefix starting with / (e.g. /v1), without spaces, backslashes, #, or . / .. segments",
+    "无法预览：": "Cannot preview: ",
+    "当前后台版本过旧，不支持安全地一次创建服务，请升级后台后重试。已填写内容已保留。": "This backend is too old to safely create a service atomically; upgrade the backend and retry. Entered fields were kept.",
+    "正在创建…": "Creating…",
+    "一次提交服务与线路中…": "Submitting service and routes in one request…",
+    "创建失败": "Creation failed",
+    "当前后台版本过旧，请升级后再创建；已填写的地址、端口和名称已保留，未创建空服务。": "This backend is too old; upgrade it before creating. Entered URL, port, and name were kept and no empty service was created.",
+    "（你的草稿已保留，可点「换建议端口」选择新端口）": " (your draft is kept; click \"Suggest another port\" to pick a new port)",
+    "（草稿已保留，请改名或重新提交）": " (draft kept; rename or submit again)",
+    "一次创建服务": "Create service in one step",
+    "未创建 · 草稿已保留": "Not created · draft kept",
+    "创建服务": "Create service",
+    "名称，如 X-Region": "Name, e.g. X-Region",
+    "值": "Value",
+    "名称": "Name",
+    "移除请求头": "Remove header",
+    "+ 添加请求头": "+ Add header",
+    "高级设置": "Advanced settings",
+    "请填写名称": "Enter a name",
+    "格式应为 host:port，端口必须为 1–65535": "Format must be host:port with port 1–65535",
+    "请填写有效的 HTTP 或 HTTPS URL（端口 1–65535）": "Enter a valid HTTP or HTTPS URL (port 1–65535)",
+    "优先级必须是整数，数字越小越优先": "Priority must be an integer; smaller numbers are tried first",
+    "请填写非负整数（字节），0 表示不限制": "Enter a non-negative integer (bytes); 0 means unlimited",
+    "状态码必须为 100–599，用逗号分隔": "Status codes must be 100–599, separated by commas",
+    "使用非负时长，如 2s、90s、1m30s": "Use non-negative durations such as 2s, 90s, 1m30s",
+    "请求头名称不能为空、含空白或冒号、或重复；值不能换行": "Header names cannot be empty, contain spaces or colons, or be duplicated; values cannot contain newlines",
+    "请先保存或重新读取 YAML 草稿，再进行结构化编辑。": "Save or re-read the YAML draft before structured editing.",
+    "编辑线路": "Edit route",
+    "添加线路": "Add route",
+    "修改这个服务的监听地址和备注。": "Change this service's listen address and note.",
+    "只创建本地入口：先建好本地端口，稍后在服务页逐条添加线路。": "Create local entry only: create the local port first and add routes later on the service page.",
+    "一个本地入口，连接多条后端线路。": "One local entry connected to multiple backend routes.",
+    "正在读取配置…": "Loading config…",
+    "服务已不存在，请刷新后重试": "Service no longer exists; refresh and try again",
+    "线路已不存在，请刷新后重试": "Route no longer exists; refresh and try again",
+    "名称用于标识，创建后不可修改": "Name identifies this item and cannot be changed after creation",
+    "简短且易辨认的名称": "A short, recognizable name",
+    "协议": "Protocol",
+    "暂只支持 HTTP": "Only HTTP is supported for now",
+    "本地监听地址": "Local listen address",
+    "默认本机回环地址；改为 0.0.0.0 或 :端口 允许外部连接，其他设备可能访问此服务": "Loopback address by default; 0.0.0.0 or :port allows external connections and other devices may reach this service",
+    "这个服务用来做什么": "What this service is for",
+    "路径按完整段裁剪前缀，保留编码字符，不会自动删改重复路径。": "Prefix is stripped by whole segments with encoded characters preserved; duplicate paths are never auto-edited.",
+    "兼容提示：此服务按原有普通前缀规则裁路径，修改前缀或上游路径后请核对转发结果。": "Compatibility note: this service strips paths using legacy plain-prefix rules; check forwarding results after changing prefixes or upstream paths.",
+    "去掉路径前缀": "Strip path prefix",
+    "留空则不改路径": "Leave blank to keep path unchanged",
+    "服务附加请求头": "Extra service headers",
+    "建连超时": "Connect timeout",
+    "继承全局设置": "Inherit global setting",
+    "如 2s；留空继承": "e.g. 2s; blank inherits",
+    "响应头超时": "Response header timeout",
+    "如 900s；留空继承": "e.g. 900s; blank inherits",
+    "通道类型": "Channel type",
+    "直连 · direct": "Direct · direct",
+    "支持 HTTP / HTTPS，可包含路径前缀": "Supports HTTP / HTTPS and path prefixes",
+    "优先级": "Priority",
+    "整数，数字越小越优先": "Integer; smaller numbers are tried first",
+    "启用线路": "Route enabled",
+    "保存到配置，重启后仍生效": "Saved to config and persists across restarts",
+    "Host 覆盖": "Host override",
+    "留空使用 URL 主机名": "Blank uses URL hostname",
+    "线路附加请求头": "Extra route headers",
+    "请求体上限（字节）": "Max body size (bytes)",
+    "0 / 留空不限制": "0 / blank = unlimited",
+    "故障状态码": "Failure status codes",
+    "留空 = 跟随通道默认": "Blank = follow channel default",
+    "显式关闭（不计任何状态码）": "Explicitly disabled (no status codes count)",
+    "已关闭": "Off",
+    "已关闭，CF 默认的 524 也不再计为故障": "Off; CF's default 524 no longer counts as failure",
+    "已关闭，任何状态码都不计为故障": "Off; no status codes count as failures",
+    "CF 线路计 524": "CF routes count 524",
+    "此通道不计状态码": "This channel counts no status codes",
+    "流量繁忙时跳过周期探针": "Skip periodic probes under heavy traffic",
+    "跟随全局设置": "Follow global setting",
+    "开启": "On",
+    "仅合格的完整成功请求可抑制；每条线路最多每 5 分钟仍会实测一次。": "Only qualifying full successes can suppress probes; each route is still tested at most once every 5 minutes.",
+    "健康检查路径": "Health check path",
+    "如 /health；留空继承": "e.g. /health; blank inherits",
+    "若 YAML 中设置了 probe.path，它优先于此项": "If probe.path is set in YAML, it takes precedence over this",
+    "跳过服务器证书验证（tls_insecure_skip_verify）": "Skip server certificate verification (tls_insecure_skip_verify)",
+    "证书验证": "Certificate verification",
+    "已跳过验证：连接仍加密，但不核实服务器身份，凭据和正文可能被冒充者读取。仅供临时诊断，排查完请取消勾选。": "Verification skipped: connection stays encrypted, but server identity is not verified and credentials/bodies could be read by impostors. For temporary diagnosis only; uncheck after troubleshooting.",
+    "当前 URL 为 HTTP，此项不起作用。": "Current URL is HTTP, so this has no effect.",
+    "默认验证证书。私有 CA 请在 YAML 中配置 tls_ca_file，别名连接配置 tls_server_name，而不是关闭验证。": "Certificates are verified by default. For private CAs configure tls_ca_file in YAML and tls_server_name for alias connections instead of disabling verification.",
+    "此线路由配置禁用，临时恢复无效。请勾选「启用线路」并点「保存」写入配置后才会启用。": "Disabled in config; temporary resume has no effect. Check \"Route enabled\" and click \"Save\" to write it to config.",
+    "表单里的修改尚未保存，放弃后无法恢复。": "Changes in this form are unsaved and cannot be recovered once discarded.",
+    "当前后台未返回配置版本标识，无法保证不覆盖他人修改，本次未保存（表单草稿已保留）。": "The backend did not return a config version tag, so overwriting others' changes cannot be prevented. Not saved (form draft kept).",
+    "保存中": "Saving",
+    "已保存并应用": "Saved and applied",
+    "（表单草稿已保留，请先查看差异）": " (form draft kept; view differences first)",
+    "确认": "Confirm",
+    "请确认": "Please confirm",
+    "请先保存或重新读取 YAML 草稿，再删除。": "Save or re-read the YAML draft before deleting.",
+    "当前内核版本过旧，暂不支持安全删除，请先升级后台。": "This kernel is too old to delete safely; upgrade the backend first.",
+    "先临时暂停": "Pause temporarily first",
+    "操作未完成：": "Operation not completed: ",
+    "删除中": "Deleting",
+    "已删除，原配置保留在 .bak 中": "Deleted; original config kept in .bak",
+    "删除操作": "Delete operation",
+    "匹配方式": "Match type",
+    "如 codex、claude-code": "e.g. codex, claude-code",
+    "匹配内容": "Match content",
+    "选择线路": "Select route",
+    "（已不存在）": " (no longer exists)",
+    "指定线路": "Target route",
+    "备注（可选）": "Note (optional)",
+    "上移规则": "Move rule up",
+    "下移规则": "Move rule down",
+    "删除规则": "Delete rule",
+    "无规则 · 全部按优先级选路": "No rules · all follow route priority",
+    "未命中 · 按优先级选路": "No match · follow route priority",
+    "请先保存或放弃 YAML 草稿，再编辑 UA 规则。": "Save or discard the YAML draft before editing UA rules.",
+    "匹配内容（UA 片段）": "Match text (UA fragment)",
+    "还没有规则。所有调用方都按线路优先级选路。": "No rules yet. All callers follow route priority.",
+    "试一下：输入一个完整 UA，看会命中哪条": "Try it: enter a full UA to see which rule matches",
+    "如 codex_cli_rs/0.50.0 (Mac OS 26.1; arm64)": "e.g. codex_cli_rs/0.50.0 (Mac OS 26.1; arm64)",
+    "UA 规则的修改尚未保存，放弃后无法恢复。": "Changes to UA rules are unsaved and cannot be recovered once discarded.",
+    "请填写匹配内容": "Enter match text",
+    "匹配内容不能含控制字符": "Match text cannot contain control characters",
+    "子串内容不能以 exact:/prefix:/regex: 开头，请改选对应的匹配方式": "Substring cannot start with exact:/prefix:/regex:; choose that match type instead",
+    "正则无法解析；内核使用 Go 正则语法": "Cannot parse regex; kernel uses Go regexp syntax",
+    "请选择线路": "Select a route",
+    "这条线路已不存在，请重新选择": "This route no longer exists; select another one",
+    "当前后台未返回配置版本标识，为避免覆盖他人修改，本次未保存。请升级或刷新后台后重试（表单内容已保留）。": "The backend did not return a config version tag. Not saved to avoid overwriting others' changes. Upgrade or refresh backend and retry (form contents kept).",
+    "UA 规则已清空 · 全部按优先级选路": "UA rules cleared · all follow route priority",
+
+    // 6. 更新检查与设置分区、字段与效果
+    "检查更新": "Check for updates",
+    "软件更新": "Software updates",
+    "只有点「检查更新」才会联网，向 GitHub Releases 查询最新版本；不会自动下载或安装。": "Only clicking \"Check for updates\" goes online to query GitHub Releases for the latest version; nothing is downloaded or installed automatically.",
+    "打开 Releases 页面": "Open Releases page",
+    "复制": "Copy",
+    "已复制": "Copied",
+    "复制失败": "Copy failed",
+    "复制命令": "Copy command",
+    "请求过于频繁，请稍后重试": "Too many requests; please try again later",
+    "无法连接 GitHub，请检查网络": "Cannot reach GitHub; check your network",
+    "连接 GitHub 超时": "Connection to GitHub timed out",
+    "GitHub 暂时不可用": "GitHub is temporarily unavailable",
+    "无法识别返回的版本信息": "Unrecognized version information in response",
+    "未知错误": "Unknown error",
+    "正在检查…": "Checking…",
+    "尚未检查": "Not checked yet",
+    "正在查询最新版本…": "Querying latest version…",
+    "安装包准备中，稍后再试": "Installer package is still being prepared; try again later",
+    "无法识别本机架构，命令按 amd64 填写；ARM 设备请把 amd64 换成 arm64。": "This machine's architecture could not be identified; command uses amd64. For ARM devices replace amd64 with arm64.",
+    "检查失败：": "Check failed: ",
+    "重试": "Retry",
+    "最后检查：": "Last checked: ",
+    "暂时读取不到更新状态：": "Cannot read update status right now: ",
+    "布局与外观": "Layout & appearance",
+    "更改立即生效，仅影响此浏览器。": "Changes apply immediately and only affect this browser.",
+    "连接与换线": "Connection & failover",
+    "连接超时与换线路策略。只在连接建立前换线路；连接建立后，绝不重发。": "Connection timeouts and route-switch policy. Routes switch only before a connection is established; once established, requests are never replayed.",
+    "健康检查": "Health checks",
+    "探针检查线路健康，不影响已建立的连接。": "Probes check route health and do not affect established connections.",
+    "日志与资源": "Logs & resources",
+    "设置日志、事件记录与并发上限。": "Configure logging, event recording, and concurrency limits.",
+    "配置与迁移": "Config & migration",
+    "管理整份配置、监听与启动目录。整份保存或重载会影响所有服务与线路。": "Manage full config, listen address, and startup directory. Full saves or reloads affect all services and routes.",
+    "关于更新": "About & updates",
+    "当前版本、检查更新与后台运行信息。": "Current version, update checks, and backend runtime info.",
+    "管理接口监听地址": "Admin listen address",
+    "管理令牌文件": "Admin token file",
+    "数据目录": "Data directory",
+    "最大并发请求数": "Max concurrent requests",
+    "故障冷却时间": "Failure cooldown",
+    "启用健康探针": "Enable health probes",
+    "期望状态码（0 = 200–399）": "Expected status code (0 = 200–399)",
+    "连续失败降级阈值": "Consecutive failures to degrade",
+    "探测间隔": "Probe interval",
+    "连续成功恢复阈值": "Consecutive successes to recover",
+    "探针级繁忙跳过周期探针": "Probe-level busy skip of periodic probes",
+    "探针期望状态码（0 = 默认）": "Probe expected status code (0 = default)",
+    "探针请求方法": "Probe HTTP method",
+    "探针路径": "Probe path",
+    "全局探针超时": "Global probe timeout",
+    "默认探针类型": "Default probe type",
+    "旧版探测方法": "Legacy probe method",
+    "旧版探测路径": "Legacy probe path",
+    "旧版探测超时": "Legacy probe timeout",
+    "空闲连接超时": "Idle connection timeout",
+    "TCP Keep-Alive 间隔": "TCP keep-alive interval",
+    "空闲后重连等待": "Idle reconnect wait",
+    "响应头慢告警时间": "Slow response-header warning threshold",
+    "流式空闲超时": "Stream idle timeout",
+    "TLS 握手超时": "TLS handshake timeout",
+    "上传空闲超时": "Upload idle timeout",
+    "日志文件路径": "Log file path",
+    "日志格式": "Log format",
+    "日志级别": "Log level",
+    "日志保留份数": "Log files to keep",
+    "单个日志文件上限（字节）": "Max size per log file (bytes)",
+    "事件环容量": "Event ring capacity",
+    "换线间隔": "Route-switch backoff",
+    "最多尝试次数（含首次）": "Max attempts (incl. first)",
+    "换线模式": "Route-switch mode",
+    "connect = 只在连接没建成时换线；none = 关闭换线。连接建立后绝不重发。": "connect = switch routes only before connection is established; none = disable route switching. Never replays once connected.",
+    "包含第一次尝试；1 表示不换线路。": "Includes first attempt; 1 means no route switching.",
+    "从发出请求到收到上游响应头的最长等待，不是流式传输总时长。": "Max wait from sending request until upstream response headers arrive, not total streaming duration.",
+    "同时转发（缓冲或传输中）的请求上限；排队等待的请求不计入。": "Limit on concurrently forwarding (buffering or transferring) requests; queued requests do not count.",
+    "只存在内存中，重启清零；换线、健康与配置事件保存在这里。": "Memory-only and cleared on restart; route switches, health, and config events are stored here.",
+    "重启后台后，请从托盘重新打开面板（当前窗口仍连旧地址）。": "After restarting the backend, reopen the panel from the tray (this window still points to the old address).",
+    "不要分享此令牌文件。": "Do not share this token file.",
+    "旧字段，面板不再写入；请改用全局探针超时": "Legacy field, no longer written by panel; use global probe timeout instead",
+    "填入新字段": "Copy into new field",
+    "留空或 0s = 不设全局值，按通道默认（CF 8s，其余 3s）；线路自己的 probe.timeout 优先。想恢复旧版统一 3s，填 3s。": "Blank or 0s = no global value, use channel default (CF 8s, others 3s); a route's own probe.timeout wins. For legacy uniform 3s, enter 3s.",
+    "需重启": "Restart required",
+    "保存后，重启后台才生效。": "Takes effect after saving and restarting the backend.",
+    "下一轮检查": "Next check cycle",
+    "保存后，从下一轮健康检查起生效。": "Takes effect starting with the next health check cycle after saving.",
+    "返回": "Back",
+    "取消并返回": "Cancel and go back",
+    "保存本区设置": "Save this section",
+    "只保存当前分区的修改，不影响其他分区的草稿": "Saves changes only in this section without affecting drafts in other sections",
+    "本区有未保存修改": "Unsaved changes in this section",
+    "本区有未保存的修改": "Unsaved changes in this section",
+    "其他分区有未保存的草稿": "Unsaved drafts in other sections",
+    "设置分区": "Settings sections",
+    "字段键名": "Field keys",
+    "显示或隐藏英文字段键名": "Show or hide English field key names",
+    "还原本区": "Revert this section",
+    "放弃本区未保存的修改，恢复到已保存值": "Discard unsaved changes in this section and restore saved values",
+    "返回原视图；若有未保存修改会先确认": "Return to previous view; confirms first if there are unsaved changes",
+    "设置中还有未保存的修改，返回后将放弃这些草稿。": "Unsaved changes in settings will be discarded if you go back.",
+    "主题": "Theme",
+    "跟随系统": "Follow system",
+    "浅色": "Light",
+    "深色": "Dark",
+    "服务列表（默认）": "Service list (default)",
+    "摘要卡片": "Summary cards",
+    "强调色": "Accent color",
+    "（仅此浏览器）": " (this browser only)",
+    "调试 debug": "Debug",
+    "信息 info": "Info",
+    "警告 warn": "Warn",
+    "错误 error": "Error",
+    "连接未建立时换线（connect）": "Failover before connect (connect)",
+    "不换线路（none）": "No failover (none)",
+    "跟随线路/HTTP 默认": "Route / HTTP default",
+    "TCP 连接（tcp_connect）": "TCP connect (tcp_connect)",
+    "默认格式": "Default format",
+    "待重启": "Pending restart",
+    "已保存，重启后台后生效。": "Saved; takes effect after restarting the backend.",
+    "当前跟随全局节流设置；一旦显式开启或关闭，此项会写入配置覆盖全局值。": "Currently follows global throttle settings; once explicitly set on or off, this value is written to config overriding global settings.",
+    "已显式覆盖全局节流设置。": "Explicitly overrides global throttle settings.",
+    "换线策略": "Failover policy",
+    "仅在连接未建立时换线；已建立连接的请求不会重发。": "Fail over only before connection is established; requests on established connections are never replayed.",
+    "HTTP 与连接超时": "HTTP & connection timeouts",
+    "时长写法如 2s、90s、1m30s。留空或 0s 保存后按默认处理。": "Duration syntax like 2s, 90s, 1m30s. Blank or 0s saved uses defaults.",
+    "健康探针": "Health probes",
+
+    // 7. YAML 编辑、冲突、确认与从磁盘应用
+    "手动测试：": "Manual test: ",
+    "事件与日志": "Events & logs",
+    "并发资源": "Concurrency resources",
+    "控制同时转发的请求数量。": "Controls how many requests are forwarded concurrently.",
+    "启动资源": "Startup resources",
+    "旧版兼容字段（仅在未设置新版字段时生效）": "Legacy compatibility fields (used only when newer fields are unset)",
+    "存储与隐私": "Storage & privacy",
+    "编辑整份配置 YAML": "Edit full config YAML",
+    "从磁盘应用配置…": "Apply config from disk…",
+    "整份 YAML 覆盖全部服务与线路：保存前先纯预览影响，只有移除服务或新关闭证书身份校验才需再次确认，全程核对初读版本防止覆盖他处改动。若你只想调整某个服务或线路，请回到概览或该服务详情编辑。": "Full YAML replaces all services and routes: saving previews impact purely in memory first; a second confirmation is needed only when removing services or newly disabling certificate verification, and the initial version is checked throughout to prevent overwriting changes from elsewhere. To adjust a single service or route, edit from Overview or its service details instead.",
+    "导出服务配置": "Export service configs",
+    "导入服务配置": "Import service configs",
+    "按服务导入与导出": "Per-service import & export",
+    "按服务导出模板或本人迁移文件，或从迁移文件新增服务。默认不带目标地址与密钥，导入先预览核对再确认。": "Export per-service template or personal migration files, or add services from a migration file. Target addresses and keys are omitted by default; imports preview for review before confirmation.",
+    "当前版本": "Current version",
+    "运行信息": "Runtime info",
+    "已还原本区未保存修改": "Reverted unsaved changes in this section",
+    "设置中还有未保存的草稿，请先保存本区或取消返回后再编辑整份 YAML。": "There are unsaved settings drafts; save this section or cancel and go back before editing full YAML.",
+    "请先保存或放弃 YAML 草稿，再修改设置。": "Save or discard the YAML draft before changing settings.",
+    "正在读取设置…": "Loading settings…",
+    "本区修改未提交，草稿已保留：": "Changes in this section were not submitted and draft is kept: ",
+    "配置已在别处变化": "Config changed elsewhere",
+    "配置已变化": "Config has changed",
+    "本区没有未保存的修改": "No unsaved changes in this section",
+    "当前缺少可靠的初读配置版本号（后台版本过旧或未返回 revision）。为保护你的草稿不被其他窗口覆盖，本次未发送保存。": "Missing a reliable initial config revision (backend too old or did not return revision). To keep your draft from overwriting others, nothing was sent.",
+    "缺少可靠的初读配置版本号": "Missing reliable initial config revision",
+    "本次已提交，但后台未返回版本回执；其余分区草稿保持原版本保护，继续保存前请重新打开设置读取最新配置。": "Submitted, but backend returned no revision receipt; other sections' drafts keep their original version protection. Reopen settings to read latest config before saving more.",
+    "已保存本区设置": "Section settings saved",
+    "保存未完成，草稿已保留": "Save not completed; draft kept",
+    "读取中": "Loading",
+    "草稿在读取期间又有新修改，已保留当前草稿": "Draft changed again while reading; current draft kept",
+    "已读取": "Loaded",
+    "已读取（后台版本过旧，暂不能整份保存）": "Loaded (backend too old for full save)",
+    "读取失败": "Read failed",
+    "设置中有未保存的草稿，请先保存本区或点击「取消并返回」，再编辑整份 YAML。": "There are unsaved settings drafts; save this section or click \"Cancel and go back\" before editing full YAML.",
+    "正在提交保存，请等待结果后再关闭": "Committing save; wait for result before closing",
+    "YAML 草稿尚未保存，关闭后将丢弃（进行中的保存预览已取消）。": "YAML draft is unsaved and will be lost if closed (in-progress save preview is canceled).",
+    "未保存": "Unsaved",
+    "未保存的 YAML 草稿将被丢弃，重新读取当前配置。": "Unsaved YAML draft will be discarded and current config re-read.",
+    "新增": "Added",
+    "移除": "Removed",
+    "变更": "Changed",
+    "正在处理上一次保存/预览，请稍候或关闭窗口取消": "Previous save/preview is still processing; wait or close window to cancel",
+    "已阻止保存（后台版本过旧）": "Save blocked (backend too old)",
+    "当前后台版本过旧，不支持保护草稿不被其他窗口覆盖。请升级后台后再保存整份配置；你的草稿已保留。": "This backend is too old to protect drafts from being overwritten by other windows. Upgrade the backend before saving full config; your draft is kept.",
+    "后台版本过旧，未发送整份覆盖请求；草稿已保留。": "Backend too old; full-overwrite request was not sent; draft kept.",
+    "预览中": "Previewing",
+    "正在纯预览影响（不写入）…关闭窗口可取消": "Previewing impact purely in memory (no writes)… close window to cancel",
+    "预览未通过 · 草稿已保留": "Preview failed · draft kept",
+    "整份 YAML 保存": "Full YAML save",
+    "预览已作废（草稿已修改或窗口已关闭）": "Preview is void (draft edited or window closed)",
+    "（YAML 中）": " (in YAML)",
+    "涉及服务：": "Affected services: ",
+    "以下线路将关闭服务器身份校验：": "These routes will disable server identity verification:",
+    "需重启后生效：": "Require restart to take effect: ",
+    "保存后用于新请求；进行中的请求继续用原规则。未改身份与目标的临时暂停会保留。": "Applies to new requests after saving; in-flight requests keep previous rules. Temporary pauses with unchanged identity and target are kept.",
+    "草稿已变化或编辑窗口已关闭，本次确认已失效，未发送保存。请重新预览。": "Draft changed or editor closed; this confirmation is no longer valid and save was not sent. Preview again.",
+    "确认移除服务并应用配置？": "Confirm removing services and applying config?",
+    "确认关闭服务器身份校验？": "Confirm disabling server identity verification?",
+    "关闭服务器身份校验后：无法确认服务器身份，凭据和内容可能被截取或篡改。默认应保持校验开启。": "After disabling server identity verification: server identity cannot be verified and credentials/content may be intercepted or altered. Keep verification on by default.",
+    "移除并保存配置": "Remove and save config",
+    "我已了解风险，保存配置": "I understand the risk; save config",
+    "草稿内容在确认前已变化或窗口已关闭，已取消保存；草稿保留。": "Draft changed or window closed before confirmation; save canceled and draft kept.",
+    "配置已保存并应用": "Config saved and applied",
+    "未保存 · 草稿已保留": "Unsaved · draft kept",
+    "读取磁盘上的 config.yaml 并应用到当前运行的后台服务（不是刷新面板数据）。": "Reads config.yaml from disk and applies it to running backend services (not importing a migration file, not refreshing panel data; use Edit YAML to edit config text).",
+    "磁盘上的设置会替换当前运行配置；同线路且目标未变的临时暂停会保留，改名、换目标或配置禁用的线路按新配置处理。保存为重启后生效的项需重启进程。": "Settings on disk replace the running config; temporary pauses with unchanged route and target are kept, while renamed, retargeted, or config-disabled routes follow the new config. Items saved as restart-required need a process restart.",
+    "磁盘上的设置会替换当前运行配置；旧内核重载可能按文件设置恢复已临时暂停的线路。": "Settings on disk replace the running config; reloading on an old kernel may restore temporarily paused routes from file settings.",
+    "注意：你有未保存的 YAML 草稿。重载不会替你保存或丢弃草稿；草稿内容会保留，但磁盘配置变化后旧版本草稿不能直接覆盖，需要先查看差异。": "Note: you have an unsaved YAML draft. Reload neither saves nor discards it; the draft text is kept, but an old-base draft cannot overwrite changed disk config directly and you must view differences first.",
+    "应用中": "Applying",
+    "已从磁盘应用配置": "Applied config from disk",
+    "已从磁盘应用配置；你的 YAML 草稿仍保留（基于旧版本，保存前需核对差异）": "Applied config from disk; your YAML draft is still kept (based on older revision, check differences before saving)",
+    "；未保存的 YAML 草稿已保留": "; unsaved YAML draft kept",
+    "（目标未变的临时暂停已保留）": " (temporary pauses with unchanged targets kept)",
+    "（请核对临时暂停状态）": " (please check temporary pause states)",
+
+    // 8. 按服务导入导出迁移与错误码
+    "需要填写监听端口": "Listen port required",
+    "请填写 1–65535 之间未占用的本机端口，或跳过此服务。": "Enter an unused local port from 1–65535, or skip this service.",
+    "监听端口无效": "Invalid listen port",
+    "端口需为 1–65535 的整数，请修改后重新预览。": "Port must be an integer from 1–65535; change it and preview again.",
+    "监听端口已被占用或冲突": "Listen port already in use or conflicts",
+    "该端口与本机已有服务冲突，请换一个端口重新预览，或跳过此服务。": "This port conflicts with an existing local service. Enter another port and preview again, or skip this service.",
+    "与本机已有服务同名": "Same name as an existing local service",
+    "本机同名服务不会被覆盖。请改一个新名称重新预览，或跳过此服务。": "An existing local service with the same name is never overwritten. Enter a new name and preview again, or skip this service.",
+    "服务名称无效": "Invalid service name",
+    "名称不能为空、首尾不能有空格，也不能包含 / ? # \\ 等字符，请修改后重新预览。": "Name cannot be empty or have leading/trailing spaces, and cannot contain / ? # \\ characters. Fix and preview again.",
+    "线路名称无效或重复": "Route name invalid or duplicated",
+    "同一服务下的线路名称不能重复。请跳过此服务并在本机手动重建。": "Route names within the same service must be unique. Skip this service and rebuild it manually on this machine.",
+    "需要补录目标地址": "Target URL required",
+    "请填 http(s):// 完整地址（原线路带路径时须含非根路径），不含账号密码、? 或 #。": "Enter a full http(s):// URL (must include non-root path if original route had one), without username/password, ? or #.",
+    "目标地址格式不符合要求": "Target URL format is invalid",
+    "请改为有效的 http:// 或 https:// 地址，去掉用户名密码、查询参数（?）或片段（#）后重新预览。": "Use a valid http:// or https:// URL and remove username/password, query (?), or fragment (#), then preview again.",
+    "需要填写去掉的路径前缀": "Path prefix to strip is required",
+    "原服务配置了路径前缀处理，请填写要去掉的前缀（如 /api）。": "The original service configured path prefix stripping; enter the prefix to remove (e.g. /api).",
+    "路径前缀格式不正确": "Invalid path prefix format",
+    "请以 / 开头（如 /api），不要含空格、? 或 #。": "Start with / (e.g. /api) and do not include spaces, ? or #.",
+    "需要补录健康检查路径": "Health check path required",
+    "请填写以 / 开头的健康检查路径（如 /health）。": "Enter a health check path starting with / (e.g. /health).",
+    "健康检查路径格式不正确": "Invalid health check path format",
+    "路径需以 / 开头，不含空格、? 或 #。": "Path must start with / and contain no spaces, ? or #.",
+    "没有可转发流量的启用线路": "No enabled routes available to forward traffic",
+    "该服务所有线路都处于停用状态，为避免添加无法正常使用的服务，不能导入。请跳过此服务，或在本机手动重建并启用线路。": "All routes of this service are disabled. To avoid adding an unusable service, it cannot be imported. Skip this service, or rebuild and enable routes manually on this machine.",
+    "目标地址与本机已暂停的线路冲突": "Target conflicts with a locally paused route",
+    "该目标与本机正在临时暂停的线路相同，系统已阻止导入。请改填其他目标地址后重新预览，或跳过此服务。": "This target is the same as a temporarily paused local route; import was blocked. Enter another target URL and preview again, or skip this service.",
+    "目标地址指向本机入口，会造成转发绕圈": "Target URL points to this local entry, which would create a forwarding loop",
+    "该地址指向 Linkgate 本机正在监听的地址，导入后请求会在本机循环。请改填实际后端的目标地址后重新预览，或跳过此服务。": "This address points to a Linkgate local listen address, so requests would loop locally after import. Enter the actual backend target URL and preview again, or skip this service.",
+    "服务自定义请求头不支持自动迁移": "Custom service headers cannot be migrated automatically",
+    "原服务带有自定义请求头，无法随文件安全迁移。请跳过此服务，或在本机手动重建并配置请求头。": "Original service has custom headers that cannot be migrated safely in a file. Skip this service, or rebuild and configure headers manually on this machine.",
+    "线路自定义请求头不支持自动迁移": "Custom route headers cannot be migrated automatically",
+    "该线路带有自定义请求头，无法随文件安全迁移。请跳过此服务，或在本机手动重建并配置。": "This route has custom headers that cannot be migrated safely in a file. Skip this service, or rebuild and configure manually on this machine.",
+    "服务规则配置不支持自动迁移": "Service routing rules cannot be migrated automatically",
+    "原服务的分流或访问规则未随文件迁移。请跳过此服务，或在本机手动重建并配置。": "Original service's routing or access rules were not exported with the file. Skip this service, or rebuild manually on this machine.",
+    "私有证书配置不支持自动迁移": "Private certificate configuration cannot be migrated automatically",
+    "证书文件不随文件迁移。请跳过此服务，或在本机准备证书后手动重建。": "Certificate files are not carried in migration files. Skip this service, or prepare certificates locally and rebuild manually.",
+    "自定义证书信任配置不支持自动迁移": "Custom certificate trust settings cannot be migrated automatically",
+    "原线路使用了私有证书信任设置，无法自动迁移。请跳过此服务，或在本机准备好证书后手动重建。": "Original route used private certificate trust settings that cannot be migrated automatically. Skip this service, or prepare certificates locally and rebuild manually.",
+    "服务器身份校验设置不支持自动迁移": "Server identity verification setting cannot be migrated automatically",
+    "原线路关闭了服务器身份校验，导入不会带入该设置。请跳过此服务并修复服务端证书，或在本机手动配置。": "Original route disabled server identity verification; import will not carry that setting. Skip this service and fix the server certificate, or configure manually on this machine.",
+    "Host 或证书名称覆盖不支持自动迁移": "Host or TLS server-name override cannot be migrated automatically",
+    "原线路设置了主机头或证书名称覆盖，无法自动迁移。请跳过此服务，或在本机手动重建并配置。": "Original route had a Host header or certificate name override that cannot be migrated automatically. Skip this service, or rebuild and configure manually on this machine.",
+    "自定义通道类型不支持自动迁移": "Custom channel type cannot be migrated automatically",
+    "该线路使用了自定义通道标签，无法保证相同转发策略。请跳过此服务，或在本机手动重建。": "This route used a custom channel label, so identical forwarding behavior cannot be guaranteed. Skip this service, or rebuild manually on this machine.",
+    "模板不支持自定义探测超时": "Template does not support custom probe timeouts",
+    "模板只能按固定规则检查线路，套不上你的自定义探测超时，导入会改变健康检查。可重选其他服务，或手动改选本人迁移再试。": "Templates only check routes with fixed rules and cannot apply your custom probe timeout; importing would change health checks. Reselect other services, or switch manually to personal migration and retry.",
+    "模板不支持这项服务超时设置": "Template does not support this service timeout setting",
+    "服务的超时设置超出了模板的固定规则，导入时会被拦下。可重选排除此服务，或手动改选本人迁移再试。": "The service's timeout setting exceeds template fixed rules and will be blocked on import. Reselect excluding this service, or switch manually to personal migration and retry.",
+    "模板不支持这项线路规则": "Template does not support this route rule",
+    "线路规则超出了模板的固定规则，导入时会被拦下。可重选排除此服务，或手动改选本人迁移再试。": "This route rule exceeds template fixed rules and will be blocked on import. Reselect excluding this service, or switch manually to personal migration and retry.",
+    "探针请求方法不支持自动迁移": "Probe HTTP method cannot be migrated automatically",
+    "原线路的探针方法不在自动迁移支持范围内。请跳过此服务，或在本机手动重建并配置探针。": "Original route's probe method is outside automatic migration support. Skip this service, or rebuild and configure the probe manually on this machine.",
+    "原目标地址包含无法安全迁移的部分": "Original target URL contains parts that cannot be safely migrated",
+    "原地址含有无法自动剥离的复杂部分。请跳过此服务并在本机手动重建，或仅在下方补录干净的协议与主机地址（以预览通过为准）。": "Original URL has complex parts that cannot be stripped automatically. Skip this service and rebuild manually on this machine, or enter only clean scheme and host below (subject to preview passing).",
+    "探针期望状态码与本机设置不一致": "Probe expected status code differs from local setting",
+    "直接迁移会改变原线路的健康判定标准。请跳过此服务并在本机手动重建，或调整后重新预览。": "Migrating directly would change how original route health is judged. Skip this service and rebuild manually on this machine, or adjust and preview again.",
+    "原服务含自定义请求头（未随文件迁移）": "Original service has custom headers (not migrated in file)",
+    "请求头可能包含密钥或身份信息，不随文件迁移。请跳过此服务并在本机手动重建。": "Headers may contain secrets or identity information and are not carried in migration files. Skip this service and rebuild manually on this machine.",
+    "原服务引用私有证书（未随文件迁移）": "Original service references private certificates (not migrated in file)",
+    "证书不跨机器自动迁移。请跳过此服务并在本机手动重建。": "Certificates do not migrate across machines automatically. Skip this service and rebuild manually on this machine.",
+    "原配置关闭了服务器身份校验（不导入）": "Original config disabled server identity verification (not imported)",
+    "导入不会关闭服务器身份校验。请跳过此服务并修复服务端证书。": "Import never disables server identity verification. Skip this service and fix the server certificate.",
+    "文件版本不受支持": "Unsupported file version",
+    "请把 Linkgate 更新到最新版本，或让对方重新导出。": "Update Linkgate to the latest version, or ask the sender to export again.",
+    "添加后会在本机回环地址开始监听（只允许这台电脑上的程序访问）。": "Added services start listening on the loopback address (only programs on this computer can access them).",
+    "新服务沿用本机当前的超时、探针等全局设置，不采用导出方的全局设置。": "New services use this machine's current global timeout, probe, and other settings, not the exporter's global settings.",
+    "预览未在操作系统中实际占用端口；如果应用时端口被其他程序占用，本次会整体失败且不会写入。": "Preview does not actually bind ports in the OS; if another program occupies a port at apply time, the whole batch fails without writing anything.",
+    "应用后，后台健康探针（如已开启）会开始检查新线路的目标地址。": "After applying, background health probes (if enabled) start checking target URLs of new routes.",
+    "部分线路的探针超时已按其自身配置固定，不随全局超时调整。": "Probe timeouts for some routes are fixed by their own configuration and do not follow global timeout changes.",
+    "包含不支持自动迁移的配置": "Contains configuration that cannot be migrated automatically",
+    "此项无法通过补录解决。请跳过此服务（不影响其他服务），或在本机手动重建。": "This item cannot be resolved by filling in fields. Skip this service (does not affect other services), or rebuild manually on this machine.",
+    "此项暂不能直接导入": "This item cannot be imported directly yet",
+    "你可以调整名称、端口或目标地址后重新预览；若仍不通过，直接点「跳过此服务」即可，不影响其他勾选服务。": "You can adjust name, port, or target URL and preview again; if it still fails, click \"Skip this service\" — other selected services are unaffected.",
+    "缺少配置版本凭据，本次未执行。请重新读取版本后再试。": "Missing configuration version token; nothing was executed. Re-read the version and try again.",
+    "另一窗口改过配置，本次未执行。你的选择与输入已保留，请核对最新配置后重新操作。": "Another window changed the config; nothing was executed. Your selections and inputs were kept; check the latest config and try again.",
+    "文件或选择项与上次预览不一致，本次未写入。请重新生成影响预览。": "File or selections do not match the last preview; nothing was written. Generate the impact preview again.",
+    "当前选择尚未满足全部导入条件，本次未写入。请重新生成预览并处理提示项。": "Current selections do not meet all import requirements; nothing was written. Generate the preview again and resolve flagged items.",
+    "预览后本机线路的暂停状态发生了变化，为避免影响已暂停线路，本次未写入。你的输入已保留，请重新预览核对。": "Pause state of local routes changed after preview; to avoid affecting paused routes nothing was written. Inputs were kept; preview again to verify.",
+    "监听端口已被其他程序占用，本次未添加任何服务。请返回修改端口后重新预览。": "Listen port is occupied by another program and no services were added. Go back, change ports, and preview again.",
+    "写入配置或备份失败，本次未生效。你的输入已保留，请检查磁盘空间与目录权限后再试。": "Writing config or backup failed and nothing took effect. Inputs were kept; check disk space and directory permissions and retry.",
+    "当前后台暂不支持配置迁移功能，请升级后台后重试。": "This backend does not currently support config migration; upgrade the backend and retry.",
+    "该迁移文件版本不受当前后台支持，请更新 Linkgate 后重试。": "This migration file version is not supported by the current backend; update Linkgate and retry.",
+    "文件格式不是 Linkgate 迁移文件。": "File format is not a Linkgate migration file.",
+    "迁移文件内容未通过校验（可能已损坏或被修改），请让对方重新导出原文件。": "Migration file content failed validation (it may be corrupted or modified); ask the sender to re-export the original file.",
+    "导入选择项不符合要求，请重新选择服务后预览。": "Import selections are invalid; reselect services and preview.",
+    "文件包含当前版本不支持的字段，请确认双方 Linkgate 版本一致。": "File contains fields not supported by this version; make sure both sides run compatible Linkgate versions.",
+    "合并后的配置未通过校验，本次未写入。请减少同时导入的冲突项或改为本机手动重建。": "Merged config failed validation; nothing was written. Import fewer conflicting items at once or rebuild manually on this machine.",
+    "所选导出服务已不存在或选择无效，请重新选择要导出的服务。": "Selected services to export no longer exist or selection is invalid; reselect services to export.",
+    "导出模式无效，请切换模式后重试。": "Invalid export mode; switch mode and retry.",
+    "本次处理的服务或线路数量超过单次上限，请减少数量后分批操作。": "Number of services or routes exceeds the per-operation limit; reduce and run in batches.",
+    "部分服务或线路名称不适合保留在本人迁移文件中，请改用模板模式导出。": "Some service or route names are unsuitable to keep in a personal migration file; use template mode to export instead.",
+    "后台未完成本次操作，未写入任何配置。你的选择或输入已保留，请稍后重试；若多次失败，可改为跳过问题项或在本机手动添加。": "Backend did not complete this operation and wrote nothing to config. Selections or inputs were kept; retry shortly, or skip problem items / add manually on this machine if failures persist.",
+    "文件内容不是文本": "File content is not text",
+    "文件超过 1 MB 大小上限，请分批导出导入": "File exceeds the 1 MB size limit; export and import in smaller batches",
+    "文件不是有效的迁移文件（字符串格式错误）": "File is not a valid migration file (malformed string encoding)",
+    "文件字符串转义不正确": "Incorrect string escaping in file",
+    "文件包含未转义的控制字符": "File contains unescaped control characters",
+    "文件字符编码格式不正确": "Invalid character encoding in file",
+    "文件包含非法转义符": "File contains invalid escape sequences",
+    "文件字符串未闭合": "Unterminated string in file",
+    "文件嵌套层级过深（最大 12 层）": "File nesting is too deep (maximum 12 levels)",
+    "文件内容不完整": "Incomplete file content",
+    "文件包含不允许的字段名": "File contains disallowed field names",
+    "文件包含重复的键，文件可能已损坏或被篡改": "File contains duplicate keys and may be corrupted or tampered with",
+    "文件格式不正确（缺少冒号）": "Invalid file format (missing colon)",
+    "文件格式不正确（缺少逗号）": "Invalid file format (missing comma)",
+    "文件格式不正确（数组缺少逗号）": "Invalid file format (missing comma in array)",
+    "数值超出范围": "Number out of range",
+    "文件不是有效的 JSON 迁移文件": "File is not a valid JSON migration file",
+    "文件末尾有多余内容，可能不是标准迁移文件": "Extra trailing content in file; it may not be a standard migration file",
+    "包含不支持的字段，已停止导入。请确认双方 Linkgate 版本一致或重新导出。": "Contains unsupported fields and import stopped. Make sure both sides run the same Linkgate version, or re-export.",
+    "这不是有效的 Linkgate 迁移文件": "This is not a valid Linkgate migration file",
+    "请导入「导出服务配置」下载的 JSON 文件本身，不要导入接口外壳。": "Import the JSON file downloaded via \"Export service configs\" itself, not an API response wrapper.",
+    "这不是通过「导出服务配置」生成的 Linkgate 迁移文件": "This Linkgate migration file was not generated via \"Export service configs\"",
+    "该迁移文件版本不受支持。请把 Linkgate 更新到最新版本，或让对方重新导出。": "This migration file version is unsupported. Update Linkgate to the latest version, or ask the sender to export again.",
+    "迁移文件的模式标识无效": "Migration file mode marker is invalid",
+    "迁移文件缺少服务列表": "Migration file is missing the service list",
+    "迁移文件里没有任何服务": "Migration file contains no services",
+    "文件": "File",
+    "包含凭据或不应直接迁移的敏感配置，已停止导入。请使用标准「导出服务配置」重新生成文件。": "Contains credentials or sensitive settings that must not be migrated directly; import stopped. Use standard \"Export service configs\" to generate the file.",
+    "试图带入「跳过服务器身份校验」设置，已拒绝导入。": "Attempted to carry \"skip server identity verification\" setting; import was rejected.",
+    "缺少有效的标识，文件可能已损坏": "Missing valid identifier; file may be corrupted",
+    "迁移文件包含重复的服务标识，文件可能已损坏": "Migration file contains duplicate service identifiers and may be corrupted",
+    "迁移文件中的服务名称格式不正确": "A service name in the migration file has an invalid format",
+    "迁移文件包含无效的监听端口": "Migration file contains an invalid listen port",
+    "服务缺少线路列表": "Service is missing its route list",
+    "服务缺少待处理清单": "Service is missing its pending-items list",
+    "单个服务的线路或待处理项超过单次上限，请分批处理。": "Routes or pending items for one service exceed the per-operation limit; process in smaller batches.",
+    "模板文件不应包含服务名称或监听端口，请让对方重新导出标准模板。": "Template file must not contain service names or listen ports; ask the sender to export a standard template.",
+    "线路缺少有效的标识，文件可能已损坏": "Route is missing a valid identifier; file may be corrupted",
+    "同一服务内存在重复的线路标识": "Duplicate route identifier within the same service",
+    "线路字段格式不正确": "Route field has an invalid format",
+    "模板文件不应包含线路名称，请让对方重新导出标准模板。": "Template file must not contain route names; ask the sender to export a standard template.",
+    "目标地址无效或模板文件夹带目标地址，已拒绝导入": "Target URL invalid or template file carried a target URL; import rejected",
+    "线路探针配置缺失或格式不正确": "Route probe configuration is missing or invalid",
+    "线路探针配置": "Route probe configuration",
+    "线路故障码列表格式不正确": "Route failure-code list format is invalid",
+    "待处理清单项格式不正确": "Pending-items list entry format is invalid",
+    "待处理清单": "Pending-items list",
+    "待处理清单引用了不存在的线路": "Pending-items list references a nonexistent route",
+    "待处理清单的阻断标记与类型不一致，已拒绝歧义文件": "Blocking flag in pending-items list disagrees with item type; ambiguous file rejected",
+    "线路级待处理项缺少线路标识": "Route-level pending item is missing its route identifier",
+    "服务级待处理项不应带线路标识": "Service-level pending item must not carry a route identifier",
+    "待处理清单存在重复或互相矛盾的条目，已拒绝导入": "Pending-items list has duplicate or contradictory entries; import rejected",
+    "迁移文件包含的线路总数超过单次上限，请分批处理。": "Total routes in migration file exceed the per-operation limit; process in smaller batches.",
+    "请填写目标地址": "Enter target URL",
+    "地址过长": "Address is too long",
+    "地址中不能包含空白、控制字符或反斜杠": "Address cannot contain whitespace, control characters, or backslashes",
+    "地址不能包含查询参数（?）或片段（#）": "Address cannot contain query parameters (?) or fragments (#)",
+    "缺少主机名或 IP 地址": "Missing hostname or IP address",
+    "地址不能包含用户名或密码": "Address cannot contain username or password",
+    "地址格式不正确，请检查主机名与端口": "Invalid address format; check hostname and port",
+    "只支持 HTTP(S) 地址": "Only HTTP(S) addresses are supported",
+    "主机名或 IP 地址无效": "Invalid hostname or IP address",
+    "地址中的端口无效": "Invalid port in address",
+    "此处只需协议和主机地址，不要带路径": "Only scheme and host are needed here; do not include a path",
+    "请填写健康检查路径（以 / 开头）": "Enter a health check path (starting with /)",
+    "路径需以 / 开头，不含空格、?、# 或反斜杠": "Path must start with / and contain no spaces, ?, #, or backslashes",
+    "路径前缀需以 / 开头（如 /api），不含空格、?、# 或反斜杠": "Path prefix must start with / (e.g. /api) and contain no spaces, ?, #, or backslashes",
+    "原线路含非根路径，仅填主机或 / 不够，请补录含具体路径的完整地址（如 /api）": "Original route has a non-root path; host-only or / is insufficient. Enter the full URL including the specific path (e.g. /api)",
+    "原线路带路径，需要补录含路径的完整目标 URL，不能只使用文件中的主机地址": "Original route included a path; you must enter a full target URL with path and cannot use only the host address from the file",
+    "请补录完整目标 URL（含必要路径）": "Enter the full target URL (including required path)",
+    "请补录目标 URL（或勾选「使用文件中的目标地址」）": "Enter target URL (or check \"Use target URL from file\")",
+    "服务名称无效：不能为空或首尾空白，不能含 / ? # \\ 或控制字符": "Invalid service name: cannot be empty or have leading/trailing whitespace, and cannot contain / ? # \\ or control characters",
+    "监听端口需为 1–65535 的整数": "Listen port must be an integer from 1–65535",
+    "请填写监听端口（1–65535）": "Enter a listen port (1–65535)",
+    "请填写「去掉路径前缀」（如 /api）；若不需要可设为跳过": "Enter \"Strip path prefix\" (e.g. /api); if not needed, choose skip",
+    "未授权使用文件中的目标地址，不能采用文件地址。": "Not authorized to use target URLs from the file; file address cannot be used.",
+    "该线路需要补录完整 URL，不能用文件主机地址代替。": "This route requires entering a full URL; the file's host address cannot substitute.",
+    "预览返回的目标地址无效。": "Target URL returned by preview is invalid.",
+    "预览与当前手填地址不一致，请重新预览。": "Preview does not match the currently typed address; preview again.",
+    "请补录目标 URL": "Enter target URL",
+    "未知": "Unknown",
+    "请先关闭导入窗口，再进行导出。": "Close the import window before exporting.",
+    "请先关闭当前已打开的窗口，再进行导出或导入。": "Close the currently open window before exporting or importing.",
+    "按服务生成迁移文件，不会修改配置，也不会连接目标地址。": "Generates a migration file per service; does not modify config or connect to target URLs.",
+    "无法读取当前服务列表与配置版本，请点击重新读取。": "Cannot read current service list and config revision; click reload.",
+    "1. 选择范围与模式": "1. Choose scope and mode",
+    "2. 确认导出内容": "2. Confirm export contents",
+    "3. 交给浏览器": "3. Hand off to browser",
+    "文件已交给浏览器": "Handed to browser",
+    "文件名：": "Filename: ",
+    "请在浏览器下载列表或下载目录确认文件已保存，面板无法确认最终下载结果。": "Confirm the file is saved in your browser's download list or folder; the panel cannot verify final download completion.",
+    "模板模式：不含名称、端口与目标地址，对方导入时需补录。": "Template mode: excludes names, ports, and target URLs; recipient fills them in on import.",
+    "本人迁移模式：按你确认勾选的项保留了信息，仍不含密钥、请求头与证书，请妥善保管。": "Personal migration mode: keeps items you explicitly checked; still excludes keys, headers, and certificates. Store it carefully.",
+    "已交给浏览器": "Handed to browser",
+    "再导出一份": "Export another",
+    "完成": "Done",
+    "这些服务都不能自动导入，未下载": "None of these services can be auto-imported; nothing downloaded",
+    "部分服务不能自动导入，尚未下载": "Some services cannot be auto-imported; not downloaded yet",
+    "它们含有不能靠补录解决的配置，导入时会直接拦下，本次不下载文件。": "They contain settings that filling in fields cannot resolve and will be blocked on import; no file is downloaded this time.",
+    "标为「不能自动导入」的服务即使写进文件，导入时也会被拦下或需跳过，不会静默生效。可先返回重选排除它们。": "Services marked \"Cannot auto-import\" will still be blocked or need skipping even if written to a file and never take effect silently. Go back to reselect and exclude them.",
+    "也可以手动改选本人迁移再试：只切模式，不替你勾选名称、端口或地址；后台是否支持以导入预览为准。": "You can also switch manually to personal migration and retry: this only switches mode and does not auto-check names, ports, or URLs; whether the backend supports them is confirmed by import preview.",
+    "可补录后导入": "Importable after filling fields",
+    "不能自动导入": "Cannot auto-import",
+    "只含名称、端口、目标地址等普通补录项，导入时按提示填写即可，不影响导入。": "Contains only ordinary fill-in items such as name, port, and target URL; fill them in as prompted on import. Does not block import.",
+    "返回重选服务": "Back to reselect services",
+    "继续下载（含不能自动导入项）": "Download anyway (incl. non-auto-importable items)",
+    "手动改选本人迁移": "Switch manually to personal migration",
+    "未下载": "Not downloaded",
+    "待确认是否下载": "Pending download confirmation",
+    "请确认本次导出的服务与内容（尚未生成或下载文件）": "Confirm the services and contents to export (file not yet generated or downloaded)",
+    "服务与线路名称": "Service and route names",
+    "监听端口": "Listen port",
+    "目标主机地址（不含路径）": "Target host address (no path)",
+    "模式：模板模式。保留线路结构与内置安全策略，不含名称、端口、目标地址、密钥、自定义请求头或证书设置。": "Mode: Template mode. Keeps route structure and built-in safety policies; excludes names, ports, target URLs, keys, custom headers, and certificate settings.",
+    "名称、端口、目标地址均不保留": "Names, ports, and target URLs are not kept",
+    "。不含密钥、自定义请求头与证书。": ". Excludes keys, custom headers, and certificates.",
+    "已勾选保留目标主机地址：导出文件会包含上述主机的地址，请确认仅自己换机使用。": "Keeping target host addresses checked: the exported file will contain addresses of the listed hosts. Confirm it is for your own migration only.",
+    "返回修改": "Back to edit",
+    "正在生成…": "Generating…",
+    "确认导出并下载": "Confirm export and download",
+    "正在生成迁移文件…": "Generating migration file…",
+    "确认无误后生成并下载 .json 文件": "Generate and download .json file once verified",
+    "导出哪些服务": "Which services to export",
+    "一个服务": "One service",
+    "多个服务": "Multiple services",
+    "配置已变化，刚才冻结的服务列表与版本已失效。请重新读取并确认选择。": "Config changed; the frozen service list and revision just used are stale. Re-read and confirm your selection.",
+    "重新读取最新服务列表并选择": "Re-read latest services and select",
+    "正在读取当前服务列表与配置版本…": "Reading current service list and config revision…",
+    "重新读取服务列表与版本": "Re-read service list and revision",
+    "选择要导出的服务": "Select services to export",
+    "全选": "Select all",
+    "清空": "Clear",
+    "当前还没有服务可导出，可先添加服务或改为导入。": "No services to export yet; add a service first or switch to import.",
+    "迁移模式": "Migration mode",
+    "模板模式（适合分享，不含地址）": "Template mode (for sharing, no addresses)",
+    "本人迁移模式（自己换机）": "Personal migration mode (moving between own machines)",
+    "不含名称、端口、目标地址、密钥、自定义请求头与证书；对方导入时需补录目标地址。": "Excludes names, ports, target URLs, keys, custom headers, and certificates; recipient fills in target URLs on import.",
+    "保留名称": "Keep names",
+    "保留监听端口": "Keep listen ports",
+    "保留目标主机地址（不含路径）": "Keep target host addresses (no path)",
+    "默认三项均不勾选（不带地址、端口与名称），需要哪项再显式勾选。本人迁移文件请勿公开发送。": "By default all three are unchecked (no URLs, ports, or names); check only what you explicitly want to keep. Do not share personal migration files publicly.",
+    "下一步：确认导出内容": "Next: confirm export contents",
+    "列表与版本已过期，请重新读取并选择": "List and revision are stale; re-read and select",
+    "正在准备服务列表与版本…": "Preparing service list and revision…",
+    "请至少选择一个服务": "Select at least one service",
+    "配置已被其他窗口修改，本次未导出。请重新读取最新服务列表并确认选择。": "Config was changed by another window and nothing was exported. Re-read latest service list and confirm selection.",
+    "后台返回的迁移文件不完整或为空，未下载。请确认后台版本后重试。": "Migration file returned by backend is incomplete or empty; not downloaded. Check backend version and retry.",
+    "当前环境不支持浏览器文件下载": "This environment does not support browser file downloads",
+    "模板": "Template",
+    "请先关闭导出窗口，再进行导入。": "Close the export window before importing.",
+    "请先关闭当前已打开的窗口，再进行导入或导出。": "Close the currently open window before importing or exporting.",
+    "只添加新服务。预览时不会连接目标地址。": "Only adds new services. Preview never connects to target URLs.",
+    "文件超过 1 MB 大小上限，未读取": "File exceeds the 1 MB size limit and was not read",
+    "请选择一个 .json 迁移文件": "Please choose a .json migration file",
+    "文件无法识别": "Unrecognized file",
+    "1. 选文件": "1. Choose file",
+    "2. 勾选与补录": "2. Select and fill in",
+    "3. 影响预览": "3. Impact preview",
+    "选择 Linkgate 迁移文件（.json）": "Choose a Linkgate migration file (.json)",
+    "仅使用「导出服务配置」下载的 .json 文件，文件只在当前窗口临时使用。": "Use only .json files downloaded via \"Export service configs\"; files are used temporarily in this window only.",
+    "选择迁移文件…": "Choose migration file…",
+    "导入规则": "Import rules",
+    "只新增、不覆盖本机服务，也不改全局设置。": "Adds new services only; never overwrites local services or changes global settings.",
+    "默认不使用文件里的目标地址，需逐条补录或显式勾选授权。": "Target URLs from the file are not used by default; fill them in per route or explicitly check authorization.",
+    "请求头、证书、规则等复杂配置不自动迁移，只能跳过或本机手动重建。": "Complex settings such as headers, certificates, and rules do not migrate automatically and can only be skipped or rebuilt manually.",
+    "文件：": "File: ",
+    "模板模式": "Template mode",
+    "本人迁移模式": "Personal migration mode",
+    "重新选择文件": "Choose a different file",
+    "重新选择文件将清空当前未应用的勾选与补录，是否继续？": "Choosing a different file clears current unapplied selections and entries. Continue?",
+    "重新选择文件？": "Choose a different file?",
+    "当前未应用的勾选与补录将被清空（尚未写入任何配置）。": "Current unapplied selections and entries will be cleared (nothing has been written to config).",
+    "重新选择": "Choose file again",
+    "使用文件中的目标地址": "Use target URLs from file",
+    "已开启：未手填地址的线路使用文件中的地址（下方逐条列出），手填地址优先。更改此项需重新预览。": "On: routes without a typed URL use the address from the file (listed below); typed URLs win. Changing this requires a new preview.",
+    "默认关闭：不使用文件中的目标地址，需逐条手填。仅确认信任文件时勾选。": "Off by default: target URLs from the file are not used and must be entered per route. Check only if you trust the file.",
+    "勾选要导入的服务并补全缺项": "Check services to import and complete missing fields",
+    "同名或含复杂配置的服务默认跳过；勾选或补录的任何修改都会使预览失效。": "Duplicate-named or complex-config services are skipped by default; any change to selection or entries invalidates the preview.",
+    "勾选可新增的服务": "Check importable services",
+    "全部设为跳过": "Set all to skip",
+    "首线已停用": "First route disabled",
+    "改名新增": "Rename and add",
+    "新增此服务": "Add this service",
+    "跳过（保留本机同名服务）": "Skip (keep existing local service)",
+    "跳过（不导入此项）": "Skip (do not import this item)",
+    "服务名称": "Service name",
+    "监听端口（必填）": "Listen port (required)",
+    "默认或文件中的端口": "Default or file port",
+    "去掉路径前缀（需补录）": "Strip path prefix (required input)",
+    "如 /api": "e.g. /api",
+    "已启用": "Enabled",
+    "目标 URL": "Target URL",
+    "（必填，须含非根路径）": " (required, must include non-root path)",
+    "（必填补录）": " (input required)",
+    "（手动填写优先）": " (typed input wins)",
+    "留空则用已授权的文件地址": "Blank uses the authorized file URL",
+    "原线路含非根路径：须填含具体路径的完整 URL（如 https://host/api），仅填主机或 / 无效。": "Original route had a non-root path: enter the full URL with specific path (e.g. https://host/api); host-only or / is invalid.",
+    "支持 http/https（省略时补 http://），不含账号密码、? 或 #；仅文字检查，不访问地址。": "Supports http/https (http:// added if omitted), without credentials, ? or #; text check only, never visits the URL.",
+    "健康检查路径（需补录）": "Health check path (input required)",
+    "以下复杂配置无法通过补录自动导入": "The following complex settings cannot be migrated automatically by filling fields",
+    "跳过此服务（不影响其他勾选服务）": "Skip this service (does not affect other checked services)",
+    "放弃此项并在本机手动重建": "Drop this item and rebuild manually on this machine",
+    "此项含无法自动迁移的复杂配置，已默认设为跳过（不会导入）。如需此服务，可在本机手动重建。": "This item has complex settings that cannot be migrated automatically and is set to skip by default (will not be imported). Rebuild manually on this machine if you need this service.",
+    "此项已设为跳过，应用时不会改动它。": "Set to skip; applying will not modify it.",
+    "在本机手动重建此服务": "Rebuild this service manually on this machine",
+    "请使用面板的「添加服务」入口在本机手动创建服务并配置所需参数。": "Use the panel's \"Add service\" entry to create the service locally and configure its settings.",
+    "当前无法打开手动新建，当前导入内容已保留。": "Manual creation cannot be opened right now; current import contents are kept.",
+    "转为手动新建并放弃导入草稿？": "Switch to manual creation and discard import draft?",
+    "请核对：关闭导入窗口后，本次尚未应用的勾选与补录草稿将被放弃，再打开本机手动新建服务窗口。确认前不会写入任何配置。": "Please confirm: after closing the import window, unapplied selections and entries from this run will be discarded and the local manual create-service window opens. Nothing is written before you confirm.",
+    "放弃导入草稿并手动新建": "Discard import draft and create manually",
+    "（已停用）": " (disabled)",
+    "（已启用）": " (enabled)",
+    "未生效（该服务存在阻塞项，应用不会写入）": "Not effective (this service has blockers; applying will not write it)",
+    "（来自文件）": " (from file)",
+    "（手动填写）": " (typed manually)",
+    "（该线路停用，不转发流量）": " (route disabled; forwards no traffic)",
+    "影响预览（尚未写入，预览不连接目标地址）": "Impact preview (nothing written yet; preview never connects to target URLs)",
+    "将新增：": "Will add: ",
+    "跳过（保留现状）：": "Skip (keep as is): ",
+    "待处理阻塞项：": "Blocking items: ",
+    "当前没有要新增的服务，不会写入任何内容。可返回重新勾选，或直接关闭。": "No services are selected to add and nothing will be written. Go back to reselect, or close directly.",
+    "后台判定当前预览尚未就绪。请补齐缺项后重新预览，或将不支持的服务设为跳过。": "Backend says this preview is not ready yet. Complete missing fields and preview again, or set unsupported services to skip.",
+    "预览通过。请核对下方服务名、端口与实际目标地址，确认无误后点击「确认应用」。": "Preview passed. Verify service names, ports, and actual target URLs below, then click \"Confirm apply\".",
+    "还有阻塞项未解决，暂不能应用。你可以去补录、重新预览，或把对应服务设为跳过。": "Blocking items remain and cannot be applied yet. Fill in entries and preview again, or set the corresponding services to skip.",
+    "当前状态已变化，请重新预览核对。": "Current state changed; preview again to verify.",
+    "未命名服务": "Unnamed service",
+    "跳过 · 不改动": "Skip · no changes",
+    "可新增": "Ready to add",
+    "需处理": "Needs attention",
+    "未填": "Not filled",
+    "本次将写入的目标地址": "Target URL to be written this run",
+    "生效状态（该服务当前被阻断，任何地址都不会写入）": "Effective state (this service is currently blocked; no URL will be written)",
+    "去掉路径前缀：": "Strip path prefix: ",
+    "请核对此项提醒后再确认。": "Review this reminder before confirming.",
+    "去修改此项": "Edit this item",
+    "跳过此服务（不影响其他服务）": "Skip this service (does not affect other services)",
+    "提交前最后核对：目标地址来源": "Final check before submit: target URL source",
+    "所有服务均已设为跳过，不会写入任何内容。": "All services are set to skip; nothing will be written.",
+    "新增服务：": "Added services: ",
+    "。这些服务已在本机开始监听；若后台健康探针已开启且线路目标有效，后台会开始检查线路状态，请打开服务页确认。": ". These services are now listening locally; if backend health probes are enabled and targets are valid, backend will start checking them. Open the service page to confirm.",
+    "正在写入新增服务…": "Writing new services…",
+    "正在生成影响预览（不会写入）…": "Generating impact preview (no writes)…",
+    "未选择要新增的服务": "No services selected to add",
+    "预览有效 · 可应用 ": "Preview valid · ready to apply ",
+    "存在阻塞项 · 不能应用": "Blocking items present · cannot apply",
+    "全部跳过（不会写入）": "All skipped (nothing will be written)",
+    "全部跳过": "Skip all",
+    "上一步": "Back",
+    "下一步：生成影响预览": "Next: generate impact preview",
+    "还没有勾选任何要新增的服务；如需导入请至少勾选一项，否则可直接点「取消」。": "No services selected to add yet; check at least one to import, or click \"Cancel\" directly.",
+    "重新读取当前配置并预览": "Re-read current config and preview",
+    "按当前输入重新预览": "Preview again with current inputs",
+    "无法读取当前配置版本，已停止操作。请确认后台连接正常且支持迁移后重试。": "Cannot read current config revision; operation stopped. Confirm backend connection is healthy and supports migration, then retry.",
+    "另一窗口改过配置，本次预览基于旧版本已被拒绝，未写入。勾选与补录已保留，请点击「重新读取当前配置并预览」。": "Another window changed config; this preview was based on an older revision and rejected, nothing written. Selections and entries kept; click \"Re-read current config and preview\".",
+    "预览返回的配置版本与本次请求不一致，为安全起见不能应用。请重新预览。": "Config revision returned by preview does not match this request; cannot apply safely. Preview again.",
+    "后台未签发本次预览的确认凭据，为安全起见不能应用。请重新预览。": "Backend did not issue a confirmation token for this preview; cannot apply safely. Preview again.",
+    "输入在预览后发生了变化，旧预览已作废。请重新预览后再应用。": "Inputs changed after preview, so previous preview is void. Preview again before applying.",
+    "当前预览凭据不完整，请重新预览后再应用。": "Current preview token is incomplete; preview again before applying.",
+    "确认后保存配置、启动本机监听并按配置探测。请核对服务与目标地址：": "Saves config, starts local listeners, and probes per config after confirmation. Verify services and target URLs:",
+    "不会覆盖或删除本机同名服务，不修改全局设置，未勾选的服务保持跳过。若配置在确认前被其他窗口修改或线路暂停状态变化，本次会整体拒绝，不会部分写入。": "Never overwrites or deletes same-named local services, never changes global settings, and unchecked services remain skipped. If another window changed config or route pause states before confirmation, the whole batch is rejected with no partial writes.",
+    "再检查一下": "Check again",
+    "正在处理…": "Processing…",
+    "另一窗口改过配置，本次未写入。勾选与补录已保留，请点击「重新读取当前配置并预览」。": "Another window changed config and nothing was written. Selections and entries kept; click \"Re-read current config and preview\".",
+    "文件或选择项与上次预览不一致，本次未写入。输入已保留，请点击「按当前输入重新预览」。": "File or selections do not match the last preview and nothing was written. Inputs kept; click \"Preview again with current inputs\".",
+    "预览后线路暂停状态发生了变化，为避免影响已暂停线路，本次未写入。输入已保留，请重新预览核对。": "Route pause states changed after preview; to avoid affecting paused routes nothing was written. Inputs kept; preview again to verify.",
+    "监听端口已被其他程序占用，本次未添加任何服务。勾选与补录已保留，请修改端口后重新预览。": "Listen port is occupied by another program and no services were added. Selections and entries kept; change ports and preview again.",
+    "（未自动重试，请核对后重新预览）": " (not auto-retried; review and preview again)",
+    "导入尚未应用，关闭后本次勾选与补录内容将丢弃（不会写入配置）。确定关闭吗？": "Import has not been applied; closing discards selections and entries from this run (nothing is written to config). Close anyway?",
+    "放弃未应用的导入？": "Discard unapplied import?",
+    "尚未写入任何配置。关闭后本次勾选与补录内容将丢弃。": "Nothing has been written to config yet. Closing discards selections and entries from this run.",
+    "放弃并关闭": "Discard and close",
+    "配置迁移": "Config migration",
+    "服务迁移": "Service migration",
+    "按服务导出或从迁移文件新增服务；不含密钥，导入先预览再确认。": "Export per service or add services from a migration file; excludes keys, previews before confirmation on import.",
+    "有迁移文件？可直接导入，先看预览再确认。": "Have a migration file? Import directly, preview first, then confirm.",
+    "有未保存的 YAML 草稿，暂不能手动新建；当前导入草稿已完整保留，可先跳过此项继续导入。": "Unsaved YAML draft; cannot create manually right now. Current import draft is fully kept — skip this item to continue importing.",
+    "设置有未保存草稿，暂不能手动新建；当前导入草稿已完整保留，可先跳过此项继续导入。": "Unsaved settings draft; cannot create manually right now. Current import draft is fully kept — skip this item to continue importing.",
+    "配置写入进行中，请稍后再试；当前导入草稿已完整保留。": "Config write in progress; try again shortly. Current import draft is fully kept.",
+
+    // 9. 跨模块补充词条与固定状态文案
+    " Go 正则（区分大小写，需要时写 ": " Go regexp (case-sensitive; add ",
+    " 以其开头；": " starts with it; ",
+    " 完全相同；": " exact match; ",
+    "「从迁移文件导入」用于导入之前导出的 JSON 迁移文件，先预览再按服务新增，不覆盖本机同名服务。": "\"Import from migration file\" uses a previously exported JSON migration file: preview first, then add per service without overwriting same-named local services.",
+    "「可用」不代表每次都成功，「已降级」仍可能作为兜底被选用；最近一次探针结果见卡片下方。": "\"Available\" does not mean every request succeeds; \"Degraded\" routes can still serve as fallback. See below the card for the latest probe result.",
+    "全局": "Global",
+    "切换中英文界面语言": "Switch interface language (Chinese / English)",
+    "切换到浅色主题": "Switch to light theme",
+    "切换到深色主题": "Switch to dark theme",
+    "匹配方式帮助": "Match type help",
+    "多条规则按顺序匹配，第一条命中即生效。规则只改变优先尝试的线路，不改变换线与重试规则。": "Rules match in order and the first hit applies. Rules only change preferred route order; they never change failover or retry behavior.",
+    "展开线路摘要": "Expand route summary",
+    "已配置日志文件": "log file configured",
+    "应用磁盘上的 config.yaml 到运行中的服务（不是导入迁移文件，也不是刷新面板；改文本配置请用「编辑 YAML」）": "Apply config.yaml from disk to running services (not importing a migration file and not refreshing the panel; use Edit YAML to edit config text)",
+    "按优先级选路；带图钉标记的调用方命中 UA 规则，优先落到所示线路（标记按调用方类别推断，内核以原始 UA 匹配）。下图为自启动以来各调用方的最终落点；UA 为自报身份，不代表认证。无落点记录中含「结果未知」时：没有收到上游响应，可能已处理，请先确认结果，不要直接重发。": "Routes by priority; callers with a pin icon hit a UA rule and prefer the shown route (pin inferred from caller class; kernel matches raw UA). Below shows final destinations per caller since startup; UA is self-reported, not authentication. When \"Outcome unknown\" appears in destinations: no upstream response was received and processing may have happened. Confirm results first; do not resend blindly.",
+    "收起线路摘要": "Collapse route summary",
+    "无可用线路": "no available route",
+    "无线路": "no routes",
+    "未选线路": "no route selected",
+    "未配置日志文件（系统服务管理器仍可能收集标准输出）": "no log file configured (service manager may still collect stdout)",
+    "点击打开全局事件（重要）": "Click to open global events (important)",
+    "点击查看规则": "Click to view rules",
+    "版本不匹配": "version mismatch",
+    "界面语言": "Language",
+    "目标 URL（必填补录）": "Target URL (input required)",
+    "目标 URL（必填，须含非根路径）": "Target URL (required, must include non-root path)",
+    "目标 URL（手动填写优先）": "Target URL (typed input wins)",
+    "粘贴原服务地址可一次创建主备线路（主线与备用）；「只创建本地入口」只先建本地端口，稍后在该服务页补线路。": "Paste an original service URL to create primary and backup routes in one step; \"Create local entry only\" creates just the local port so you can add routes later on its page.",
+    "网络请求失败": "Network request failed",
+    "语言与主题": "Language & theme",
+    "读取磁盘上的 config.yaml 并应用到当前运行的后台服务（不是导入迁移文件，也不是刷新面板数据；修改配置文本请用「编辑 YAML」，按服务导入请用「配置与迁移」）。": "Reads config.yaml from disk and applies it to running backend services (not importing a migration file and not refreshing panel data; use Edit YAML to edit config text, and Import in Config & migration to add services from a migration file).",
+    "这些调用方优先走本线路：": "These callers prefer this route:",
+    "配置阈值": "configured threshold",
+    "面板界面渲染异常（后台已连接，每 2 秒自动重试恢复）": "Panel UI render error (backend still connected; retrying automatically every 2s)",
+    "）。前三种不区分大小写。": " for case-insensitive). The first three match case-insensitively.",
+    "：子串 = UA 中包含即可；": ": substring = contained in UA; "
+  }));
+  const I18N_COMPILED = [
+    ["^1 次请求$", "1 request"],
+    ["^此入口已收到 1 次请求$", "This entry has received 1 request"],
+    ["^自启动以来 · 1 次请求$", "Since startup · 1 request"],
+    ["^1 小时内换线 1 次 · 最近 ([^\\n]*) → ([^\\n]*)，([^\\n]*)$", "1 route switch in last hour · latest $1 → $2, ${t:3}"],
+    ["^1 小时内换线 ([0-9]+) 次 · 最近 ([^\\n]*) → ([^\\n]*)，([^\\n]*)$", "$1 route switches in last hour · latest $2 → $3, ${t:4}"],
+    ["^1 条新换线$", "1 new route switch"],
+    ["^1 条新换线 / 降级$", "1 new route switch / degradation"],
+    ["^([^\\n]+?) · 1 条线路$", "${t:1} · 1 route"],
+    ["^最近请求 ([^\\n]+)$", "Last request ${t:1}"],
+    ["^最近 ([^\\n]+)$", "Last ${t:1}"],
+    ["^([0-9]+) 分钟前$", "$1m ago"],
+    ["^([0-9]+) 小时前$", "$1h ago"],
+    ["^([0-9]+) 秒前$", "$1s ago"],
+    ["^([0-9]+) 天前$", "$1d ago"],
+    ["^已降级 ([0-9]+) 分钟 · ([^\\n]+?) · 仍作兜底$", "Degraded for $1m · ${t:2} (still fallback)"],
+    ["^已降级 ([0-9]+) 分钟 · ([^\\n]+)$", "Degraded for $1m · ${t:2}"],
+    ["^已降级 ([0-9]+) 分钟$", "Degraded for $1m"],
+    ["^已降级 ([0-9]+) 小时 · ([^\\n]+?) · 仍作兜底$", "Degraded for $1h · ${t:2} (still fallback)"],
+    ["^已降级 ([0-9]+) 小时 · ([^\\n]+)$", "Degraded for $1h · ${t:2}"],
+    ["^已降级 ([0-9]+) 小时$", "Degraded for $1h"],
+    ["^已降级 ([0-9]+) 天 · ([^\\n]+?) · 仍作兜底$", "Degraded for $1d · ${t:2} (still fallback)"],
+    ["^已降级 ([0-9]+) 天 · ([^\\n]+)$", "Degraded for $1d · ${t:2}"],
+    ["^已降级 ([0-9]+) 天$", "Degraded for $1d"],
+    ["^已降级 ([0-9]+) 秒 · ([^\\n]+?) · 仍作兜底$", "Degraded for $1s · ${t:2} (still fallback)"],
+    ["^已降级 ([0-9]+) 秒 · ([^\\n]+)$", "Degraded for $1s · ${t:2}"],
+    ["^已降级 ([0-9]+) 秒$", "Degraded for $1s"],
+    ["^已降级 刚刚$", "Degraded just now"],
+    ["^已降级 · ([^\\n]+) · 仍作兜底$", "Degraded · ${t:1} (still fallback)"],
+    ["^已降级 · ([^\\n]+)$", "Degraded · ${t:1}"],
+    ["^HTTP ([0-9]+)（未满足健康期望）$", "HTTP $1 (health expectation not met)"],
+    ["^超时（探针总时限 ([^\\n]+) 已用尽）$", "Probe budget $1 exhausted"],
+    ["^超时（探针总时限已用尽）$", "Probe time budget exhausted"],
+    ["^内核返回 HTTP ([0-9]+)（每 2 秒重试）$", "Kernel returned HTTP $1 (retrying every 2s)"],
+    ["^超时（探针总时限 ([^\\n]+) 已用尽）$", "Probe budget $1 exhausted"],
+    ["^超时（探针总时限已用尽）$", "Probe time budget exhausted"],
+    ["^(\\d{4}-\\d{2}-\\d{2} [\\d:]+) · 全局 · ([^\\n]*)$", "$1 · Global · $2"],
+    ["^未验证服务器身份：([^\\n]+)$", "Server identity not verified: $1"],
+    ["^当前 · ([^\\n]+)$", "Current · $1"],
+    ["^HTTP ([0-9]+) · (已连通，端点正常响应|已连通，但需要认证|已连通，但此路径不存在；可改探针路径|已连通，但服务端返回错误|已连通，但端点返回非预期响应|已连通) · ([0-9.]+) ms（未满足配置的健康期望）$", "HTTP $1 · ${t:2} · $3 ms (health expectation not met)"],
+    ["^HTTP ([0-9]+) · (已连通，端点正常响应|已连通，但需要认证|已连通，但此路径不存在；可改探针路径|已连通，但服务端返回错误|已连通，但端点返回非预期响应|已连通) · ([0-9.]+) ms$", "HTTP $1 · ${t:2} · $3 ms"],
+    ["^([\\s\\S]+?) · 手动测试于 ([^\\n]+)$", "${t:1} · tested manually ${t:2}"],
+    ["^文件：([^\\n]+)$", "File: $1"],
+    ["^共 ([0-9]+) 个服务、([0-9]+) 条线路 · (模板模式|本人迁移模式)$", "$1 services, $2 routes · ${t:3}"],
+    ["^(蓝|靛蓝|青蓝|梅紫)（仅此浏览器）$", "${t:1} (this browser only)"],
+    ["^强调色 (蓝|靛蓝|青蓝|梅紫)$", "Accent ${t:1}"],
+    ["^([^\\n]+?) · ([0-9]+) 条线路$", "${t:1} · $2 routes"],
+    ["^本服务事件 · ([^\\n]+)$", "Service events · $1"],
+    ["^(可用|已降级|待测试|已停用|无启用线路|临时暂停|配置禁用) · ([A-Za-z0-9_-]+)$", "${t:1} · $2"],
+    ["^选路状态（连续 ([^\\n]+) 次失败降级、连续成功恢复）：(可用|已降级|待测试|已停用|不可达|正常|临时暂停|配置禁用|已连通)。([^\\n]*)$", "Routing state (degrades after $1 consecutive failures, recovers on consecutive successes): ${t:2}. ${t:3}"],
+    ["^临时暂停中（不写配置文件）：([^\\n]+?)。$", "Temporarily paused (not written to config file): ${t:1}"],
+    ["^([^\\n]+?) 没有探针记录$", "${t:1} · no probe samples"],
+    ["^每根 ([^\\n]+)$", "Each bar ${t:1}"],
+    ["^([0-9.]+) 秒$", "$1s"],
+    ["^([^\\n]+?) · (可用|已降级|待测试|已停用|临时暂停|配置禁用|正常|不可达)$", "$1 · ${t:2}"],
+    ["^#([0-9]+) (子串|exact|prefix|regex|完全相同|前缀|正则)「([^\\n]*)」→ ([^\\n]+?)（([^\\n]*)）$", "#$1 · ${t:2}: $3 → $4 ($5)"],
+    ["^#([0-9]+) (子串|exact|prefix|regex|完全相同|前缀|正则)「([^\\n]*)」→ ([^\\n]+)$", "#$1 · ${t:2}: $3 → $4"],
+    ["^([^\\n]+?)，([^\\n]+?)，([^\\n]+?)，收起线路摘要$", "$1, ${t:2}, ${t:3}, Collapse route summary"],
+    ["^([^\\n]+?)，([^\\n]+?)，([^\\n]+?)，展开线路摘要$", "$1, ${t:2}, ${t:3}, Expand route summary"],
+    ["^提交被拒绝（([^\\n]*)）：磁盘配置或运行配置已被其他窗口、外部编辑器或另一进程修改。本次操作未写入任何内容，你的草稿和操作意图已保留。内核原始提示：([^\\n]*)$", "Commit rejected ($1): disk config or running config was changed by another window, an external editor, or another process. Nothing was written; your draft and intent were kept. Kernel message: $2"],
+    ["^主线路地址指向了刚创建的本机端口\\ ([0-9.]+)，会把请求转给自己。请把主线路改成真实后端地址，或点「换建议端口」换一个本地监听端口。$", "Primary URL points to the new local port $1 and would forward requests to itself. Change the primary URL to a real backend address, or click \"Suggest another port\" to pick a different local listen port."],
+    ["^计数、UA 聚合、探针与事件只在内存，重启清零；不记录请求内容或原始 UA。配置、\\.bak 备份与令牌会写盘。请求体超过 (.*?) 字节时暂存临时文件；(已配置日志文件|未配置日志文件（系统服务管理器仍可能收集标准输出）)。$", "Counters, UA aggregates, probes, and events are memory-only and cleared on restart; request content and raw UA are never logged. Config, .bak backups, and token are written to disk. Bodies over $1 bytes are spooled to temp files; ${t:2}."],
+    ["^备用地址指向了刚创建的本机端口\\ ([0-9.]+)，会形成循环转发。请把备用地址改成真实后端地址，或点「换建议端口」换端口。$", "Backup URL points to the new local port $1 and would create a forwarding loop. Change the backup URL to a real backend address, or click \"Suggest another port\" to pick another port."],
+    ["^将移除服务「([^\\n]*)」（含\\ ([^\\n]*)\\ 条线路）和这个本地监听端口，可能中断正在使用的连接。原配置会备份到\\ \\.bak。$", "This removes service \"$1\" (with $2 routes) and its local listen port, which may interrupt active connections. The original config is backed up to .bak."],
+    ["^探针总时限\\ ([^\\n]*)，取自([^\\n]*)。这是当前配置代的策略；较早探针错误里写的时限是当时的预算。$", "Probe budget $1, from ${t:2}. This is the current generation's policy; timeouts written in earlier probe errors were the budget at that time."],
+    ["^将删除线路「([^\\n]*)」并改变选路，可能中断正在使用的连接。次选：先点「临时暂停」（不写配置）。$", "This deletes route \"$1\" and changes route selection, which may interrupt active connections. Alternative: click \"Pause temporarily\" first (not written to config)."],
+    ["^主线和备用线路地址末尾带\\ /v1，路径可能重复（/v1/v1）；面板不会替你删改，请对照上方示例。$", "Primary and backup URLs end with /v1, so paths may duplicate (/v1/v1); the panel never rewrites them for you. Compare against the sample above."],
+    ["^端口\\ ([0-9.]+)\\ 已被现有服务或管理口占用。可点右侧「换建议端口」，草稿内容保持不变。$", "Port $1 is already used by an existing service or management port. Click \"Suggest another port\" on the right; draft content stays unchanged."],
+    ["^备用线路地址末尾带\\ /v1，路径可能重复（/v1/v1）；面板不会替你删改，请对照上方示例。$", "The backup URL ends with /v1, so paths may duplicate (/v1/v1); the panel never rewrites them for you. Compare against the sample above."],
+    ["^主线地址末尾带\\ /v1，路径可能重复（/v1/v1）；面板不会替你删改，请对照上方示例。$", "The primary URL ends with /v1, so paths may duplicate (/v1/v1); the panel never rewrites them for you. Compare against the sample above."],
+    ["^「([^\\n]+)」· 让指定调用方优先走某条线路；指定线路不可用时仍按优先级换线。$", "\"$1\" · matching callers prefer the specified route; when unavailable, Linkgate still fails over by priority."],
+    ["^旧字段\\ ([^\\n]*)\\ 仍作为全局探针时限生效。建议改用上方新版探针超时。$", "Legacy field $1 still applies as global probe timeout. Prefer the new probe timeout above."],
+    ["^([^\\n]*)每分钟请求\\ ·\\ 共\\ ([0-9.]+)\\ 次\\ ·\\ 失败\\ ([0-9.]+)\\\n蓝\\ =\\ 成功，红\\ =\\ 失败；按完成时间计，重启清零$", "${t:1} requests per minute · $2 total · $3 failed\nBlue = success, red = failure; counted by completion time, cleared on restart"],
+    ["^将移除并停止以下监听与服务：([^\\n]*)。进行中的连接可能被中断。$", "The following listeners and services will be removed and stopped: $1. Active connections may be interrupted."],
+    ["^旧字段\\ ([^\\n]*)\\ 为历史默认值，不生效：探针时限按通道默认（CF\\ 8s，其余\\ 3s）。$", "Legacy field $1 is a historical default and inactive: probe budget uses channel default (CF 8s, others 3s)."],
+    ["^请求体超过\\ ([^\\n]*)\\ 时暂存临时文件，转发后删除；超过\\ ([^\\n]*)\\ 直接拒绝$", "Bodies over $1 are spooled to temp files and deleted after forwarding; over $2 rejected outright"],
+    ["^仅填写确定由此线路产生的状态码；留空跟随通道默认（([^\\n]+)）$", "Only list status codes this route actually produces; leave blank for channel default (${t:1})"],
+    ["^UA\\ 规则\\ ([^\\n]*)\\\n按调用方类别推断，内核以原始\\ UA\\ 匹配；不禁止兜底$", "UA rule: ${t:1}\nInferred from caller class; kernel matches raw UA; fallback is never blocked"],
+    ["^共 (\\d+) 个服务、(\\d+) 条线路，其中 (\\d+) 项配置需跳过或本机手动重建$", "$1 services, $2 routes total; $3 settings must be skipped or rebuilt locally"],
+    ["^连续失败达到\\ ([^\\n]*)\\ 次会降级；仅计入启用期间的健康检查。$", "Degrades after $1 consecutive failures; only health checks while enabled count."],
+    ["^换出\\ ([^\\n]*)\\ ·\\ 备用选中\\ ([^\\n]*)\\\n单击锁定\\ ·\\ 双击或按\\ Enter\\ 定位线路卡片$", "Failed over out $1 · selected as backup $2\nClick to pin · double-click or press Enter to locate route card"],
+    ["^本次勾选中有重复的新服务名「([^\\n]+)」，请改成不同名称$", "Duplicate new service name \"$1\" in selection; choose a different name"],
+    ["^名称「([^\\n]+)」与本机已有服务同名，请改名新增或跳过$", "Name \"$1\" matches an existing local service; rename to add or skip"],
+    ["^旧字段已被新版探针超时（([^\\n]*)）取代，不再生效。$", "Legacy field superseded by new probe timeout ($1) and no longer takes effect."],
+    ["^已勾选 (\\d+) 个服务 · 内容已修改，需重新预览$", "$1 services checked · edited; preview again"],
+    ["^单次导入最多支持 (\\d+) 个服务，请分批导入。$", "Import supports at most $1 services at a time; import in batches."],
+    ["^本次预览：新增\\ ([0-9.]+)\\ 个服务，变更\\ ([0-9.]+)\\ 个，移除\\ ([0-9.]+)\\ 个。$", "This preview: $1 services added, $2 changed, $3 removed."],
+    ["^\\ ·\\ 近\\ 10\\ 分钟不可达\\ ([0-9.]+)\\ 次（面板打开期间所见）$", " · unreachable $1 times in last 10 min (seen while panel open)"],
+    ["^本次运行\\ ·\\ 请求\\ ([^\\n]*)\\ ·\\ 成功\\ ([^\\n]*)\\ ·\\ 失败\\ ([^\\n]*)\\ ·\\ 换线\\ ([^\\n]*)\\ ·\\ 取消\\ ([^\\n]*)$", "This run · requests $1 · succeeded $2 · failed $3 · route switches $4 · canceled $5"],
+    ["^探测时间\\ ([^\\n]*)。连续失败达到\\ ([^\\n]*)\\ 次会降级。$", "Probed at $1. Degrades after $2 consecutive failures."],
+    ["^其余\\ ([0-9.]+)\\ 条线路请进入服务详情查看$", "View the other $1 routes on the service details page"],
+    ["^已存在同名服务「([^\\n]*)」，请换一个服务名$", "A service named \"$1\" already exists; choose another service name"],
+    ["^令牌无效。请从地址栏直接打开\\ http://127\\.0\\.0\\.1:([0-9.]+)/__linkgate/ui。$", "Invalid token. Open http://127.0.0.1:$1/__linkgate/ui directly from the address bar."],
+    ["^从\\ Releases\\ 页面下载\\ \\.([^\\n]*)\\ 后，在所在目录执行：$", "After downloading .$1 from the Releases page, run in its directory:"],
+    ["^([0-9.]+)\\ 条\\ ·\\ 自上而下匹配，首条命中生效$", "$1 rules · matched top to bottom, first match wins"],
+    ["^已连通\\ ·\\ HTTP\\ ([^\\n]*)\\ ·\\ 符合配置的健康期望$", "Connected · HTTP $1 · meets health expectation"],
+    ["^已连通 · HTTP ([^\\n]+?) · 符合配置的健康期望$", "Connected · HTTP $1 · meets health expectation"],
+    ["^([0-9.]+)\\ 项\\ ·\\ 换线次数取自保留的事件$", "$1 items · switch counts from retained events"],
+    ["^请求过于频繁，请\\ ([0-9.]+)\\ 分钟后重试$", "Too many requests; try again in $1 minutes"],
+    ["^模式：本人迁移模式。保留内容：([^\\n]*)$", "Mode: personal migration. Kept: ${t:1}. Excludes keys, custom headers, and certificates."],
+    ["^第 ([^\\n]+) 个服务的数据格式不正确$", "Service #$1 has invalid data format"],
+    ["^近\\ 1\\ 小时探针失败\\ ([0-9.]+)\\ /\\ ([0-9.]+)\\ 次（([0-9.]+)%），未降级$", "Probe failures in last hour: $1 / $2 ($3%), not degraded"],
+    ["^([0-9.]+)\\ 条\\ ·\\ 自上而下，首条命中生效$", "$1 rules · top to bottom, first match wins"],
+    ["^已连通\\ ·\\ HTTP\\ ([^\\n]*)（未满足健康期望）$", "Connected · HTTP $1 (health expectation not met)"],
+    ["^已连通 · HTTP ([^\\n]+?)（未满足健康期望）$", "Connected · HTTP $1 (health expectation not met)"],
+    ["^无法连接内核：([^\\n]*)（每\\ 2\\ 秒重试）$", "Cannot reach kernel: $1 (retrying every 2s)"],
+    ["^([^\\n]*)\\ 条\\ UA\\ 规则指定到这条线路$", "$1 UA rules pin this route"],
+    ["^线路启停：启用 (\\d+) 条，停用 (\\d+) 条$", "Routes enabled/disabled: $1 enabled, $2 disabled"],
+    ["^为「([^\\n]+)」添加或调整后端入口。$", "Add or adjust backend endpoints for \"$1\"."],
+    ["^临时暂停：不写配置文件。([^\\n]*)$", "Temporarily pause: does not write config file. ${t:1}"],
+    ["^已勾选 (\\d+) 个服务（尚未写入）$", "$1 services checked (not yet written)"],
+    ["^UA\\ 规则已保存并应用\\ ·\\ ([0-9.]+)\\ 条$", "UA rules saved and applied · $1 rules"],
+    ["^此入口已收到\\ ([0-9.]+)\\ 次请求$", "This entry has received $1 requests"],
+    ["^已连通，端点正常响应 · ([^\\n]+)$", "Connected; endpoint responded normally · $1"],
+    ["^第 ([^\\n]+) 条线路格式不正确$", "Route #$1 has invalid format"],
+    ["^确认应用（新增 (\\d+) 个服务）$", "Confirm apply (add $1 services)"],
+    ["^确认应用（添加 (\\d+) 个服务）$", "Confirm apply (add $1 services)"],
+    ["^(\\d+) 项需跳过或本机重建$", "$1 items to skip or rebuild locally"],
+    ["^1\\ 小时内换线\\ ([^\\n]*)\\ 次\\ ·\\ 最近\\ ([^\\n]*)\\ →\\ ([^\\n]*)，([^\\n]*)$", "$1 route switches in last hour · latest $2 → $3, ${t:4}"],
+    ["^线路「([^\\n]+)」健康检查路径：([^\\n]*)$", "Route \"$1\" health check path: $2"],
+    ["^近\\ 1\\ 小时探针失败\\ ([^\\n]*)\\ 次$", "$1 probe failures in the last hour"],
+    ["^自启动以来\\ ·\\ ([0-9.]+)\\ 次请求$", "Since startup · $1 requests"],
+    ["^已连通，但需要认证 · ([^\\n]+)$", "Connected, but authentication required · $1"],
+    ["^服务「([^\\n]*)」线路排序冲突：$", "Route order conflict for service \"$1\":"],
+    ["^将「([^\\n]+)」导出为迁移文件。$", "Export \"$1\" as a migration file."],
+    ["^读取当前状态失败：([^\\n]+)$", "Failed to read current status: $1"],
+    ["^将导出全部 (\\d+) 个服务$", "Will export all $1 services"],
+    ["^全局\\ ([^\\n]*)\\ /\\ ([^\\n]*)\\ ·\\ 每服务上限\\ ([^\\n]*)$", "Global $1 / $2 · per-service limit $3"],
+    ["^较早的请求错误\\ ·\\ ([^\\n]*)\\ ·\\ ([^\\n]*)：([^\\n]*)$", "Earlier request error · $1 · ${t:2}: $3"],
+    ["^命中第\\ ([^\\n]*)\\ 条\\ →\\ 优先走「([^\\n]*)」$", "Matches rule $1 → prefers \"$2\""],
+    ["^([0-9.]+)\\ /\\ ([0-9.]+)\\ 条启用线路可用$", "$1 / $2 enabled routes available"],
+    ["^(\\d+) 条线路（启用 (\\d+) \\/ 停用 (\\d+)）$", "$1 routes ($2 enabled / $3 disabled)"],
+    ["^发现新版本\\ ([^\\n]*)（当前\\ ([^\\n]*)）$", "New version $1 available (current $2)"],
+    ["^共 (\\d+) 个服务、(\\d+) 条线路$", "$1 services, $2 routes total"],
+    ["^范围：全部 (\\d+) 个服务$", "Scope: all $1 services"],
+    ["^范围：已选 (\\d+) 个服务$", "Scope: selected $1 services"],
+    ["^确认添加 (\\d+) 个服务？$", "Confirm adding $1 services?"],
+    ["^\\ ·\\ 近\\ 1\\ 小时失败\\ ([0-9.]+)\\ /\\ ([0-9.]+)\\ 次$", " · failed $1 / $2 in last hour"],
+    ["^文件第 (\\d+) 项（编号 ([^\\n]*)）$", "Item $1 in file (id $2)"],
+    ["^([0-9.]+)\\ 条新换线\\ /\\ 降级$", "$1 new route switches / degradations"],
+    ["^(\\d+) 条 · 保留最近 (\\d+) 条$", "$1 items · keeping last $2"],
+    ["^已添加 (\\d+) 个服务：([^\\n]*)$", "Added $1 services: $2"],
+    ["^已是最新版本\\ ([^\\n]*)$", "Up to date: $1"],
+    ["^查看服务详情 ([^\\n]+)$", "View service details for $1"],
+    ["^事件读取失败：([^\\n]+)$", "Failed to read events: $1"],
+    ["^已添加 (\\d+) 个服务$", "Added $1 services"],
+    ["^([0-9.]+)\\ 次\\ ·\\ 失败\\ ([^\\n]*)\\ ·\\ 中位\\ ([^\\n]*)\\ ·\\ P95\\ ([^\\n]*)$", "$1 total · $2 failed · median $3 · P95 $4"],
+    ["^([^\\n]*)\\ /\\ ([0-9.]+)\\ 条可用\\ ·\\ 当前\\ ([^\\n]*)$", "$1 / $2 routes available · active: $3"],
+    ["^([^\\n]*)：请求\\ ([0-9.]+)\\ 次，失败\\ ([0-9.]+)$", "${t:1}: $2 requests, $3 failed"],
+    ["^([0-9.]+)\\ 次中\\ ([0-9.]+)\\ 次失败$", "$2 of $1 failed"],
+    ["^([0-9.]+)\\ 条\\ UA\\ 规则指定$", "$1 pinned by UA rules"],
+    ["^与第\\ ([0-9.]+)\\ 条重复$", "Duplicate of rule $1"],
+    ["^ · 手动测试于 ([^\\n]+)$", " · tested manually ${t:1}"],
+    ["^线路 ([^\\n]+)（已停用）$", "Route $1 (disabled)"],
+    ["^（涉及 (\\d+) 条线路）$", " (involves $1 routes)"],
+    ["^操作未完成：([^\\n]+)$", "Operation incomplete: $1"],
+    ["^排序未保存：([^\\n]+)$", "Order not saved: $1"],
+    ["^已选 (\\d+) 个服务$", "Selected $1 services"],
+    ["^\\?\\[查询已隐藏\\]$", "?[query hidden]"],
+    ["^（键值已隐藏）$", "(value hidden)"],
+    ["^([^\\n]*)\\ 成功\\ ·\\ ([0-9.]+)\\ 失败$", "$1 succeeded · $2 failed"],
+    ["^最近探针\\ ·\\ ([^\\n]*)：([^\\n]*)$", "Latest probe · ${t:1}: ${t:2}"],
+    ["^([^\\n]+)（监听端口 ([^\\n]+)）$", "$1 (listen port $2)"],
+    ["^([^\\n]*)（监听端口 ([^\\n]+)）$", "$1 (listen port $2)"],
+    ["^启用 (\\d+) \\/ 停用 (\\d+)$", "$1 enabled / $2 disabled"],
+    ["^，UA\\ 规则指定\\ ([^\\n]*)$", ", pinned by UA rule to $1"],
+    ["^↓\\ ([0-9.]+)\\ 条新事件$", "↓ $1 new events"],
+    ["^临时暂停「([^\\n]*)」？$", "Pause route \"$1\" temporarily?"],
+    ["^([0-9.]+)\\ 条新换线$", "$1 new route switches"],
+    ["^([0-9.]+)\\ 条新告警$", "$1 new warnings"],
+    ["^默认首选 · ([^\\n]+)$", "Default primary · $1"],
+    ["^删除服务「([^\\n]+)」？$", "Delete service \"$1\"?"],
+    ["^删除线路「([^\\n]+)」？$", "Delete route \"$1\"?"],
+    ["^记录时间\\ ([^\\n]*)$", "Recorded at $1"],
+    ["^导出「([^\\n]+)」配置$", "Export \"$1\" config"],
+    ["^模板服务（([^\\n]+)）$", "Template service ($1)"],
+    ["^编辑线路 ([^\\n]+)$", "Edit route $1"],
+    ["^删除线路 ([^\\n]+)$", "Delete route $1"],
+    ["^探针时限 ([^\\n]+)$", "Probe budget $1"],
+    ["^服务上移 ([^\\n]+)$", "Move service up $1"],
+    ["^服务下移 ([^\\n]+)$", "Move service down $1"],
+    ["^跳到服务 ([^\\n]+)$", "Jump to service $1"],
+    ["^查看服务 ([^\\n]+)$", "View service $1"],
+    ["^手动测试：([^\\n]*)$", "Manual test: $1"],
+    ["^检查失败：([^\\n]+)$", "Check failed: $1"],
+    ["^复制失败：([^\\n]+)$", "Copy failed: $1"],
+    ["^无法预览：([^\\n]+)$", "Cannot preview: $1"],
+    ["^通道类型：([^\\n]*)$", "Channel type: $1"],
+    ["^第 (\\d+) 个服务$", "Service #$1"],
+    ["^需补录 (\\d+) 项$", "$1 inputs required"],
+    [" · 当前选中$", " · active"],
+    ["^([0-9.]+)\\ 次\\ ·\\ 失败\\ ([0-9.]+)$", "$1 total · $2 failed"],
+    ["^，连续\\ ([0-9.]+)/([^\\n]*)\\ 次$", ", $1/$2 consecutive"],
+    ["^\\ ·\\ ([0-9.]+)\\ 条\\ UA\\ 规则$", " · $1 UA rules"],
+    ["^([0-9.]+)天\\ ([0-9.]+)小时$", "$1d $2h"],
+    ["^([0-9.]+)小时\\ ([0-9.]+)分$", "$1h $2m"],
+    ["^UA\\ 规则\\ ([0-9.]+)\\ 条$", "UA rules: $1"],
+    ["^\\ ·\\ 检查于\\ ([^\\n]*)$", " · checked at $1"],
+    ["^，连续\\ ([0-9.]+)\\ 次$", ", $1 consecutive"],
+    ["^其他\\ ([0-9.]+)\\ 类$", "Other $1 classes"],
+    ["^另有\\ ([0-9.]+)\\ 项$", "$1 more"],
+    ["^([0-9.]+)\\ 次请求$", "$1 requests"],
+    ["^优先级 ([^\\n]+)$", "Priority $1"],
+    ["^已降级 ([^\\n]+)$", "Degraded $1"],
+    ["^强调色 ([^\\n]+)$", "Accent $1"],
+    ["^不可达：([^\\n]+)$", "Unreachable: $1"],
+    ["^最近 (\\d+) 次$", "Last $1"],
+    ["^(\\d+) 分钟前$", "$1m ago"],
+    ["^(\\d+) 小时前$", "$1h ago"],
+    ["^\\ ·\\ 中位\\ ([^\\n]*)\\ ·\\ P95\\ ([^\\n]*)$", " · median $1 · P95 $2"],
+    ["^\\ ·\\ 占\\ ([^\\n]*)\\ 的\\ ([0-9.]+)%$", " · $2% of $1"],
+    ["^([^\\n]*)\\ ·\\ 失败\\ ([0-9.]+)$", "$1 · $2 failed"],
+    ["^换线\\ ([^\\n]*)\\ →\\ ([^\\n]*)$", "Route switch $1 → $2"],
+    ["^请求\\ ·\\ ([^\\n]*)：([^\\n]*)$", "Request · $1: $2"],
+    ["^失败\\ ([0-9.]+)（([^\\n]*)%）$", "Failed $1 ($2%)"],
+    ["^其他\\ ([0-9.]+)\\ ([^\\n]*)$", "Other $1 $2"],
+    ["^([0-9.]+)分\\ ([0-9.]+)秒$", "$1m $2s"],
+    ["^线路「([^\\n]+)」：([^\\n]*)$", "Route \"$1\": $2"],
+    ["^正常\\ ·\\ ([^\\n]*)\\ ms$", "Healthy · $1 ms"],
+    ["^失败 (\\d+)（([\\d.]+)%）$", "Failed $1 ($2%)"],
+    ["^\\ ·\\ 最近\\ ([^\\n]*)$", " · latest ${t:1}"],
+    ["^\\ ·\\ 时限\\ ([^\\n]*)$", " · budget $1"],
+    ["^（失败\\ ([0-9.]+)）$", " ($1 failed)"],
+    ["^正常\\ ·\\ ([^\\n]*)$", "Healthy · $1"],
+    ["^，失败\\ ([0-9.]+)$", ", $1 failed"],
+    ["^探针 · ([^\\n]*)$", "Probes · ${t:1}"],
+    ["^查看「([^\\n]+)」$", "View \"$1\""],
+    ["^线路 ([^\\n]+)$", "Route $1"],
+    ["^测试 ([^\\n]+)$", "Test $1"],
+    ["^上移 ([^\\n]+)$", "Move up $1"],
+    ["^下移 ([^\\n]+)$", "Move down $1"],
+    ["^换出 ([^\\n]+)$", "Switched out $1"],
+    ["^([\\d.]+) 小时$", "$1h"],
+    ["^([\\d.]+) 分钟$", "$1m"],
+    ["^最早 ([^\\n]+)$", "Earliest $1"],
+    ["^启动 ([^\\n]+)$", "Started $1"],
+    ["^时限 ([^\\n]+)$", "Budget $1"],
+    ["^端口 ([^\\n]+)$", "Port $1"],
+    ["^(\\d+) 秒前$", "$1s ago"],
+    ["^(\\d+) 天前$", "$1d ago"],
+    ["^([^\\n]*)([^\\n]*)：([0-9.]+)\\ 次$", "$1$2: $3 requests"],
+    ["^([0-9.]+)\\ 次\\ ·\\ ([0-9.]+)$", "$1 · ${t:2}"],
+    ["^([0-9.]+)\\ 次\\ ·\\ $", "$1 total · "],
+    ["^\\+([0-9.]+)\\ 新$", "+$1 new"],
+    ["^([0-9.]+)\\ 次$", "$1"],
+    ["^([^\\n]*)\\ 次$", "$1"],
+    ["^([0-9.]+)秒$", "$1s"],
+    ["^约 ([^\\n]+)$", "about $1"],
+    ["^([\\d.]+) 秒$", "$1s"],
+    ["^(\\d+) 线$", "$1 routes"],
+    ["^(\\d+) 条$", "$1"],
+    ["^(\\d+) 个$", "$1"],
+    ["^([^\\n]*)\\ \\(([^\\n]*)\\)：([^\\n]*)$", "$1 ($2): $3"],
+    ["^(启动|请求|换线路|健康|测试|配置) · ([^\\n]*)$", "${t:1} · $2"],
+    ["^([^\\n]*)\\ ·\\ ([^\\n]*)\\ ·\\ $", "$1 · $2 · "]
+  ].map(pair => [new RegExp(pair[0]), pair[1]]);
+  const I18N_CJK = /[\u3400-\u9fff]/;
+  const I18N_ARIA_ATTRS = { "aria-label": 1, "aria-description": 1 };
+  function resolveLang(stored, browserLang) {
+    if (stored === "zh" || stored === "en") return stored;
+    let bl = browserLang;
+    if (bl === undefined) {
+      try { bl = (typeof navigator !== "undefined" && (navigator.language || (navigator.languages && navigator.languages[0]))) || ""; } catch (_) { bl = ""; }
+    }
+    bl = String(bl || "");
+    if (!bl) return "zh"; // environments without navigator.language (offline test shims) keep Chinese default
+    return bl.toLowerCase().slice(0, 2) === "zh" ? "zh" : "en";
+  }
+  let lang = resolveLang(preferences.read("lang", null));
+  function translateEn(s, depth) {
+    const level = depth || 0;
+    if (level > 8) return s; // safety guard against pathological self-nesting in custom templates
+    const exact = I18N_ZH_EN[s];
+    if (exact !== undefined) return exact;
+    const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s);
+    if (m && m[2] && (m[1] || m[3])) {
+      const inner = I18N_ZH_EN[m[2]];
+      if (inner !== undefined) return m[1] + inner + m[3];
+    }
+    if (I18N_CJK.test(s)) {
+      for (let i = 0; i < I18N_COMPILED.length; i++) {
+        const pm = I18N_COMPILED[i][0].exec(s);
+        if (!pm) continue;
+        return I18N_COMPILED[i][1].replace(/\$\{t:(\d+)\}|\$(\d+)/g, (_, tn, vn) => {
+          if (tn) { const sub = pm[Number(tn)]; return sub == null ? "" : translateEn(String(sub), level + 1); }
+          const raw = pm[Number(vn)];
+          return raw == null ? "" : raw;
+        });
+      }
+      if (s.indexOf("\n") >= 0) return s.split("\n").map(line => line ? translateEn(line, level + 1) : line).join("\n");
+    }
+    return s;
+  }
+  function t(value) {
+    if (lang !== "en" || typeof value !== "string" || !value) return value;
+    if (/^\S+:\/\/\S+$/.test(value)) return value; // bare URLs are data, never labels
+    return translateEn(value, 0);
+  }
+
+  // WeakMap holds all per-element state (GC'd with elements). WeakRef list only tracks elements that own
+  // translatable text/attrs (lazy, deduplicated via m.tracked) and is compacted by threshold and on switch,
+  // so neither elements nor detached TextNodes accumulate over polling sessions. Fallback when WeakRef is
+  // unavailable uses strong refs pruned against document connectivity.
+  const hasWeakRef = typeof WeakRef === "function";
+  const elMeta = new WeakMap(), textSources = new WeakMap();
+  const trackedRefs = [];
+  const TRACK_LIMIT = 1500;
+  let pushesSincePrune = 0, nativeTitleWrites = 0, nativeTextWrites = 0;
+  function isConnectedEl(el) {
+    try {
+      if (typeof el.isConnected === "boolean") return el.isConnected;
+      if (document.documentElement && typeof document.documentElement.contains === "function") return !!document.documentElement.contains(el);
+    } catch (_) {}
+    return true;
+  }
+  function pruneTrackedRefs() {
+    let w = 0;
+    for (let i = 0; i < trackedRefs.length; i++) {
+      const ref = trackedRefs[i], el = hasWeakRef ? (ref && typeof ref.deref === "function" ? ref.deref() : null) : ref;
+      if (!el || !isConnectedEl(el)) {
+        // Reset registration flag so reattached cached nodes can re-register on write or local retranslate.
+        if (el) { const m = elMeta.get(el); if (m) m.tracked = false; }
+        continue;
+      }
+      trackedRefs[w++] = ref;
+    }
+    trackedRefs.length = w;
+    pushesSincePrune = 0;
+  }
+  // Local subtree sync for reattached cached nodes (only the inserted subtree is visited, never the document).
+  function retranslateAttached(node) {
+    if (!node || node.nodeType !== 1) return;
+    const stack = [node];
+    while (stack.length) {
+      const el = stack.pop(), m = elMeta.get(el);
+      if (m) {
+        if (m.onLang) m.onLang();
+        else if (skipText(el)) clearElementTextSources(el, m);
+        else {
+          const cn = el.childNodes, live = [];
+          if (cn) for (let i = 0; i < cn.length; i++) {
+            const n = cn[i];
+            if (!n || n.nodeType !== 3 || !textSources.has(n)) continue;
+            const out = t(textSources.get(n));
+            if (n.textContent !== out) n.textContent = out;
+            live.push(n);
+          }
+          m.nodes = live;
+          if (live.length) trackElement(el, m);
+        }
+        for (const key in m.attrs) {
+          const raw = m.attrs[key];
+          if (key === "title" || key === "placeholder") el[key] = raw;
+          else if (el.setAttribute) el.setAttribute(key, raw);
+        }
+        if (!m.tracked) trackElement(el, m);
+      }
+      const kids = el.childNodes;
+      if (kids) for (let j = 0; j < kids.length; j++) if (kids[j] && kids[j].nodeType === 1) stack.push(kids[j]);
+    }
+  }
+  function trackElement(el, m) {
+    if (m.tracked) return;
+    m.tracked = true;
+    trackedRefs.push(hasWeakRef ? new WeakRef(el) : el);
+    if (trackedRefs.length >= TRACK_LIMIT && ++pushesSincePrune >= 100) pruneTrackedRefs();
+  }
+  function skipText(el) {
+    if (!el) return true;
+    if (el.__lgForceRaw) return true;
+    try { return !!(el.getAttribute && el.getAttribute("data-no-i18n") === "1"); } catch (_) { return false; }
+  }
+  function clearElementTextSources(el, m) {
+    const cn = el.childNodes;
+    if (cn) for (let i = 0; i < cn.length; i++) if (cn[i] && cn[i].nodeType === 3) textSources.delete(cn[i]);
+    if (m) m.nodes = [];
+  }
+  function syncTexts(el, m) {
+    if (skipText(el)) { clearElementTextSources(el, m); return; }
+    const cn = el.childNodes, next = [];
+    if (cn) for (let i = 0; i < cn.length; i++) {
+      const n = cn[i];
+      if (!n || n.nodeType !== 3) continue;
+      if (!textSources.has(n)) {
+        const raw = n.textContent;
+        if (raw == null || raw === "") continue;
+        textSources.set(n, String(raw));
+        n.textContent = t(String(raw));
+      }
+      next.push(n);
+    }
+    m.nodes = next;
+    if (next.length) trackElement(el, m);
+  }
+  function findPropDesc(el, prop) {
+    let o = el;
+    while (o) { const d = Object.getOwnPropertyDescriptor(o, prop); if (d) return d; o = Object.getPrototypeOf(o); }
+    return null;
+  }
+  function bindEl(el) {
+    if (!el || el.nodeType !== 1 || elMeta.has(el)) return el;
+    const tag = String(el.tagName || el.localName || "").toUpperCase();
+    if (tag === "SCRIPT" || tag === "STYLE" || tag === "SVG") return el;
+    const m = { attrs: Object.create(null), nodes: [], tracked: false };
+    elMeta.set(el, m);
+    const isValueField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+    const origSA = typeof el.setAttribute === "function" ? el.setAttribute : null;
+    if (origSA) {
+      m.origSA = origSA;
+      el.setAttribute = function (name, value) {
+        const k = String(name).toLowerCase();
+        if (I18N_ARIA_ATTRS[k]) {
+          const raw = String(value), had = Object.prototype.hasOwnProperty.call(m.attrs, k), prev = m.attrs[k];
+          const out = skipText(this) ? raw : t(raw);
+          m.attrs[k] = raw;
+          if (raw) trackElement(this, m);
+          if (had && prev === raw && this.getAttribute(name) === out) return undefined;
+          return origSA.call(this, name, out);
+        }
+        if (k === "title" || k === "placeholder") { this[k] = String(value); return undefined; }
+        return origSA.call(this, name, value);
+      };
+      for (const ak of Object.keys(I18N_ARIA_ATTRS)) {
+        const av = el.getAttribute(ak);
+        if (av) { m.attrs[ak] = String(av); origSA.call(el, ak, skipText(el) ? String(av) : t(String(av))); if (!skipText(el)) trackElement(el, m); }
+      }
+    }
+    if (!isValueField) {
+      const td = findPropDesc(el, "textContent");
+      if (td && td.set) {
+        const rawInit = td.get ? String(td.get.call(el) || "") : "";
+        Object.defineProperty(el, "textContent", {
+          configurable: true, enumerable: !!td.enumerable,
+          get() { return td.get ? td.get.call(this) : ""; },
+          set(v) {
+            const raw = v == null ? "" : String(v);
+            if (!this.__lgForceRaw && !skipText(this) && this.__lgRawText === raw && m.nodes.length === 1 && m.nodes[0].parentNode === this && (!this.children || this.children.length === 0)) return;
+            this.__lgRawText = raw;
+            nativeTextWrites++;
+            td.set.call(this, raw);
+            syncTexts(this, m);
+          }
+        });
+        el.__lgRawText = rawInit;
+      }
+      for (const fnName of ["append", "prepend", "replaceChildren", "appendChild", "insertBefore"]) {
+        const origFn = el[fnName];
+        if (typeof origFn !== "function") continue;
+        el[fnName] = function (...args) {
+          const r = origFn.apply(this, args);
+          const onlyFirst = fnName === "appendChild" || fnName === "insertBefore";
+          const count = onlyFirst ? (args.length ? 1 : 0) : args.length;
+          for (let i = 0; i < count; i++) {
+            const a = args[i];
+            if (a !== null && typeof a !== "object") { syncTexts(this, m); }
+            else if (a && a.nodeType === 1) retranslateAttached(a);
+          }
+          return r;
+        };
+      }
+    }
+    for (const prop of ["title", "placeholder"]) {
+      const pd = findPropDesc(el, prop), pget = pd && pd.get, pset = pd && pd.set;
+      let dataVal = pd && "value" in pd ? pd.value : "";
+      let initRaw = "";
+      if (pget) initRaw = String(pget.call(el) || "");
+      else if (dataVal) initRaw = String(dataVal);
+      else if (el.getAttribute) initRaw = String(el.getAttribute(prop) || "");
+      const applyProp = (target, raw) => {
+        const had = Object.prototype.hasOwnProperty.call(m.attrs, prop), prev = m.attrs[prop];
+        const out = skipText(target) ? raw : t(raw);
+        m.attrs[prop] = raw;
+        const currentShown = pget ? pget.call(target) : dataVal;
+        if (raw) trackElement(target, m);
+        if (had && prev === raw && currentShown === out) return; // avoid repeated title writes on every poll
+        nativeTitleWrites++;
+        if (pset) pset.call(target, out); else dataVal = out;
+        if (!pset && origSA) origSA.call(target, prop, out);
+      };
+      Object.defineProperty(el, prop, {
+        configurable: true,
+        get() { return pget ? pget.call(this) : dataVal; },
+        set(v) { applyProp(this, v == null ? "" : String(v)); }
+      });
+      if (initRaw) applyProp(el, initRaw);
+    }
+    if (skipText(el)) clearElementTextSources(el, m); else syncTexts(el, m);
+    return el;
+  }
+  function noI18n(el) {
+    if (el) {
+      el.setAttribute("data-no-i18n", "1");
+      if (el.__lgRawText !== undefined) setRawText(el, el.__lgRawText);
+    }
+    return el;
+  }
+  function setRawText(el, s) {
+    if (!el) return;
+    el.__lgForceRaw = true;
+    try { el.textContent = s == null ? "" : String(s); } finally { el.__lgForceRaw = false; }
+  }
+  function refreshBoundElements() {
+    pruneTrackedRefs();
+    for (let i = 0; i < trackedRefs.length; i++) {
+      const ref = trackedRefs[i], el = hasWeakRef ? ref.deref() : ref;
+      if (!el) continue;
+      const m = elMeta.get(el);
+      if (!m) continue;
+      if (m.onLang) m.onLang();
+      else if (skipText(el)) clearElementTextSources(el, m);
+      else {
+        const live = [];
+        for (let j = 0; j < m.nodes.length; j++) {
+          const n = m.nodes[j];
+          if (!n || n.parentNode !== el || !textSources.has(n)) continue;
+          n.textContent = t(textSources.get(n));
+          live.push(n);
+        }
+        m.nodes = live;
+      }
+      for (const key in m.attrs) {
+        const raw = m.attrs[key];
+        if (key === "title" || key === "placeholder") el[key] = raw;
+        else if (el.setAttribute) el.setAttribute(key, raw);
+      }
+    }
+  }
+  function setDynamicRaw(el, buildFn) {
+    const m = elMeta.get(el);
+    setRawText(el, buildFn());
+    if (m) { m.onLang = buildFn; trackElement(el, m); }
+  }
+  function nameOrTextEl(tag, cls, userVal, fallbackZh) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (userVal !== null && userVal !== undefined && userVal !== "") setRawText(e, String(userVal));
+    else e.textContent = fallbackZh;
+    return e;
+  }
+  function buildServiceEventText(e) {
+    const p = [];
+    if (e.from || e.to) p.push((e.from || "?") + " → " + (e.to || "?")); else if (e.upstream) p.push(e.upstream + " ·");
+    p.push(e.message || "");
+    const ot = eventOutcomeTag(e), oa = eventOutcomeAdvice(e);
+    if (ot && !(e.outcome === "result_unknown" && String(e.message || "").includes("处理结果未知"))) p.push("[" + t(ot) + "]");
+    if (oa) p.push("· " + t(oa));
+    if (e.status) p.push("HTTP " + e.status); if (e.duration_ms) p.push(e.duration_ms + " ms");
+    return p.join(" ");
+  }
+  function buildGlobalEventText(e) {
+    const ot = eventOutcomeTag(e), oa = eventOutcomeAdvice(e);
+    return (e.upstream ? e.upstream + " · " : "") + (e.message || "") + (ot && !(e.outcome === "result_unknown" && String(e.message || "").includes("处理结果未知")) ? " [" + t(ot) + "]" : "") + (oa ? " · " + t(oa) : "");
+  }
+  function setRawAttr(el, name, value) {
+    const m = el && elMeta.get(el);
+    if (m && m.origSA) { m.origSA.call(el, name, value); return; }
+    if (el && el.setAttribute) el.setAttribute(name, value);
+  }
+  function entryChoice(btn, hintZh) {
+    const wrap = make("div", "entry-choice");
+    wrap.append(btn, make("span", "field-hint entry-choice-hint", hintZh));
+    return wrap;
+  }
+  function entryChoicesRow(primaryBtn, localBtn, importBtn) {
+    const row = make("div", "entry-choices");
+    row.append(
+      entryChoice(primaryBtn, "粘贴工具当前的地址，可同时添加备用线路"),
+      entryChoice(localBtn, "先建本机端口，稍后补线路"),
+      entryChoice(importBtn, "从 Linkgate 导出的 JSON 中选择服务，先预览")
+    );
+    return row;
+  }
+  function syncLangToggle() {
+    const btn = $("langToggle");
+    if (btn) {
+      btn.textContent = lang === "zh" ? "EN" : "中";
+      btn.title = "切换中英文界面语言";
+      btn.setAttribute("aria-label", "切换中英文界面语言");
+    }
+    const sel = $("setting-lang"); if (sel) sel.value = lang;
+    if (document.documentElement) {
+      try { document.documentElement.lang = lang === "zh" ? "zh-CN" : "en"; document.documentElement.setAttribute("data-lang", lang); } catch (_) {}
+    }
+  }
+  function syncThemeButton() {
+    const btn = $("themeToggle");
+    if (!btn) return;
+    let dark = false;
+    try { dark = isDarkSurface(); } catch (_) {}
+    const labelZh = dark ? "切换到浅色主题" : "切换到深色主题";
+    try { btn.replaceChildren(icon(dark ? "sun" : "moon")); } catch (_) {}
+    btn.title = labelZh;
+    btn.setAttribute("aria-label", labelZh);
+    btn.setAttribute("aria-pressed", String(dark));
+  }
+  function setLang(next) {
+    if (next !== "zh" && next !== "en") return;
+    lang = next;
+    preferences.write("lang", lang);
+    refreshBoundElements();
+    syncLangToggle();
+    syncThemeButton();
+    // Flow node labels/aria are built via precomputed model strings; redraw flow views in current language
+    // (display-only Sankey subtree; never touches forms, YAML or settings drafts).
+    try {
+      if (typeof flowViews !== "undefined") {
+        flowViews.forEach(v => { if (v.canvas && v.canvas.isConnected && !v.pressing && !v.clickTimer) v.sig = ""; });
+        if (typeof safeRender === "function") safeRender(() => {
+          if (!dashboard && !settingsView) { const cur = currentGroup(); if (cur) renderFlow(cur, lastStats && lastStats.groups && lastStats.groups.find(s => s.name === cur.name)); }
+          else if (dashboard && !settingsView) renderDashFlows($("serviceDetail"));
+        });
+      }
+    } catch (_) {}
+  }
+  if (document.createElement && !document.__lgI18nCE) {
+    const origCE = document.createElement.bind(document);
+    document.createElement = function (tag, opts) { return String(tag).toLowerCase() === "svg" ? origCE(tag, opts) : bindEl(origCE(tag, opts)); };
+    try { document.__lgI18nCE = true; } catch (_) {}
+  }
+  function initPanelI18n() {
+    // One-time bind of static markup already parsed before script; runtime cost afterwards is write hooks only.
+    const walk = node => {
+      if (!node) return;
+      if (node.nodeType === 1) bindEl(node);
+      const kids = node.childNodes || [];
+      for (let i = 0; i < kids.length; i++) walk(kids[i]);
+    };
+    if (document.body) walk(document.body);
+    ["cfgtext", "conflictDiff", "qsPrevOrig", "qsPrevLocal", "qsPrevTarget", "qsPrevBackup"].forEach(id => { const el = $(id); if (el) noI18n(el); });
+    const langBtn = $("langToggle");
+    if (langBtn) langBtn.onclick = () => setLang(lang === "zh" ? "en" : "zh");
+    const themeBtn = $("themeToggle");
+    if (themeBtn) themeBtn.onclick = () => applyTheme(isDarkSurface() ? "light" : "dark");
+    syncLangToggle();
+    syncThemeButton();
+    try {
+      if (typeof matchMedia === "function") {
+        const mql = matchMedia("(prefers-color-scheme: dark)");
+        const onOsTheme = () => { try { if ((document.documentElement.dataset.theme || "system") === "system") { applyAccent(accentPref); syncThemeButton(); } } catch (_) {} };
+        if (mql && typeof mql.addEventListener === "function") mql.addEventListener("change", onOsTheme);
+        else if (mql && typeof mql.addListener === "function") mql.addListener(onOsTheme);
+      }
+    } catch (_) {}
+  }
+  try {
+    window.LinkgateI18n = {
+      get lang() { return lang; },
+      setLang, t, resolveLang,
+      stats: () => ({ tracked: trackedRefs.length, titleWrites: nativeTitleWrites, textWrites: nativeTextWrites, dictSize: Object.keys(I18N_ZH_EN).length, patternCount: I18N_COMPILED.length, protoless: Object.getPrototypeOf(I18N_ZH_EN) === null, frozen: Object.isFrozen(I18N_ZH_EN) })
+    };
+  } catch (_) {}
+
   const openOverviewRows = new Set();
   const ACCENT_PRESETS = [
     ["blue", "蓝", "#155dbb", "#64adff", "#8cc2ff"],
@@ -1120,10 +3061,10 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   let events = [], lastSeq = 0, eventScope = null, startedAt = null, inflight = null;
   let cfgLoaded = false, cfgBaseline = null, cfgDirty = false, cfgBusy = false, mutationBusy = false, cfgRevision = null;
   let configSnapshot = { revision: null, at: 0 }, configRevisionChecked = false, revisionProbeInflight = false, yamlOpGen = 0;
-  let editor = null, deleting = null, connectionNotice = false, cards = new Map(), serviceRows = new Map(), actions = new Map();
+  let editor = null, deleting = null, connectionNotice = false, connectionNoticeText = "", renderNotice = false, cards = new Map(), serviceRows = new Map(), actions = new Map();
   const nowMs = () => Date.now();
   const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const setText = (el, v) => { const s = String(v ?? ""); if (el.textContent !== s) el.textContent = s; };
+  const setText = (el, v) => { const s = String(v ?? ""); if ((el.__lgRawText !== undefined ? el.__lgRawText : el.textContent) !== s) el.textContent = s; };
   function replacePreservingFocus(container, nodes) {
     const active = document.activeElement;
     const fkey = active && container.contains(active) ? (active.dataset?.fkey || (active.id ? "#" + active.id : null)) : null;
@@ -1141,9 +3082,11 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   async function api(path, opts = {}) {
     const headers = Object.assign({}, opts.headers); if (token) headers["X-Linkgate-Token"] = token;
     if (opts.revision) headers["If-Match"] = opts.revision;
-    const response = await fetch(API + path, { method: opts.method || "GET", headers, body: opts.body, cache: "no-store", credentials: "same-origin" });
+    let response;
+    try { response = await fetch(API + path, { method: opts.method || "GET", headers, body: opts.body, cache: "no-store", credentials: "same-origin" }); }
+    catch (err) { const e = err && typeof err === "object" ? err : new Error(String(err || "网络请求失败")); e.linkgateApi = true; e.networkError = true; throw e; }
     const text = await response.text(); let data; try { data = text ? JSON.parse(text) : {}; } catch (_) { data = { error: text }; }
-    if (!response.ok) { const e = new Error(data.error || (response.status === 428 ? "缺少配置版本条件，请升级内核" : response.status === 412 ? "配置已被其他窗口或外部修改" : "HTTP " + response.status)); e.status = response.status; e.data = data; throw e; } return data;
+    if (!response.ok) { const e = new Error(data.error || (response.status === 428 ? "缺少配置版本条件，请升级内核" : response.status === 412 ? "配置已被其他窗口或外部修改" : "HTTP " + response.status)); e.status = response.status; e.data = data; e.linkgateApi = true; throw e; } return data;
   }
   const json = (path, method, data, revision) => api(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), revision });
   const groupPath = name => "/groups/" + encodeURIComponent(name) + "/upstreams";
@@ -1275,10 +3218,30 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (settingsView) leaveSettingsDrafts();
     await selectViewNow(name);
   }
+  const RENDER_NOTICE_TEXT = "面板界面渲染异常（后台已连接，每 2 秒自动重试恢复）";
+  function reportRenderFailure() {
+    // Never echo raw render error text (may embed URLs, headers or local config) into notice or console.
+    renderNotice = true;
+    if (!connectionNotice && connected) notice(RENDER_NOTICE_TEXT, true);
+  }
+  function clearRenderFailure() {
+    if (!renderNotice) return;
+    const owned = !connectionNotice && ($("notice").__lgRawText !== undefined ? $("notice").__lgRawText : $("notice").textContent) === RENDER_NOTICE_TEXT;
+    renderNotice = false;
+    if (owned) notice("");
+  }
+  function clearConnectionFailure() {
+    if (!connectionNotice) return;
+    const owned = ($("notice").__lgRawText !== undefined ? $("notice").__lgRawText : $("notice").textContent) === connectionNoticeText;
+    connectionNotice = false; connectionNoticeText = "";
+    if (owned) notice("");
+  }
+  function safeRender(fn) { try { fn(); return true; } catch (e) { reportRenderFailure(); return false; } }
   async function selectViewNow(name) {
     settingsView = false;
     dashboard = name == null; if (name != null) selected = name;
-    renderServices(); renderDetail(); await pullEvents(lastStatus?.last_seq || 0, false);
+    safeRender(() => { renderServices(); renderDetail(); });
+    try { await pullEvents(lastStatus?.last_seq || 0, false); } catch (e) { const ec = $("eventCount"); if (ec) ec.textContent = "事件读取失败：" + e.message; }
   }
   function notice(text, bad = false) { $("notice").hidden = !text; $("notice").textContent = text || ""; $("notice").className = "notice" + (bad ? " bad" : ""); }
   function duration(sec) { sec = Math.max(0, Math.floor(sec || 0)); const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return d ? `${d}天 ${h}小时` : h ? `${h}小时 ${m}分` : m ? `${m}分 ${sec % 60}秒` : `${sec}秒`; }
@@ -1319,7 +3282,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     list.forEach((g, gi) => {
       topSeen.add(g.name);
       let tb = topnavButtons.get(g.name);
-      if (!tb) { tb = button(g.name, "topnav-item", () => selectView(g.name)); tb.title = g.name; topnavButtons.set(g.name, tb); $("topnavServices").append(tb); }
+      if (!tb) { tb = noI18n(button(g.name, "topnav-item", () => selectView(g.name))); tb.title = g.name; topnavButtons.set(g.name, tb); $("topnavServices").append(tb); }
       const tnSelected = !dashboard && !settingsView && selected === g.name;
       tb.classList.toggle("selected", tnSelected);
       if (tnSelected) tb.setAttribute("aria-current", "page"); else tb.removeAttribute("aria-current");
@@ -1334,7 +3297,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         b.addEventListener("dragover", e => { if (b.draggable) { e.preventDefault(); b.classList.add("drag-over"); } });
         b.addEventListener("dragleave", () => b.classList.remove("drag-over"));
         b.addEventListener("drop", e => { e.preventDefault(); b.classList.remove("drag-over"); const from = e.dataTransfer.getData("text/plain"); moveService(from, g.name, true); });
-        const mark = make("span", "service-icon"); mark.append(icon("server")); const text = make("span", "service-text"), name = make("strong", null, g.name), sub = make("small"), dot = make("span", "dot"); text.append(name, sub); b.append(mark, text, dot);
+        const mark = make("span", "service-icon"); mark.append(icon("server")); const text = make("span", "service-text"), name = noI18n(make("strong", null, g.name)), sub = make("small"), dot = make("span", "dot"); text.append(name, sub); b.append(mark, text, dot);
         r = { b, sub, dot }; serviceRows.set(g.name, r); root.append(b);
       }
       const orderIndex = list.findIndex(item => item.name === g.name); if (root.children[orderIndex] !== r.b && !root.contains(document.activeElement)) root.insertBefore(r.b,root.children[orderIndex] || null); r.b.draggable = isOrderAdjusting() && panelSort === "config" && canWriteConfig() && !$("search").value && !mutationBusy && !cfgDirty;
@@ -1378,8 +3341,14 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   function buildDetail(g) {
     parkSettings();
     let root = $("serviceDetail"); root.replaceChildren(); cards = new Map(); detailName = g?.name || null; svcMasterSig = "";
-    if (!g) { const e = make("div", "empty"); e.append(make("h2", null, "接入第一个服务"), make("p", null, "先填工具原来用的地址，再用生成的本机地址替换它。"), button("填写原服务地址", "primary", () => openQuickService())); const legacyB = button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)); const detailImp = button("从迁移文件导入", "quiet small", () => transferUI.openImport()); detailImp.id = "detailImportBtn"; e.append(legacyB, detailImp); root.append(e); $("breadcrumb").textContent = "概览"; return; }
-    $("breadcrumb").textContent = g.name;
+    if (!g) {
+      const e = make("div", "empty"), quickB = button("填写原服务地址", "primary", () => openQuickService());
+      const legacyB = button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true));
+      const detailImp = button("从迁移文件导入", "quiet small", () => transferUI.openImport()); detailImp.id = "detailImportBtn";
+      e.append(make("h2", null, "接入第一个服务"), make("p", null, "先填工具原来用的地址，再用生成的本机地址替换它。"), entryChoicesRow(quickB, legacyB, detailImp));
+      root.append(e); $("breadcrumb").textContent = "概览"; return;
+    }
+    setRawText($("breadcrumb"), g.name);
     // C shared master-detail shell: persistent service switcher on left, active service detail on right.
     const back = button("← 返回概览", "quiet small back-to-overview", () => selectView(null)); back.id = "backToOverview";
     const split = make("div", "svc-split"), master = make("nav", "svc-master"), masterHead = make("div", "svc-master-head", "服务"), masterList = make("div");
@@ -1388,8 +3357,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     split.append(master, pane); root.append(back, split);
     const paneRoot = pane;
     const heading = make("div", "service-heading"), intro = make("div", "intro"), tools = make("div", "service-tools");
-    intro.append(make("h1", null, g.name)); const comment = make("p", "service-comment"); comment.id = "serviceComment"; intro.append(comment);
-    const info = make("div", "service-info"), address = make("div", "address"), addr = make("span", "mono", g.listen); addr.id = "listen";
+    intro.append(noI18n(make("h1", null, g.name))); const comment = noI18n(make("p", "service-comment")); comment.id = "serviceComment"; intro.append(comment);
+    const info = make("div", "service-info"), address = make("div", "address"), addr = noI18n(make("span", "mono", g.listen)); addr.id = "listen";
     address.append(addr, iconButton("copy", "复制本地地址", async () => { try { const text = "http://" + currentGroup().listen; await navigator.clipboard.writeText(text); notice("已复制本地地址"); } catch (e) { notice("复制失败：" + e.message, true); } }));
     const health = make("span", "service-health"); health.id = "serviceHealth";
     const ruleChip = button(null, "rule-chip", () => $("rulesSection")?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })); ruleChip.id = "ruleChip";
@@ -1426,7 +3395,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       const activeU = (x.upstreams || []).find(u => u.name === x.active);
       const b = button(null, "svc-master-item", () => { if (x.name !== selected || settingsView || dashboard) selectView(x.name); });
       b.dataset.svc = x.name; b.title = x.name + " · " + (x.active || "暂无可用线路");
-      const txt = make("span", "m-text", x.name);
+      const txt = noI18n(make("span", "m-text", x.name));
       b.append(make("span", "dot " + (activeU ? probePresentation(activeU).cls.replace("reachable", "warn") : "warn")), txt, make("small", null, (x.upstreams || []).length + " 线"));
       const on = x.name === selected && !dashboard && !settingsView;
       b.classList.toggle("selected", on); b.setAttribute("aria-current", String(on));
@@ -1487,11 +3456,11 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     [["#", ""], ["方式", "mode"], ["匹配 UA", ""], ["→ 指定线路", "target"], ["备注", "note"]].forEach(([t, c]) => hr.append(make("th", c, t))); thead.append(hr); table.append(thead);
     const tbody = make("tbody");
     rules.forEach(r => {
-      const tr = make("tr"), u = ups.find(u => u.name === r.line), p = u ? probePresentation(u) : null, target = make("td", "target"), line = make("span", "target-line");
+      const tr = make("tr"), u = ups.find(u => u.name === r.line), p = u ? probePresentation(u) : null, target = noI18n(make("td", "target")), line = noI18n(make("span", "target-line"));
       line.append(make("span", "dot " + (p ? p.cls.replace("reachable", "warn") : "warn")), r.line); if (p && p.cls !== "healthy") line.append(make("small", null, p.text)); target.append(line); target.title = p ? `${r.line} · ${p.text}` : r.line;
       const mode = make("td", "mode"); mode.append(make("span", "kind", r.mode === "substring" ? "子串" : r.mode.toUpperCase())); mode.title = modeLabel[r.mode];
-      const pattern = make("td", "pattern", r.pattern); pattern.title = r.match;
-      tr.append(make("td", null, r.index + 1), mode, pattern, target, make("td", "note", r.comment || "—")); tbody.append(tr);
+      const pattern = noI18n(make("td", "pattern", r.pattern)); pattern.title = r.match;
+      tr.append(make("td", null, r.index + 1), mode, pattern, target, noI18n(make("td", "note", r.comment || "—"))); tbody.append(tr);
     });
     table.append(tbody); wrap.append(table);
     if (hadFocus) edit.focus();
@@ -1500,13 +3469,13 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   const PROBE_OFF_EFFECT = "停用线路：测试仅供诊断，不更新线路健康。";
   function buildCard(g, u) {
     const card = make("article", "route"); card.setAttribute("aria-label", "线路 " + u.name);
-    const top = make("div", "route-top"), kind = make("span", "kind"), name = make("h3", "route-name", u.name), priority = make("span", "priority"), current = make("span", "current", "当前选中"), pill = make("span", "pill"), pins = make("span");
+    const top = make("div", "route-top"), kind = make("span", "kind"), name = noI18n(make("h3", "route-name", u.name)), priority = make("span", "priority"), current = make("span", "current", "当前选中"), pill = make("span", "pill"), pins = make("span");
     const insecure = make("span", "insecure-tag", "未验证服务器身份"); insecure.hidden = true; insecure.tabIndex = 0;
     insecure.title = "此线路启用了 tls_insecure_skip_verify：连接仍加密，但不会验证服务器身份。这条线路上的请求头、凭据和正文可能被冒充服务器读取或篡改。仅用于临时诊断；探针成功不代表身份可信。";
     insecure.setAttribute("aria-label", "未验证服务器身份：" + insecure.title);
     const budget = make("span", "priority"); budget.hidden = true; budget.tabIndex = 0;
     top.append(kind, name, priority, budget, current, pins, insecure, make("span", "spacer"), pill);
-    const url = make("div", "route-url mono"), comment = make("div", "route-comment"), stats = make("dl", "stats"), metrics = {};
+    const url = noI18n(make("div", "route-url mono")), comment = noI18n(make("div", "route-comment")), stats = make("dl", "stats"), metrics = {};
     [["probe", "探针延迟"], ["request", "请求延迟"], ["ok", "成功"], ["failed", "失败"], ["out", "换出"], ["backup", "备用选中"]].forEach(([k, text]) => { const wrap = make("div"), v = make("dd", null, "—"); wrap.append(make("dt", null, text), v); stats.append(wrap); metrics[k] = v; });
     const bottom = make("div", "route-bottom"), result = make("span", "result"); result.setAttribute("role", "status");
     const test = button("测试", null, () => routeAction("probe", g.name, u.name), "测试 " + u.name), toggle = button("临时暂停", null, () => routeAction("toggle", g.name, u.name, toggle.shownEnabled)); toggle.shownEnabled = true; toggle.title = "仅影响运行时（临时暂停 / 恢复使用）";
@@ -1532,7 +3501,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       const settings = await api("/settings").catch(() => null);
       const th = Number((settings?.active_settings || settings?.settings)?.health?.fail_threshold); let changed = false;
       if (Number.isInteger(th) && th > 0 && th !== failThreshold) { failThreshold = th; changed = true; }
-      metaAt = Date.now(); if (changed && !dashboard && !settingsView) renderDetail();
+      metaAt = Date.now(); if (changed && !dashboard && !settingsView) safeRender(() => renderDetail());
     } finally { metaBusy = false; }
   }
   // Effective probe budget for the current generation; the source says which config level won.
@@ -1647,7 +3616,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if ((g?.name || null) !== detailName || !$("serviceDetailPane")?.firstChild) buildDetail(g);
     if (!g) return;
     renderSvcMaster(g);
-    $("breadcrumb").textContent = g.name;
+    setRawText($("breadcrumb"), g.name);
     setText($("listen"), g.listen); setText($("serviceComment"), g.comment || ""); $("serviceComment").hidden = !g.comment;
     const ups = g.upstreams || [], normal = ups.filter(u => u.status === "healthy").length;
     setText($("serviceHealth"), `${normal} / ${ups.length} 条可用 · 当前 ${g.active || "无可用线路"}`);
@@ -1931,19 +3900,19 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     }
     finally { mutationBusy = false; if (saved) configChanged(); await poll(); renderDetail(); }
   }
+  function makeDynamicEventSpan(e, globalMode) {
+    const span = make("span", "event-message");
+    setDynamicRaw(span, () => globalMode ? buildGlobalEventText(e) : buildServiceEventText(e));
+    return span;
+  }
   function renderEvents() {
     const root = $("events"), bottom = root.scrollTop + root.clientHeight >= root.scrollHeight-8, top = root.scrollTop;
     const list = events;
     root.replaceChildren(); const frag = document.createDocumentFragment();
     list.forEach(e => { const row = make("div", "event " + (e.kind === "failover" ? "failover " : "") + (e.level || "info")), time = make("time", null, e.timestamp ? e.timestamp.slice(0,19) : dateTime(e.time)); time.dateTime = e.time; time.title = e.timestamp || e.time;
-      const kind = make("span", "event-kind", (eventText[e.kind] || e.kind) + (e.group ? " · " + e.group : "")), parts = [];
+      const kind = make("span", "event-kind", (eventText[e.kind] || e.kind) + (e.group ? " · " + e.group : ""));
       if (e.from || e.to) parts.push((e.from || "?") + " → " + (e.to || "?")); else if (e.upstream) parts.push(e.upstream + " ·");
-      const ot = eventOutcomeTag(e), oa = eventOutcomeAdvice(e);
-      parts.push(e.message || "");
-      if (ot && !(e.outcome === "result_unknown" && String(e.message || "").includes("处理结果未知"))) parts.push("[" + ot + "]");
-      if (oa) parts.push("· " + oa);
-      if (e.status) parts.push("HTTP " + e.status); if (e.duration_ms) parts.push(e.duration_ms + " ms");
-      row.append(time, kind, make("span", "event-message", parts.join(" "))); frag.append(row); });
+      row.append(time, kind, makeDynamicEventSpan(e, false)); frag.append(row); });
     root.append(list.length ? frag : make("div", "empty", "当前缓冲内没有此服务的事件"));
     $("eventCount").textContent = list.length + " 条 · 保留最近 " + MAX_EVENTS + " 条"; root.scrollTop = bottom ? root.scrollHeight : top;
   }
@@ -1965,7 +3934,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       const port = location.port || (location.protocol === "https:" ? "443" : "80");
       return { label: "令牌无效", notice: `令牌无效。请从地址栏直接打开 http://127.0.0.1:${port}/__linkgate/ui。`, bad: true };
     }
-    if (Number.isInteger(e.status)) return { label: "内核错误", notice: `内核返回 HTTP ${e.status}：${e.message}`, bad: true };
+    if (Number.isInteger(e.status)) return { label: "内核错误", notice: `内核返回 HTTP ${e.status}（每 2 秒重试）`, bad: true };
     return { label: "面板连不上后台", notice: `无法连接内核：${e.message}（每 2 秒重试）`, bad: true };
   }
   // Important state events (failover, degradation, warnings) for the status-bar badge and
@@ -2018,17 +3987,29 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       flowFreshExpiryTimer = 0; const now = Date.now();
       flowFresh.forEach((v, k) => { if (now - v.at >= FLOW_FRESH_MS) flowFresh.delete(k); });
       // Once "fresh" dots expire, re-render visible flow models so fresh links settle into "recent".
-      flowViews.forEach(v => { if (v.canvas && v.canvas.isConnected && !v.pressing && !v.clickTimer) { v.sig = ""; } });
-      if (!dashboard && !settingsView) { const cur = currentGroup(); if (cur) renderFlow(cur, lastStats?.groups?.find(s => s.name === cur.name)); }
-      else if (dashboard && !settingsView) renderDashFlows($("serviceDetail"));
+      safeRender(() => {
+        flowViews.forEach(v => { if (v.canvas && v.canvas.isConnected && !v.pressing && !v.clickTimer) { v.sig = ""; } });
+        if (!dashboard && !settingsView) { const cur = currentGroup(); if (cur) renderFlow(cur, lastStats?.groups?.find(s => s.name === cur.name)); }
+        else if (dashboard && !settingsView) renderDashFlows($("serviceDetail"));
+      });
       scheduleFlowFreshExpiry();
     }, Math.max(200, earliest - Date.now() + 60));
   }
   async function poll() {
     if (inflight) return inflight;
     inflight = (async () => {
+      let st = null;
       try {
-        const st = await api("/status"), restart = !!(startedAt && startedAt !== st.started_at); startedAt = st.started_at; lastStatus = st;
+        st = await api("/status");
+      } catch (e) {
+        // True network/auth/HTTP failure from /status: never hidden, retried on every 2s tick.
+        renderNotice = false; connectionNotice = true;
+        const failure = connectionFailure(e); connectionNoticeText = failure.notice; updateConnection(false, failure.label); notice(failure.notice, failure.bad);
+        if (!settingsView) safeRender(() => renderDetail());
+        return;
+      }
+      try {
+        const restart = !!(startedAt && startedAt !== st.started_at); startedAt = st.started_at; lastStatus = st;
         if (restart) { requestErrorSeen.clear(); probeSeen.clear(); } observeStatus(st);
         try { lastStats = await api("/stats"); } catch (e) { lastStats = null; }
         observeFlows(lastStats, restart); scheduleFlowFreshExpiry();
@@ -2038,12 +4019,12 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         updateConnection(true, "面板已连接后台");
         if (!configRevisionChecked || (!configSnapshot.revision && !revisionProbeInflight)) {
           configRevisionChecked = true; revisionProbeInflight = true;
-          readConfig().then(() => { revisionProbeInflight = false; renderServices(); if (!settingsView) renderDetail(); }).catch(() => { revisionProbeInflight = false; });
+          readConfig().then(() => { revisionProbeInflight = false; safeRender(() => { renderServices(); if (!settingsView) renderDetail(); }); }).catch(() => { revisionProbeInflight = false; });
         }
-        if (connectionNotice) { notice(""); connectionNotice = false; }
+        if (connectionNotice) clearConnectionFailure();
         renderServices();
         if (!settingsView) renderDetail();
-        if (!dashboard && !settingsView) refreshThreshold(restart);
+        if (!dashboard && !settingsView) { try { refreshThreshold(restart)?.catch?.(() => {}); } catch (_) {} }
         // Service events only render on the service page; global events only while the drawer is open on the events tab.
         if (!dashboard && !settingsView) { try { await pullEvents(st.last_seq || 0, restart); } catch (e) { $("eventCount").textContent = "事件读取失败：" + e.message; } }
         if (drawerOpen) {
@@ -2053,12 +4034,13 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
           } catch (_) {}
         }
         renderGroupPicker();
+        clearRenderFailure();
         pollRound++;
       } catch (e) {
-        connectionNotice = true; const failure = connectionFailure(e); updateConnection(false, failure.label); notice(failure.notice, failure.bad);
-        if (!settingsView) renderDetail();
+        // /status already succeeded: a local render exception is not a kernel connection failure.
+        reportRenderFailure();
       }
-    })().finally(() => { inflight = null; }); return inflight;
+    })().catch(e => { reportRenderFailure(); }).finally(() => { inflight = null; }); return inflight;
   }
   async function saveServiceOrder(payload, snapshot) {
     if (mutationBusy || cfgBusy) return;
@@ -2130,7 +4112,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       const sum = serviceSummary(g, st), ups = g.upstreams || [];
       const req = serviceReqText(st);
       const pfTotal = ups.reduce((n, u) => n + (u.probe_window?.failed ?? 0), 0);
-      const lastReqAt = st?.last_request_at || ups.map(u => u.last_request_at).filter(hasTime).sort().at(-1);
+      const lastReqAt = hasTime(st?.last_request_at) ? st.last_request_at : ups.map(u => u.last_request_at).filter(hasTime).sort().slice(-1)[0];
       return { g, st, sum, ups, reqText: req.text, reqBad: req.bad, pfTotal, lastReqAt };
     });
   }
@@ -2235,15 +4217,17 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         const empty = make("div", "empty flow-empty"); empty.id = "overviewEmpty";
         const addQuick = button("填写原服务地址", "primary", () => openQuickService()); addQuick.disabled = !connected || mutationBusy;
         const onlyLocal = button("只创建本地入口", "quiet small", () => openEditor("service", null, null, false, true)); onlyLocal.disabled = !connected || mutationBusy;
-        const btnRow = make("div", "migration-actions"); btnRow.style.justifyContent = "center"; const ovImpBtn = button("从迁移文件导入", "quiet", () => transferUI.openImport()); ovImpBtn.id = "overviewImportBtn"; ovImpBtn.disabled = !connected; btnRow.append(addQuick, onlyLocal, ovImpBtn);
+        const ovImpBtn = button("从迁移文件导入", "quiet", () => transferUI.openImport()); ovImpBtn.id = "overviewImportBtn"; ovImpBtn.disabled = !connected; const btnRow = entryChoicesRow(addQuick, onlyLocal, ovImpBtn);
         empty.append(make("h2", null, "接入第一个服务"), make("p", null, "先填工具原来用的地址，再用生成的本机地址替换它。"), btnRow);
         replacePreservingFocus(dashNodes.collection, [empty]);
       }
       dashFlow?.section.remove();
       return;
     }
+    // collection stays attached in both modes; inserting siblings before it avoids
+    // using a detached sibling as referenceNode after the zero-service empty state.
     if (dashNodes.head.parentNode !== dashMain) dashMain.insertBefore(dashNodes.head, dashNodes.collection);
-    if (dashNodes.summary.parentNode !== dashMain) dashMain.insertBefore(dashNodes.summary, dashNodes.attnSlot);
+    if (dashNodes.summary.parentNode !== dashMain) dashMain.insertBefore(dashNodes.summary, dashNodes.collection);
     if (dashNodes.attnSlot.parentNode !== dashMain) dashMain.insertBefore(dashNodes.attnSlot, dashNodes.collection);
     dashNodes.collection.dataset.emptySig = "";
     dashNodes.collection.dataset.mode = overviewLayout;
@@ -2270,9 +4254,9 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       const main = button(null, "ov-row-main", () => toggleOverviewRow(g.name));
       main.setAttribute("aria-expanded", String(open)); main.dataset.fkey = "row:" + g.name;
       main.setAttribute("aria-label", `${g.name}，${sum.text}，${reqText}，${open ? "收起线路摘要" : "展开线路摘要"}`);
-      const idBox = make("span", "ov-row-id"), nameLine = make("strong", null, g.name), sub = make("small", null, g.comment || g.listen || "");
+      const idBox = make("span", "ov-row-id"), nameLine = noI18n(make("strong", null, g.name)), sub = noI18n(make("small", null, g.comment || g.listen || ""));
       idBox.append(nameLine, sub);
-      const pref = make("span", "ov-row-pref"), prefMain = make("span", null, g.active || "暂无默认首选"), prefSub = make("small", null, sum.text + " · " + (ups.length ? ups.length + " 条线路" : "待添加线路"));
+      const pref = make("span", "ov-row-pref"), prefMain = nameOrTextEl("span", null, g.active, "暂无默认首选"), prefSub = make("small", null, sum.text + " · " + (ups.length ? ups.length + " 条线路" : "待添加线路"));
       pref.append(prefMain, prefSub);
       const res = make("span", "ov-row-res"), pill = make("span", "pill " + sum.cls, sum.text); pill.title = sum.title;
       res.append(pill, make("span", reqBad ? "bad" : "", reqText));
@@ -2317,7 +4301,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       const list = make("div", "ov-mini-routes");
       ups.slice(0, 6).forEach(u => {
         const p = probePresentation(u), r = routeResultSummary(u), item = make("div", "ov-mini-route");
-        const nm = make("span", "r-name", u.name), pill = make("span", "pill " + p.cls, p.text), url = make("span", "r-url mono", u.url || "");
+        const nm = noI18n(make("span", "r-name", u.name)), pill = make("span", "pill " + p.cls, p.text), url = noI18n(make("span", "r-url mono", u.url || ""));
         item.append(nm, pill, url, make("span", r.cls, r.reqText), make("span", "muted", "换出 " + (u.failovers_out || 0)));
         list.append(item);
       });
@@ -2336,12 +4320,12 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const grid = make("div", "dashboard-grid ov-card-grid");
     items.forEach(({ g, st, sum, ups }) => {
       const card = make("article", "dashboard-card overview-card"); card.dataset.svc = g.name;
-      const head = make("div", "card-head"), title = make("h2", null, g.name), pill = make("span", "pill " + sum.cls, sum.text);
+      const head = make("div", "card-head"), title = noI18n(make("h2", null, g.name)), pill = make("span", "pill " + sum.cls, sum.text);
       title.title = g.name; pill.title = sum.title; head.append(title, pill);
-      const line = make("p", "card-line"); line.append("默认首选 · ", make("b", null, g.active || "暂无"));
+      const line = make("p", "card-line"); line.append("默认首选 · ", nameOrTextEl("b", null, g.active, "暂无"));
       const prefNote = make("div", "ov-card-pref"); prefNote.append("本机地址 ", make("span", "mono", g.listen || ""), make("small", null, sum.text + " · " + ups.length + " 条线路"));
       card.append(head, line, prefNote);
-      const stats = make("dl", "stats"); [["请求", st.total], ["成功", st.success], ["失败", st.failed], ["换线", st.failover]].forEach(([label, value]) => { const wrap = make("div"); wrap.append(make("dt", null, label), make("dd", null, value ?? "—")); stats.append(wrap); }); card.append(stats);
+      const stats = make("dl", "stats"); [["请求", st?.total], ["成功", st?.success], ["失败", st?.failed], ["换线", st?.failover]].forEach(([label, value]) => { const wrap = make("div"); wrap.append(make("dt", null, label), make("dd", null, value ?? "—")); stats.append(wrap); }); card.append(stats);
       if (Array.isArray(g.request_buckets) && g.request_buckets.length) { const tr = make("div", "trend"), sp = spark(g.request_buckets, 60, "近 60 分钟"); tr.append(make("span", null, "近 60 分钟"), sp.el, make("span", null, sp.bad ? `${sp.ok + sp.bad} 次 · 失败 ${sp.bad}` : `${sp.ok} 次`)); card.append(tr); }
       const tools = make("div", "route-bottom"), viewBtn = button("查看线路", null, () => selectView(g.name));
       viewBtn.dataset.fkey = "card-view:" + g.name; tools.append(viewBtn, make("span", "spacer"));
@@ -2429,7 +4413,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   let globalUnseen=0;const newEventsBar=make("div","new-events"),newEventsButton=button(null,null,()=>{const body=$("globalEventBody");body.scrollTop=body.scrollHeight;globalUnseen=0;newEventsBar.hidden=true});newEventsBar.append(newEventsButton);newEventsBar.hidden=true;$("globalEventBody").append(newEventsBar);
   $("globalEventBody").addEventListener("scroll",()=>{const body=$("globalEventBody");if(globalUnseen&&body.scrollTop+body.clientHeight>=body.scrollHeight-8){globalUnseen=0;newEventsBar.hidden=true}});
   let globalRenderSig = "";
-  function renderGlobalEvents(added=0,force=false){const root=$("globalEvents"),body=$("globalEventBody"),near=body.scrollTop+body.clientHeight>=body.scrollHeight-8,top=body.scrollTop,term=$("globalSearch").value.toLowerCase();if(!drawerOpen||drawerTab!=="events")return;const sig=JSON.stringify([term,$("globalGroup").value,$("globalFilter").value,globalEvents.map(e=>e.seq),globalEvents.length?globalEvents[globalEvents.length-1].message:""]);if(!force&&sig===globalRenderSig){if(!added)return;}globalRenderSig=sig;const focusIdx=root.contains(document.activeElement)?Array.from(root.querySelectorAll(".event-kind")).indexOf(document.activeElement):-1;root.replaceChildren();globalEvents.filter(e=>!term||[e.group,e.upstream,e.message].join(" ").toLowerCase().includes(term)).forEach(e=>{const row=make("div","event "+(e.kind==="failover"?"failover ":"")+e.level),time=make("time",null,dateTime(e.time));const group=button((eventText[e.kind]||e.kind)+(e.group?" · "+e.group:""),"event-kind",()=>e.group&&selectView(e.group));group.title=e.group?"跳到服务 "+e.group:"";time.title=e.timestamp||e.time;const ot=eventOutcomeTag(e),oa=eventOutcomeAdvice(e);row.append(time,group,make("span","event-message",(e.upstream?e.upstream+" · ":"")+(e.message||"")+(ot&&!(e.outcome==="result_unknown"&&String(e.message||"").includes("处理结果未知"))?" ["+ot+"]":"")+(oa?" · "+oa:"")));root.append(row)});if(!root.children.length)root.append(make("div","empty","当前缓冲内没有匹配事件"));if(focusIdx>=0){const btns=root.querySelectorAll(".event-kind");(btns[focusIdx]||btns[btns.length-1])?.focus();}
+  function renderGlobalEvents(added=0,force=false){const root=$("globalEvents"),body=$("globalEventBody"),near=body.scrollTop+body.clientHeight>=body.scrollHeight-8,top=body.scrollTop,term=$("globalSearch").value.toLowerCase();if(!drawerOpen||drawerTab!=="events")return;const sig=JSON.stringify([term,$("globalGroup").value,$("globalFilter").value,globalEvents.map(e=>e.seq),globalEvents.length?globalEvents[globalEvents.length-1].message:""]);if(!force&&sig===globalRenderSig){if(!added)return;}globalRenderSig=sig;const focusIdx=root.contains(document.activeElement)?Array.from(root.querySelectorAll(".event-kind")).indexOf(document.activeElement):-1;root.replaceChildren();globalEvents.filter(e=>!term||[e.group,e.upstream,e.message].join(" ").toLowerCase().includes(term)).forEach(e=>{const row=make("div","event "+(e.kind==="failover"?"failover ":"")+e.level),time=make("time",null,dateTime(e.time));const group=button((eventText[e.kind]||e.kind)+(e.group?" · "+e.group:""),"event-kind",()=>e.group&&selectView(e.group));group.title=e.group?"跳到服务 "+e.group:"";time.title=e.timestamp||e.time;const ot=eventOutcomeTag(e),oa=eventOutcomeAdvice(e);row.append(time,group,makeDynamicEventSpan(e, true));root.append(row)});if(!root.children.length)root.append(make("div","empty","当前缓冲内没有匹配事件"));if(focusIdx>=0){const btns=root.querySelectorAll(".event-kind");(btns[focusIdx]||btns[btns.length-1])?.focus();}
     const follow=$("globalFollow").checked&&near;if(follow){body.scrollTop=body.scrollHeight;globalUnseen=0}else{body.scrollTop=top;globalUnseen+=added}
     newEventsBar.hidden=!globalUnseen;if(globalUnseen){newEventsButton.replaceChildren(`↓ ${globalUnseen} 条新事件`);newEventsButton.title=$("globalFollow").checked?"回到底部并继续跟随":"回到底部（跟随最新已关闭）"}}
   async function pullGlobalEvents(seq,restart){if(!drawerOpen||drawerTab!=="events")return;const scope=$("globalGroup").value+":"+$("globalFilter").value;if(scope!==globalScope||restart||seq<globalSeq){globalScope=scope;globalEvents=[];globalSeq=0;globalUnseen=0}if(globalSeq&&seq===globalSeq)return;const d=await api("/events?limit="+MAX_EVENTS+(globalSeq?"&after="+globalSeq:"")+($("globalGroup").value?"&group="+encodeURIComponent($("globalGroup").value):"")+eventQuery($("globalFilter").value));if(scope!==$("globalGroup").value+":"+$("globalFilter").value)return;const first=!globalSeq,fresh=(d.events||[]).filter(e=>e.seq>globalSeq);globalEvents=globalEvents.concat(fresh).slice(-MAX_EVENTS);globalSeq=d.last_seq||0;renderGlobalEvents(first?0:fresh.length);}
@@ -2446,7 +4430,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const picker=$("globalGroup");if(!picker)return;if(!force&&!drawerOpen)return;
     const value=picker.value,signature=groups().map(g=>g.name).join("\u0000");
     if(picker.dataset.signature===signature&&picker.children.length)return;
-    picker.dataset.signature=signature;picker.replaceChildren();const all=make("option",null,"全部服务");all.value="";picker.append(all);groups().forEach(g=>{const o=make("option",null,g.name);o.value=g.name;picker.append(o)});picker.value=value;
+    picker.dataset.signature=signature;picker.replaceChildren();const all=make("option",null,"全部服务");all.value="";picker.append(all);groups().forEach(g=>{const o=noI18n(make("option",null,g.name));o.value=g.name;picker.append(o)});picker.value=value;
   }
   let runtimeRenderKey = "";
   function renderRuntime(force){
@@ -2614,7 +4598,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       ids.forEach(id => { const n = byId.get(id); n.num += c.count; n.failed += c.failed; n.lastAt = Math.max(n.lastAt, c.lastAt); });
     });
     const paths = [...pm.values()];
-    paths.forEach(p => { const last = byId.get(p.nodes.at(-1)); p.tier = last?.virtual ? "undeliv" : p.d > 0 ? "fresh" : p.lastAt && now - p.lastAt < FLOW_RECENT_MS ? "recent" : "old"; p.dots = 0; });
+    paths.forEach(p => { const last = byId.get(p.nodes[p.nodes.length - 1]); p.tier = last?.virtual ? "undeliv" : p.d > 0 ? "fresh" : p.lastAt && now - p.lastAt < FLOW_RECENT_MS ? "recent" : "old"; p.dots = 0; });
     // Dots: 1–3 per freshly used path, 30 per graph; with many paths only the 20 busiest move.
     let budget = FLOW_DOTS_MAX; paths.filter(p => p.tier === "fresh").sort((a, b) => b.d - a.d).slice(0, paths.length > 60 ? 20 : Infinity).forEach(p => { p.dots = Math.min(3, p.d, budget); budget -= p.dots; });
     columns[0].nodes.forEach(n => { n.share = grand ? n.num / grand : 0; });
@@ -2697,7 +4681,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         const strong = make("strong");
         if (colorBy && n.hue != null) { const chip = make("span", "chip"); chip.style.setProperty("--h", n.hue); strong.append(chip); }
         if (n.status && (compact || n.type === "service")) strong.append(make("span", "dot " + n.status.replace("reachable", "warn")));
-        strong.append(make("span", "label", n.label));
+        strong.append(n.virtual ? make("span", "label", n.label) : noI18n(make("span", "label", n.label)));
         if (n.rule) strong.append(pinTag(compact ? n.rule.line : "→ " + n.rule.line));
         if (n.isNew) strong.append(make("span", "new-tag", "新"));
         b.append(strong);
@@ -2711,7 +4695,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         b.append(make("span", "num", n.num || "—"));
         const s = sides.get(n.id) || { L: [], R: [] }, base = compact ? (small.childNodes.length ? 42 : 38) : 52;
         b.style.height = Math.round(Math.min(maxH, Math.max(base, Math.max(need(s.L), need(s.R)) + pad))) + "px";
-        b.setAttribute("aria-label", `${n.owner ? n.owner + " / " : ""}${n.label}：${n.num} 次` + (n.failed ? `，失败 ${n.failed}` : "") + (n.statusText ? "，" + n.statusText : "") + (n.rule ? `，UA 规则指定 ${n.rule.line}` : ""));
+        setRawAttr(b, "aria-label", lang === "en" ? (n.owner ? n.owner + " / " : "") + (n.virtual ? t(n.label) : n.label) + ": " + n.num + " requests" + (n.failed ? ", " + n.failed + " failed" : "") + (n.statusText ? ", " + t(n.statusText) : "") + (n.rule ? ", pinned by UA rule to " + n.rule.line : "") : `${n.owner ? n.owner + " / " : ""}${n.label}：${n.num} 次` + (n.failed ? `，失败 ${n.failed}` : "") + (n.statusText ? "，" + n.statusText : "") + (n.rule ? `，UA 规则指定 ${n.rule.line}` : ""));
         const jump = opts.jumpFor?.(n);
         if (jump) { nodeJumps.set(n.id, jump); b.setAttribute("aria-keyshortcuts", "Enter"); }
         list.append(b); els.set(n.id, b);
@@ -2753,7 +4737,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
             d += (i ? ` L${x1.toFixed(1)} ${y1.toFixed(1)}` : `M${x1.toFixed(1)} ${y1.toFixed(1)}`) + ` C${mx.toFixed(1)} ${y1.toFixed(1)},${mx.toFixed(1)} ${y2.toFixed(1)},${x2.toFixed(1)} ${y2.toFixed(1)}`;
           }
           const g = svgEl("g", { class: "pg" }); g.dataset.key = p.key; svg.append(g); groupsByKey.set(p.key, g);
-          const last = m.byId.get(p.nodes.at(-1)), ratio = p.failed / p.count, mostlyBad = p.failed > 0 && ratio >= .05 && p.tier !== "undeliv";
+          const last = m.byId.get(p.nodes[p.nodes.length - 1]), ratio = p.failed / p.count, mostlyBad = p.failed > 0 && ratio >= .05 && p.tier !== "undeliv";
           if (v.sel === p.key) g.append(svgEl("path", { d, class: "halo", "stroke-width": (p.w + 6).toFixed(1) }));
           const cls = ["vis", p.tier]; let hue = null;
           if (mostlyBad) cls.push("failed");
@@ -2808,9 +4792,9 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       if (sel) {
         const first = m.byId.get(sel.nodes[0]), share = first?.num ? Math.round(sel.count / first.num * 100) : 0;
         const stats = make("span"); stats.append(`${sel.count} 次 · `, make("span", sel.failed ? "bad" : null, failText(sel.failed, sel.count)), (sel.lastAt ? ` · 最近 ${ago(sel.lastAt)}` : "") + ` · 占 ${first?.label || ""} 的 ${share}%`);
-        detail.append(make("b", null, pathText(sel)), stats, make("span", "spacer"), kbd("Esc"), "取消选中");
+        detail.append(noI18n(make("b", null, pathText(sel))), stats, make("span", "spacer"), kbd("Esc"), "取消选中");
       } else if (v.lock && m.byId.has(v.lock)) {
-        const text = make("span"); text.append("已锁定 ", make("b", null, label(v.lock)), "：只突出经过它的线。点一条线看详情。");
+        const text = make("span"); text.append("已锁定 ", noI18n(make("b", null, label(v.lock))), "：只突出经过它的线。点一条线看详情。");
         detail.append(text, make("span", "spacer"), kbd("Esc"), "取消锁定");
       } else { const text = make("span"); text.append(opts.hint, kbd("Esc"), " 逐层取消"); detail.append(text); }
     }
@@ -2941,7 +4925,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       [...(st?.ua_lines || [])].sort((a, b) => b.count - a.count).forEach(e => {
         const row = make("tr"), rule = callerRule(g, e.ua), cell = make("td", rule ? null : "muted"), lineCell = make("td", e.line ? null : "bad");
         if (rule) cell.append(pinTag(rule.line, ruleText(rule))); else cell.textContent = "—";
-        if (e.line) lineCell.textContent = lineLabel(e.line);
+        if (e.line) setRawText(lineCell, lineLabel(e.line));
         else { const info = outcomeInfo(e); lineCell.append(make("b", null, info.label), make("div", "muted", info.advice)); lineCell.title = info.advice; }
         row.append(make("td", null, callerName(e.ua)), cell, lineCell, make("td", "n", e.count), make("td", "n" + (e.failed ? " bad" : ""), e.failed || 0), make("td", "muted", dateTime(e.last_at))); tbody.append(row);
       });
@@ -3011,7 +4995,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       seen.add(g.name); const st = lastStats?.groups?.find(s => s.name === g.name), v = flowView("mini:" + g.name);
       let entry = dashFlow.mini.get(g.name);
       if (!entry) {
-        const card = make("article", "dash-flow-card"), head = make("div", "card-head"), title = make("h3", null, g.name), caption = make("span", "caption"), body = make("div");
+        const card = make("article", "dash-flow-card"), head = make("div", "card-head"), title = noI18n(make("h3", null, g.name)), caption = make("span", "caption"), body = make("div");
         title.title = g.name; head.append(title, caption, button("查看", "quiet small", () => selectView(g.name), "查看服务 " + g.name)); card.append(head, body);
         entry = { card, caption, body, canvas: null }; dashFlow.mini.set(g.name, entry); v.sig = "";
       }
@@ -3054,7 +5038,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         if (probeHist.get(k) !== h) return;
         h.samples = (full ? got : h.samples.concat(got)).filter((p, i, a) => i === 0 || p.seq > a[i - 1].seq).slice(-PROBE_RING);
         h.samples.forEach(p => { p.t = timeMs(p.time); });
-        h.lastSeq = h.samples.at(-1)?.seq || after; h.probeAt = probeAt; h.loaded = true; h.failed = false; if (full) h.full = Date.now();
+        h.lastSeq = h.samples[h.samples.length - 1]?.seq || after; h.probeAt = probeAt; h.loaded = true; h.failed = false; if (full) h.full = Date.now();
       })().catch(() => { h.failed = true; }).finally(() => { h.busy = false; if (probeHist.get(k) === h && !dashboard && !settingsView && selected === g.name) refreshStrips(); });
     });
   }
@@ -3157,11 +5141,11 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const sum = make("div", "psum"), st = latencyStats(list), fails = list.filter(p => !p.ok).length;
     if (!h?.loaded) sum.append(h?.failed ? "探针历史读取失败，稍后重试" : "正在读取探针历史…");
     else if (!list.length) sum.append(w.label + " 没有探针记录" + (!effectiveEnabled(u) ? (isConfigEnabled(u) ? "（线路临时暂停）" : "（线路配置禁用）") : ""));
-    else if (fails === list.length) sum.append(w.label + " ", make("b", null, list.length + " 次"), " · ", make("span", "bad", "全部失败 · " + probeWhy(list.at(-1), budgetText)));
+    else if (fails === list.length) sum.append(w.label + " ", make("b", null, list.length + " 次"), " · ", make("span", "bad", "全部失败 · " + probeWhy(list[list.length - 1], budgetText)));
     else sum.append(w.label + " ", make("b", null, list.length + " 次"), " · 失败 ", make(fails ? "span" : "b", fails ? "bad" : null, `${fails}（${(fails / list.length * 100).toFixed(1).replace(/\.0$/, "")}%）`), ` · 中位 ${fmtMs(st.p50)} · P95 ${fmtMs(st.p95)}` + (budgetText ? ` · 时限 ${budgetText}` : ""));
     if (mins.length) sum.append(" · 请求 ", make("b", null, String(reqOk + reqBad)), reqBad ? make("span", "bad", `（失败 ${reqBad}）`) : "");
     if (w.wrapped) sum.append(make("span", "muted", " · 内核只保留最近 240 次"));
-    chart.setAttribute("role", "img"); chart.setAttribute("aria-label", "探针历史：" + sum.textContent + "。左右方向键逐格查看");
+    chart.setAttribute("role", "img"); setRawAttr(chart, "aria-label", t("探针历史：") + sum.textContent + t("。左右方向键逐格查看"));
     // Hover / keyboard detail for one bucket.
     const tipFor = b => {
       const foMap = new Map(); marks.filter(m => m.t > b.from && m.t <= b.to).forEach(m => { const k2 = clock(m.t) + " · " + m.text; foMap.set(k2, (foMap.get(k2) || 0) + 1); });
@@ -3564,7 +5548,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       onboardingService = v.payload.name;
       $("quickServiceDialog").close(); quickState = null;
       selected = v.payload.name; dashboard = false; settingsView = false; configChanged();
-      notice(""); connectionNotice = false;
+      notice(""); connectionNotice = false; connectionNoticeText = "";
       await poll();
     } catch (e) {
       // Keep all form values untouched; never retry by splitting into empty-group + route POSTs.
@@ -3602,7 +5586,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   }
   function headerEditor(container, id, title, values) {
     const wrap = make("div", "headers-editor"), label = make("div", "headers-label", title), rows = make("div"), error = make("div", "field-error"); error.hidden = true;
-    const add = (k = "", v = "") => { const row = make("div", "header-pair"), a = make("input"), b = make("input"); a.placeholder = "名称，如 X-Region"; b.placeholder = "值"; a.setAttribute("aria-label", title + "名称"); b.setAttribute("aria-label", title + "值"); a.value = k; b.value = v; b.autocomplete = "off"; row.append(a, b, iconButton("close", "移除请求头", () => row.remove())); rows.append(row); };
+    const add = (k = "", v = "") => { const row = make("div", "header-pair"), a = make("input"), b = make("input"); a.placeholder = "名称，如 X-Region"; b.placeholder = "值"; setRawAttr(a, "aria-label", t(title) + (lang === "en" ? " name" : "名称")); setRawAttr(b, "aria-label", t(title) + (lang === "en" ? " value" : "值")); a.value = k; b.value = v; b.autocomplete = "off"; row.append(a, b, iconButton("close", "移除请求头", () => row.remove())); rows.append(row); };
     Object.entries(values || {}).forEach(([k,v]) => add(k,v)); wrap.append(label, rows, button("+ 添加请求头", "quiet", () => add()), error); container.append(wrap);
     editor.headers[id] = { rows, error };
   }
@@ -3855,7 +5839,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       const rows = make("div", "rule-rows"), empty = make("p", "muted", "还没有规则。所有调用方都按线路优先级选路。");
       const add = button("+ 添加规则", "quiet rule-add", () => { const row = uaRow({ line: lines[0] || "" }, lines); rows.append(row); uaSync(); row.querySelector("input.pattern").focus(); });
       const testRow = make("div", "field"), testLabel = make("label", null, "试一下：输入一个完整 UA，看会命中哪条"), test = make("input"), testResult = make("span", "result"); test.id = "uaTest"; testLabel.htmlFor = test.id; test.placeholder = "如 codex_cli_rs/0.50.0 (Mac OS 26.1; arm64)"; test.autocomplete = "off"; test.spellcheck = false; test.oninput = uaTester; testRow.style.marginTop = "18px"; testRow.append(testLabel, test, testResult);
-      const help = make("div", "rule-help"); help.innerHTML = "<b>匹配方式</b>：子串 = UA 中包含即可；<code>exact:</code> 完全相同；<code>prefix:</code> 以其开头；<code>regex:</code> Go 正则（区分大小写，需要时写 <code>(?i)</code>）。前三种不区分大小写。<br>多条规则按顺序匹配，第一条命中即生效。规则只改变优先尝试的线路，不改变换线与重试规则。";
+      const help = make("div", "rule-help"); help.append(make("b", null, "匹配方式"), "：子串 = UA 中包含即可；", make("code", null, "exact:"), " 完全相同；", make("code", null, "prefix:"), " 以其开头；", make("code", null, "regex:"), " Go 正则（区分大小写，需要时写 ", make("code", null, "(?i)"), "）。前三种不区分大小写。", make("br"), "多条规则按顺序匹配，第一条命中即生效。规则只改变优先尝试的线路，不改变换线与重试规则。");
       root.append(head, rows, empty, add, testRow, help);
       uaEdit = Object.assign(opening, { rows, empty, lines, test, testResult, revision: config.revision || null });
       (g.ua_rules || []).forEach(rule => rows.append(uaRow(rule, lines)));
@@ -3979,7 +5963,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   let settingsState = null, settingsSectionDrafts = new Map(), settingsDraftRevs = new Map(), settingsData = null, showFieldKeys = false, settingsReturnTarget = null;
   const settingsSectionOrig = new Map(); // sectionKey -> Map(path -> normalized baseline value)
   const atPath = (obj, path) => path.split(".").reduce((o,k) => o?.[k], obj);
-  function putPath(obj, path, value) { const parts = path.split("."); let cursor = obj; parts.slice(0,-1).forEach(k => { cursor[k] ||= {}; cursor = cursor[k]; }); cursor[parts.at(-1)] = value; }
+  function putPath(obj, path, value) { const parts = path.split("."); let cursor = obj; parts.slice(0,-1).forEach(k => { cursor[k] ||= {}; cursor = cursor[k]; }); cursor[parts[parts.length - 1]] = value; }
   const SETTINGS_SECTIONS = [
     { key: "appearance", label: "布局与外观", desc: "更改立即生效，仅影响此浏览器。" },
     { key: "connect", label: "连接与换线", desc: "连接超时与换线路策略。只在连接建立前换线路；连接建立后，绝不重发。" },
@@ -4224,7 +6208,12 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     });
     function syncSwatchTitle() { swatches.querySelectorAll(".accent-swatch").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.accent === accentPref))); }
     acField.append(acLabel, swatches);
-    fields.append(themeField, ovField, acField); sec.append(fields); container.append(sec);
+    const langField = make("div", "field"), langLabel = make("label", null, "界面语言"); langLabel.htmlFor = "setting-lang";
+    const langSel = make("select"); langSel.id = "setting-lang"; langSel.setAttribute("aria-label", "界面语言");
+    [["zh", "中文"], ["en", "English"]].forEach(([v, text]) => { const o = make("option", null, text); o.value = v; langSel.append(o); });
+    langSel.value = lang; langSel.onchange = () => setLang(langSel.value);
+    langField.append(langLabel, langSel);
+    fields.append(themeField, langField, ovField, acField); sec.append(fields); container.append(sec);
   }
   const normalizeSettingValue = (input, v) => {
     if (input.type === "checkbox") return !!v;
@@ -4534,8 +6523,11 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     preferences.write("theme", theme); document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme === "system" ? "light dark" : theme;
     applyAccent(accentPref);
+    const themeSel = $("setting-theme"); if (themeSel) themeSel.value = theme;
+    syncThemeButton();
   }
   applyTheme(preferences.read("theme", "system"));
+  initPanelI18n();
   // ---------- Advanced YAML ----------
   function setEditorHeader(note) { $("editorSubtitle").textContent = note || ""; }
   async function loadYAML() {
@@ -4665,7 +6657,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   function openReloadDialog() {
     if (mutationBusy || cfgBusy) return;
     if (settingsDirty()) { notice("设置中有未保存的草稿，请先保存本区或还原后再操作。", true); return; }
-    const notes = ["读取磁盘上的 config.yaml 并应用到当前运行的后台服务（不是刷新面板数据）。"];
+    const notes = ["读取磁盘上的 config.yaml 并应用到当前运行的后台服务（不是导入迁移文件，也不是刷新面板数据；修改配置文本请用「编辑 YAML」，按服务导入请用「配置与迁移」）。"];
     notes.push(hasConfiguredFlag() ? "磁盘上的设置会替换当前运行配置；同线路且目标未变的临时暂停会保留，改名、换目标或配置禁用的线路按新配置处理。保存为重启后生效的项需重启进程。" : "磁盘上的设置会替换当前运行配置；旧内核重载可能按文件设置恢复已临时暂停的线路。");
     if (cfgDirty) notes.push("注意：你有未保存的 YAML 草稿。重载不会替你保存或丢弃草稿；草稿内容会保留，但磁盘配置变化后旧版本草稿不能直接覆盖，需要先查看差异。");
     $("reloadDialogCopy").textContent = notes.join("\n");

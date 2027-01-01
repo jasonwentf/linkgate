@@ -451,6 +451,7 @@ var (
 	configureTrayOnce       func(*tray)
 	registrationText        func(*tray) string
 	verifyPanelTarget       func(*tray) error
+	runInstalledTray        = func(*tray) bool { return false }
 	prepareStopKernel       func(context.Context, *tray) (func() error, error)
 	confirmStopKernel       = func(context.Context) (bool, error) { return true, nil }
 	stopKernel              = func(t *tray) error { return fmt.Errorf("无法确认内核归属，未停止") }
@@ -498,6 +499,7 @@ type tray struct {
 	restoreNotice     string
 	mPanel            *trayMenuRow
 	panelTap          panelTap
+	appPanel          *installedPanelRequest // only the installed macOS app supplies Finder intents
 	mReload           *trayMenuRow
 	mConfig           *trayMenuRow
 	mUpdate           *trayMenuRow
@@ -691,11 +693,27 @@ func (t *tray) loop() {
 	t.refresh(true)
 	update = localTrayTransaction(update, t.updateSettings())
 	t.showUpdate(update)
+	var finderOpen <-chan struct{}
+	if t.appPanel != nil {
+		finderOpen = t.appPanel.wake
+	}
 	for {
 		select {
+		case <-finderOpen:
+			t.appPanel.begin(time.Now())
+			updating := update.installing() || update.LocalAction == "confirm"
+			if !updating {
+				// Reopen is a fresh read, not authority to reinstall or recover a service.
+				t.refresh(false)
+				t.showUpdate(update)
+			}
+			t.appPanel.advance(t, updating)
 		case <-tick.C:
 			wasConnected := t.connected
 			t.refresh(runtime.GOOS == "darwin" && !update.installing())
+			if t.appPanel != nil {
+				t.appPanel.advance(t, update.installing() || update.LocalAction == "confirm")
+			}
 			if wasConnected != t.connected {
 				t.showUpdate(update)
 			}
@@ -736,8 +754,15 @@ func (t *tray) loop() {
 				if !t.connected {
 					continue
 				}
+				if t.appPanel != nil && !t.appPanel.claim(time.Now()) {
+					continue // Coalesce menu and Finder intents during a handoff.
+				}
 				trayLog("菜单：打开面板")
-				if err := t.openVerifiedPanel(); err != nil {
+				err := t.openVerifiedPanel()
+				if t.appPanel != nil {
+					t.appPanel.finish(time.Now())
+				}
+				if err != nil {
 					trayLog("打开面板失败")
 					t.setInfo("打开面板失败: " + err.Error())
 				}
@@ -1147,5 +1172,7 @@ func main() {
 		// Register before the native message loop starts; leave right-click alone.
 		systray.SetOnTapped(func() { t.panelTap.click(time.Now()) })
 	}
-	systray.Run(t.onReady, func() {})
+	if !runInstalledTray(t) {
+		systray.Run(t.onReady, func() {})
+	}
 }

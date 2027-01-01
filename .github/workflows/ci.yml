@@ -49,6 +49,9 @@ jobs:
       - name: Test Linux package scripts
         run: bash deploy/linux-packaging-test.sh
 
+      - name: Test macOS Finder layout records
+        run: python3 -IB deploy/macos/test-dmg-layout.py
+
       - name: Verify systemd unit
         run: |
           go build -o "$RUNNER_TEMP/linkgate" ./cmd/linkgate

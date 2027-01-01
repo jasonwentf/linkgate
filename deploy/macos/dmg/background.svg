@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 420" width="660" height="420">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FCFDFE"/>
+      <stop offset="1" stop-color="#F2F4F8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="330" cy="192" r="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0F9D8F" stop-opacity="0.055"/>
+      <stop offset="0.65" stop-color="#0F9D8F" stop-opacity="0.018"/>
+      <stop offset="1" stop-color="#0F9D8F" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#FBFCFD"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14A99A"/>
+      <stop offset="1" stop-color="#0C8C80"/>
+    </linearGradient>
+    <filter id="plateShadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#1B2A3A" flood-opacity="0.055"/>
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#1B2A3A" flood-opacity="0.04"/>
+    </filter>
+    <filter id="markShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#0F9D8F" flood-opacity="0.14"/>
+    </filter>
+    <g id="routeMark" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <!-- 两个相背的横 Y 在弧线相接处对接；左端箭头向左、右端箭头向右，共 2 个箭头 -->
+      <path d="M6.4 12C8.6 12 9.6 4.9 12 4.9C14.4 4.9 15.4 12 17.6 12"/>
+      <path d="M6.4 12C8.6 12 9.6 19.1 12 19.1C14.4 19.1 15.4 12 17.6 12"/>
+      <path d="M6.4 12H2.1"/>
+      <path d="M4.2 10.2L2 12L4.2 13.8"/>
+      <path d="M17.6 12H21.9"/>
+      <path d="M19.8 10.2L22 12L19.8 13.8"/>
+    </g>
+  </defs>
+
+  <rect x="0" y="0" width="660" height="420" fill="url(#bg)"/>
+  <rect x="0" y="0" width="660" height="420" fill="url(#glow)"/>
+
+  <!-- 真实 Finder 图标留白框：左 Linkgate.app / 右 Applications（各 136×136，真实图标 128 居中） -->
+  <rect x="100" y="124" width="136" height="136" rx="32" fill="#FFFFFF" fill-opacity="0.88" stroke="#20242B" stroke-opacity="0.05" stroke-width="1" filter="url(#plateShadow)"/>
+  <rect x="424" y="124" width="136" height="136" rx="32" fill="#FFFFFF" fill-opacity="0.88" stroke="#20242B" stroke-opacity="0.05" stroke-width="1" filter="url(#plateShadow)"/>
+
+  <!-- 中间双向线路：对齐左右图标中心 y=192，两端箭头分别指向两框 -->
+  <g transform="translate(330 192) scale(7.5) translate(-12 -12)" stroke="url(#teal)" stroke-width="2" filter="url(#markShadow)">
+    <use href="#routeMark"/>
+  </g>
+
+  <!-- 头部：Linkgate + 一句克制产品用途 -->
+  <text x="330" y="50" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'PingFang SC', sans-serif" font-size="17" font-weight="600" letter-spacing="0.2" fill="#20242B">Linkgate</text>
+  <text x="330" y="74" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'PingFang SC', sans-serif" font-size="12.5" font-weight="500" fill="#596372" letter-spacing="0.1">一个本机地址，主备两条线路。 · One local address. Primary and backup routes.</text>
+
+  <!-- 底部：中英文拖入指引 -->
+  <text x="330" y="322" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'PingFang SC', sans-serif" font-size="15" font-weight="600" fill="#20242B" letter-spacing="0.2">将 Linkgate 拖入 Applications</text>
+  <text x="330" y="344" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'PingFang SC', sans-serif" font-size="12.5" font-weight="500" fill="#596372" letter-spacing="0.1">Drag Linkgate into Applications</text>
+</svg>

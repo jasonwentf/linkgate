@@ -20,16 +20,31 @@ codesign --verify --deep --strict "$APP_PATH"
 mkdir -p "$OUTPUT_DIR"
 OUTPUT_DIR="$(cd "$OUTPUT_DIR" && pwd)"
 DMG="$OUTPUT_DIR/Linkgate-$VERSION.dmg"
-if [ -e "$DMG" ]; then
+if [ -e "$DMG" ] || [ -L "$DMG" ]; then
   printf 'Refusing to overwrite %s; use a new OUTPUT_DIR.\n' "$DMG" >&2
   exit 1
 fi
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/linkgate-dmg.XXXXXX")"
+WORK="$(mktemp -d "$OUTPUT_DIR/.linkgate-dmg.XXXXXX")"
 chmod 700 "$WORK"
-mkdir "$WORK/payload"
+printf 'Build staging (retained): %s\n' "$WORK"
+mkdir -m 755 "$WORK/payload"
 ditto "$APP_PATH" "$WORK/payload/Linkgate.app"
+codesign --verify --deep --strict "$WORK/payload/Linkgate.app"
 ln -s /Applications "$WORK/payload/Applications"
-hdiutil create -volname Linkgate -srcfolder "$WORK/payload" -fs HFS+ -format UDRW "$WORK/Linkgate-rw.dmg"
-hdiutil convert "$WORK/Linkgate-rw.dmg" -format UDZO -imagekey zlib-level=9 -o "$DMG"
-hdiutil verify "$DMG"
-printf 'DMG: %s\nBuild staging (retained): %s\n' "$DMG" "$WORK"
+LAYOUT="$ROOT/deploy/macos/dmg/layout.json"
+LAYOUT_TOOL="$ROOT/deploy/macos/dmg-layout.py"
+python3 -I "$LAYOUT_TOOL" prepare "$LAYOUT" "$WORK"
+# Build offline using DiscRecording; unlike create -srcfolder + attach,
+# makehybrid with a directory source never mounts an image or talks to Finder.
+RAW="$WORK/Linkgate-hfs.dmg"
+TZ=UTC hdiutil makehybrid -hfs -hfs-volume-name Linkgate -hfs-openfolder "$WORK/payload" \
+  -o "$RAW" "$WORK/payload"
+python3 -I "$LAYOUT_TOOL" finalize "$LAYOUT" "$WORK" "$RAW"
+hdiutil convert "$RAW" -format UDZO -imagekey zlib-level=9 -o "$WORK/Linkgate.dmg"
+hdiutil verify "$WORK/Linkgate.dmg"
+# Check that the final UDZO preserves every byte of the inspected HFS+ partition.
+hdiutil convert "$WORK/Linkgate.dmg" -format UDTO -o "$WORK/verify.cdr"
+python3 -I "$LAYOUT_TOOL" verify "$LAYOUT" "$WORK" "$RAW" --roundtrip "$WORK/verify.cdr"
+# Link the verified bytes into place without replacing an existing output.
+python3 -I -c 'import os, sys; os.link(sys.argv[1], sys.argv[2])' "$WORK/Linkgate.dmg" "$DMG"
+printf 'DMG: %s\n' "$DMG"
