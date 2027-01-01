@@ -136,6 +136,7 @@ h3 { font-size: 14px; font-weight: 600; }
 .topnav-item.selected, .topnav-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 .notice { background: var(--accent-soft); color: var(--accent); padding: 10px 16px; border-radius: var(--r-ctl); margin-bottom: 20px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .notice.bad { color: var(--err); background: var(--err-soft); }
+.copy-toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 40; max-width: calc(100vw - 32px); padding: 9px 16px; border-radius: var(--r-ctl); background: var(--surface); color: var(--text); box-shadow: var(--tip-shadow); font-size: 13px; pointer-events: none; overflow-wrap: anywhere; text-align: center; }
 .service-heading { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 28px; }
 .service-heading .intro { flex: 1; min-width: 0; }
 .service-comment { color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
@@ -1073,6 +1074,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     <div class="dialog-foot"><span class="result" id="qsState" role="status"></span><button id="qsCancel" type="button">取消</button><button id="qsSubmit" type="submit" class="primary">创建并生成本机地址</button></div>
   </form>
 </dialog>
+<div class="copy-toast" id="copyToast" role="status" aria-live="polite" hidden></div>
 <dialog id="confirmation" aria-labelledby="confirmTitle"><div class="dialog-head"><h2 id="confirmTitle"></h2></div><div class="confirm-copy"><p id="confirmCopy"></p><div id="confirmExtra" class="field-hint" hidden></div><div id="confirmError" class="error-box form-error" role="alert" hidden></div></div><div class="dialog-foot"><button id="confirmCancel" type="button">取消</button><button id="confirmSecondary" type="button" hidden></button><button id="confirmDelete" class="danger" type="button">删除</button></div></dialog>
 <dialog id="reloadDialog" aria-labelledby="reloadDialogTitle"><div class="dialog-head"><h2 id="reloadDialogTitle">从磁盘应用配置？</h2></div><div class="confirm-copy"><p id="reloadDialogCopy"></p><div class="error-box form-error" id="reloadDialogError" role="alert" hidden></div></div><div class="dialog-foot"><button id="reloadDialogCancel" type="button">取消</button><button id="reloadDialogAccept" class="primary" type="button">从磁盘应用配置</button></div></dialog>
 <dialog id="conflictDialog" aria-labelledby="conflictTitle"><div class="dialog-head"><h2 id="conflictTitle">另一窗口改过配置</h2></div><div class="confirm-copy"><p id="conflictCopy"></p><div id="conflictDiff" class="mono" style="margin-top:10px;max-height:40vh;overflow:auto;white-space:pre-wrap;background:var(--field);padding:10px;border-radius:var(--r-ctl)" hidden></div></div><div class="dialog-foot"><button id="conflictDiffBtn" type="button">查看差异</button><button id="conflictRetryBtn" type="button" hidden>核对后重试本次操作</button><button id="conflictKeepBtn" class="primary" type="button">保留草稿</button></div></dialog>
@@ -2635,7 +2637,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     ["^(\\d+) 个$", "$1"],
     ["^([^\\n]*)\\ \\(([^\\n]*)\\)：([^\\n]*)$", "$1 ($2): $3"],
     ["^(启动|请求|换线路|健康|测试|配置) · ([^\\n]*)$", "${t:1} · $2"],
-    ["^([^\\n]*)\\ ·\\ ([^\\n]*)\\ ·\\ $", "$1 · $2 · "]
+    ["^([^\\n]*)\\ ·\\ ([^\\n]*)\\ ·\\ $", "$1 · $2 · "],
+    ["^复制失败，请手动复制：\\n([\\s\\S]+)$", "Copy failed, please copy manually:\n$1"]
   ].map(pair => [new RegExp(pair[0]), pair[1]]);
   const I18N_CJK = /[\u3400-\u9fff]/;
   const I18N_ARIA_ATTRS = { "aria-label": 1, "aria-description": 1 };
@@ -3260,6 +3263,24 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     try { await pullEvents(lastStatus?.last_seq || 0, false); } catch (e) { const ec = $("eventCount"); if (ec) ec.textContent = "事件读取失败：" + e.message; }
   }
   function notice(text, bad = false) { $("notice").hidden = !text; $("notice").textContent = text || ""; $("notice").className = "notice" + (bad ? " bad" : ""); }
+  // Copy success lives in its own floating toast (never in #notice, which holds connection/save state).
+  // Sequence guard makes a stale timer callback a no-op even if it fires after clearTimeout.
+  let copyToastTimer = null, copyToastSeq = 0;
+  function hideCopyToast() {
+    copyToastSeq++;
+    if (copyToastTimer !== null) { clearTimeout(copyToastTimer); copyToastTimer = null; }
+    const el = $("copyToast"); if (el) { el.hidden = true; el.textContent = ""; }
+  }
+  function showCopyToast(text) {
+    const el = $("copyToast"); if (!el) return;
+    if (copyToastTimer !== null) clearTimeout(copyToastTimer);
+    const seq = ++copyToastSeq;
+    el.textContent = text; el.hidden = false;
+    copyToastTimer = setTimeout(() => {
+      if (seq !== copyToastSeq) return;
+      copyToastTimer = null; el.hidden = true; el.textContent = "";
+    }, 2000);
+  }
   function duration(sec) { sec = Math.max(0, Math.floor(sec || 0)); const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return d ? `${d}天 ${h}小时` : h ? `${h}小时 ${m}分` : m ? `${m}分 ${sec % 60}秒` : `${sec}秒`; }
   const hasTime = t => t && !String(t).startsWith("0001-");
   const ms = (v, t) => hasTime(t) ? `${v || 0} ms` : "—";
@@ -3375,7 +3396,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const heading = make("div", "service-heading"), intro = make("div", "intro"), tools = make("div", "service-tools");
     intro.append(noI18n(make("h1", null, g.name))); const comment = noI18n(make("p", "service-comment")); comment.id = "serviceComment"; intro.append(comment);
     const info = make("div", "service-info"), address = make("div", "address"), addr = noI18n(make("span", "mono", g.listen)); addr.id = "listen";
-    address.append(addr, iconButton("copy", "复制本地地址", async () => { try { const text = "http://" + currentGroup().listen; await navigator.clipboard.writeText(text); notice("已复制本地地址"); } catch (e) { notice("复制失败：" + e.message, true); } }));
+    address.append(addr, iconButton("copy", "复制本地地址", async () => { const text = "http://" + (currentGroup()?.listen || g.listen); try { await navigator.clipboard.writeText(text); showCopyToast("已复制本地地址"); } catch (_) { hideCopyToast(); notice("复制失败，请手动复制：\n" + text, true); } }));
     const health = make("span", "service-health"); health.id = "serviceHealth";
     const ruleChip = button(null, "rule-chip", () => $("rulesSection")?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })); ruleChip.id = "ruleChip";
     info.append(address, ruleChip, health); intro.append(info);
@@ -3692,7 +3713,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         const copyB = button("复制客户端地址", "primary small", async () => {
           const text = "http://" + (currentGroup()?.listen || g.listen);
           try { await navigator.clipboard.writeText(text); copyB.textContent = "已复制客户端地址"; clearTimeout(copyB.timer); copyB.timer = setTimeout(() => { copyB.textContent = "复制客户端地址"; }, 1800); }
-          catch (_) { notice("复制失败，请手动复制：" + text, true); }
+          catch (_) { hideCopyToast(); notice("复制失败，请手动复制：\n" + text, true); }
         });
         const dismiss = button("知道了", "quiet small", () => { onboardingService = null; onb.hidden = true; });
         head.append(addrSpan, copyB, dismiss);
@@ -4326,7 +4347,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     }
     const foot = make("div", "ov-row-detail-foot");
     foot.append(button("进入服务详情", "primary small", () => selectView(g.name)), button("复制本地地址", "quiet small", async () => {
-      try { await navigator.clipboard.writeText("http://" + g.listen); notice("已复制本地地址"); } catch (e) { notice("复制失败：" + e.message, true); }
+      const text = "http://" + g.listen;
+      try { await navigator.clipboard.writeText(text); showCopyToast("已复制本地地址"); } catch (_) { hideCopyToast(); notice("复制失败，请手动复制：\n" + text, true); }
     }), button("测试首条线路", "quiet small", () => { if (ups[0]) { selectView(g.name).then(() => routeAction("probe", g.name, ups[0].name)); } }));
     foot.lastChild.disabled = !ups.length || !connected || mutationBusy;
     box.append(foot);
