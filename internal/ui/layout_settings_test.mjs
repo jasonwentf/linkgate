@@ -273,7 +273,7 @@ await test("布局与外观：主题/概览风格/少量强调色只写 localSto
   assert.equal(tealSwatch.getAttribute("aria-pressed"), "true");
   assert.equal(doc.querySelectorAll('.accent-swatch[aria-pressed="true"]').length, 1, "single accent selected");
   assert.equal(doc.documentElement.style.getPropertyValue("--accent").trim().length > 0, true, "accent applied to CSS custom property");
-  assert.ok(doc.querySelectorAll(".accent-swatch").length >= 3 && doc.querySelectorAll(".accent-swatch").length <= 5, "only a few curated accent options");
+  assert.ok(doc.querySelectorAll(".accent-swatch").length === 10, "ten curated accent options");
 
   // Zero writes and no dirty draft; appearance section has no save button/field-key button
   assert.equal(doc.getElementById("settingsSave").hidden, true, "save button hidden on 布局与外观");
@@ -287,6 +287,92 @@ await test("布局与外观：主题/概览风格/少量强调色只写 localSto
   assert.equal(doc.getElementById("discard").open, false, "local-only appearance edits do not trigger unsaved-config draft warning");
   assert.equal(doc.getElementById("breadcrumb").textContent, "概览");
   assert.equal(env.mutations.length, 0, "still zero mutating requests");
+});
+
+await test("强调色扩展为 10 个可辨色：保留原四色、持久化选择、深浅可读、窄窗换行与英文标签", async () => {
+  const EXPECTED = [
+    ["blue", "#155dbb", "#64adff"],
+    ["indigo", "#4348c8", "#8f95ff"],
+    ["purple", "#6f2dbd", "#b98aff"],
+    ["plum", "#8c3678", "#dc86cc"],
+    ["rose", "#b52562", "#f47aa8"],
+    ["coral", "#bf3b26", "#ff8b75"],
+    ["amber", "#985700", "#f0b44c"],
+    ["olive", "#647a12", "#b4cc5c"],
+    ["green", "#1b743d", "#5ed18c"],
+    ["teal", "#0c7280", "#45c4cf"],
+  ];
+  const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const lum = hex => {
+    const c = rgb(hex).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+
+  // All 10 swatches distinct in both themes and readable (white label on light accent; dark --on-accent #102237 on dark accent)
+  assert.equal(new Set(EXPECTED.map(p => p[1])).size, 10);
+  assert.equal(new Set(EXPECTED.map(p => p[2])).size, 10);
+  for (let i = 0; i < EXPECTED.length; i++) {
+    const [, l, d] = EXPECTED[i];
+    assert.ok(contrast(l, "#ffffff") >= 4.5, `${EXPECTED[i][0]} light accent contrast on white >= 4.5`);
+    assert.ok(contrast(l, "#f6f7f9") >= 4.5, `${EXPECTED[i][0]} light accent-ink contrast on light bg >= 4.5`);
+    assert.ok(contrast(d, "#102237") >= 4.5, `${EXPECTED[i][0]} dark accent contrast under --on-accent >= 4.5`);
+    assert.ok(contrast(d, "#2c2c2e") >= 4.5, `${EXPECTED[i][0]} dark accent contrast on dark surface >= 4.5`);
+    for (let j = i + 1; j < EXPECTED.length; j++) {
+      for (const idx of [1, 2]) {
+        const a = rgb(EXPECTED[i][idx]), b = rgb(EXPECTED[j][idx]);
+        const dist = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        assert.ok(dist >= 35, `${EXPECTED[i][0]} and ${EXPECTED[j][idx === 1 ? 1 : 2]} swatches distinguishable (rgb dist ${dist.toFixed(1)})`);
+      }
+    }
+  }
+
+  // Swatches never shrink into ovals; wrap naturally on narrow rows
+  assert.ok(/\.accent-swatches\s*\{[^}]*flex-wrap:\s*wrap/.test(htmlSource), "accent swatch row wraps");
+  assert.ok(/\.accent-swatch\s*\{[^}]*flex:\s*none/.test(htmlSource), "accent swatches keep fixed 28px circles and wrap as units");
+
+  const env = await bootPanel({ ...makeFixture(), indexFile: INDEX });
+  const doc = env.doc;
+  await openSettings(env, "appearance");
+  const swatches = Array.from(doc.querySelectorAll(".accent-swatch"));
+  assert.deepEqual(swatches.map(b => b.dataset.accent), EXPECTED.map(p => p[0]), "10 swatches in preset order");
+
+  // Default blue selected and persisted selection survives fresh boot for every preset (light & dark)
+  for (const [id, lightHex, darkHex] of EXPECTED) {
+    const envL = await bootPanel({ ...makeFixture(), indexFile: INDEX, prefs: { accent: id, theme: "light" } });
+    assert.equal(envL.doc.documentElement.style.getPropertyValue("--accent"), lightHex, `${id} light accent variable applied at boot`);
+    await openSettings(envL, "appearance");
+    assert.equal(envL.doc.querySelector('.accent-swatch[aria-pressed="true"]')?.dataset.accent, id, `saved accent ${id} restored in light theme`);
+    const envD = await bootPanel({ ...makeFixture(), indexFile: INDEX, prefs: { accent: id, theme: "dark" } });
+    assert.equal(envD.doc.documentElement.style.getPropertyValue("--accent"), darkHex, `${id} dark accent variable applied at boot`);
+    await openSettings(envD, "appearance");
+    assert.equal(envD.doc.querySelector('.accent-swatch[aria-pressed="true"]')?.dataset.accent, id, `saved accent ${id} restored in dark theme`);
+  }
+
+  // Unknown stored accent falls back to default blue
+  const badEnv = await bootPanel({ ...makeFixture(), indexFile: INDEX, prefs: { accent: "neon" } });
+  await openSettings(badEnv, "appearance");
+  assert.equal(badEnv.doc.querySelector('.accent-swatch[aria-pressed="true"]')?.dataset.accent, "blue");
+
+  // Clicking swatch persists, updates CSS vars and swatch preview colors on theme switch
+  const rose = doc.querySelector('.accent-swatch[data-accent="rose"]');
+  click(env, rose);
+  assert.equal(env.getPref("accent"), "rose");
+  assert.equal(rose.getAttribute("aria-pressed"), "true");
+  assert.equal(doc.querySelectorAll('.accent-swatch[aria-pressed="true"]').length, 1);
+  assert.equal(rose.style.background, "#b52562", "light swatch preview color");
+  editInput(env, "setting-theme", "dark", "change");
+  assert.equal(doc.documentElement.style.getPropertyValue("--accent"), "#f47aa8", "rose dark accent variable after theme switch");
+  assert.equal(rose.style.background, "#f47aa8", "swatch preview color follows dark theme");
+  editInput(env, "setting-theme", "light", "change");
+  assert.equal(rose.style.background, "#b52562", "swatch preview color follows light theme");
+
+  // Swatch aria-labels and titles translate to English without raw Chinese color labels
+  editInput(env, "setting-lang", "en", "change");
+  await env.settle(8);
+  assert.equal(rose.getAttribute("aria-label"), "Accent Rose");
+  assert.ok(rose.title.startsWith("Rose"), "swatch title translated: " + rose.title);
+  assert.equal(env.mutations.length, 0, "accent changes send zero write requests");
 });
 
 await test("设置隐藏内部键与逐项立即标记；保留下一轮检查、需重启和待重启", async () => {
