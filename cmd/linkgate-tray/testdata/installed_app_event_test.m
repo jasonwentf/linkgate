@@ -1,10 +1,19 @@
 #include "../installed_app_darwin.m"
 #include <assert.h>
 
-// Stub the Go callbacks. No AppKit application, jobs, or browser are started.
-void linkgate_app_started(void) { abort(); }
+// Stub the Go callback. No AppKit application, jobs, or browser are started.
 void linkgate_finder_open(int trusted) { abort(); }
-void linkgate_resume_answer(unsigned long long request, int start) { abort(); }
+
+@interface LifecycleProbe : LinkgateLaunchObserver {
+    @public unsigned stages;
+}
+@end
+@implementation LifecycleProbe
+- (void)applicationWillFinishLaunching:(NSNotification *)note { stages |= 1; }
+- (void)applicationDidFinishLaunching:(NSNotification *)note { stages |= 2; }
+- (void)applicationDidBecomeActive:(NSNotification *)note { stages |= 4; }
+@end
+
 static BOOL finder(pid_t pid) { return pid == 101; }
 static BOOL broker(pid_t pid) { return pid == 102; }
 
@@ -19,6 +28,25 @@ static OpenIntent classify(NSAppleEventDescriptor *e, pid_t sender, NSAppleEvent
 
 int main(void) {
     @autoreleasepool {
+        // Observe only the installed application's lifecycle, without becoming
+        // its delegate or claiming AppKit's status-button action.
+        NSNotificationCenter *center = [[NSNotificationCenter alloc] init];
+        LifecycleProbe *probe = [[LifecycleProbe alloc] init];
+        NSObject *app = [[NSObject alloc] init];
+        [probe observeLifecycle:center application:app];
+        [center postNotificationName:NSApplicationWillFinishLaunchingNotification object:nil];
+        assert(probe->stages == 0);
+        [center postNotificationName:NSApplicationWillFinishLaunchingNotification object:app];
+        [center postNotificationName:NSApplicationDidFinishLaunchingNotification object:app];
+        [center postNotificationName:NSApplicationDidBecomeActiveNotification object:app];
+        assert(probe->stages == 7);
+        assert(![probe respondsToSelector:NSSelectorFromString(@"leftMouseClicked")]);
+        assert(![probe respondsToSelector:@selector(menuHandler:)]);
+        [center removeObserver:probe];
+        [app release];
+        [probe release];
+        [center release];
+
         for (int i = 0; i < 2; i++) {
             NSAppleEventDescriptor *e = event(kCoreEventClass, i ? kAEReopenApplication : kAEOpenApplication);
             assert(classify(e, 101, nil) == IntentFinder);

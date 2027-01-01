@@ -5,7 +5,9 @@ package main
 /*
 #include <stdlib.h>
 #cgo LDFLAGS: -framework Cocoa -framework ApplicationServices
-void linkgate_run_app(void);
+void linkgate_begin_launch_observation(void);
+void linkgate_end_launch_observation(void);
+void linkgate_tray_menu_stage(int stage);
 void linkgate_panel_warning(const char *title, const char *body, const char *dismiss);
 void linkgate_launch_panel_result(int result);
 */
@@ -23,7 +25,6 @@ import (
 )
 
 // Cocoa owns the main thread; the Go tray loop still owns all menu and client state.
-var installedAppStart func()
 var installedAppPanel *installedPanelRequest
 
 func init() {
@@ -68,10 +69,25 @@ func init() {
 			},
 		}
 		installedAppPanel = t.appPanel
-		start, end := systray.RunWithExternalLoop(t.onReady, func() {})
-		installedAppStart = start
-		C.linkgate_run_app()
-		end()
+		C.linkgate_begin_launch_observation()
+		defer C.linkgate_end_launch_observation()
+		menuFeedDone := make(chan struct{})
+		defer close(menuFeedDone)
+		go func() {
+			for {
+				select {
+				case <-menuFeedDone:
+					return
+				case <-systray.TrayOpenedCh:
+					C.linkgate_tray_menu_stage(3)
+				}
+			}
+		}()
+		systray.Run(func() {
+			C.linkgate_tray_menu_stage(1)
+			t.onReady()
+			C.linkgate_tray_menu_stage(2)
+		}, func() {})
 		return true
 	}
 }
@@ -89,9 +105,6 @@ func verifiedDarwinAppPanelURL(t *tray) (string, error) {
 	}
 	return t.panelURL(), nil // Original path, no token, query or fragment.
 }
-
-//export linkgate_app_started
-func linkgate_app_started() { installedAppStart() }
 
 //export linkgate_finder_open
 func linkgate_finder_open(trusted C.int) {
