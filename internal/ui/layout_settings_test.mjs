@@ -430,6 +430,22 @@ await test("设置隐藏内部键与逐项立即标记；保留下一轮检查�
   assert.ok(doc.getElementById("settingsOpenYaml"), "config & migration section exposes whole-config YAML entry");
   assert.ok(doc.getElementById("settingsReloadDisk"), "config & migration section exposes disk reload action");
   assert.equal(doc.querySelectorAll("#settingsFields .migration-note, #settingsFields .section-desc").length, 0, "config migration persistent gray descriptions removed");
+  const srBtn = doc.getElementById("settingsReloadDisk");
+  assert.ok(srBtn, "config & migration section exposes disk reload action");
+  assert.equal(srBtn.textContent, "重新加载 config.yaml", "settings reload button uses clear short label");
+  assert.equal(srBtn.title, "在外部编辑配置文件后，点此重新读取", "reload tooltip is concise and actionable");
+  assert.equal(doc.getElementById("reload"), null, "topbar disk reload button removed");
+  assert.ok(!htmlSource.includes("> #reload"), "dead #reload toolbar CSS selectors cleaned");
+  assert.ok(!doc.querySelector(".toolbar").textContent.includes("从磁盘应用配置"), "toolbar no longer shows old reload label");
+  click(env, srBtn);
+  assert.equal(doc.getElementById("reloadDialog").open, true, "settings reload button opens confirmation dialog");
+  assert.equal(doc.getElementById("reloadDialogTitle").textContent, "重新加载 config.yaml？");
+  assert.equal(doc.getElementById("reloadDialogAccept").textContent, "重新加载 config.yaml");
+  const cleanCopy = doc.getElementById("reloadDialogCopy").textContent;
+  assert.ok(cleanCopy.startsWith("用当前 config.yaml 更新运行中的服务。") && cleanCopy.includes("临时暂停") && cleanCopy.includes("重启"), "affirmative reload copy with temp-pause/restart exception: " + cleanCopy);
+  assert.ok(!cleanCopy.includes("不是导入迁移") && !cleanCopy.includes("草稿"), "no migration teaching or draft note on clean dialog");
+  click(env, doc.getElementById("reloadDialogCancel"));
+  assert.equal(env.mutations.filter(m => m.path === "/reload").length, 0, "cancelled reload sends no POST /reload");
 
   await switchSettings(env, "about");
   await env.waitFor(() => doc.getElementById("settingsFields").textContent.includes("尚未检查") || doc.getElementById("settingsFields").textContent.includes("已是最新") || doc.getElementById("settingsFields").textContent.includes("检查更新"), 1500);

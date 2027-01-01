@@ -417,10 +417,12 @@ await test("负测：断线恢复只清自有提示，不误清同期重载成�
   await env.poll();
   assert.equal(env.doc.getElementById("conntext").textContent, "面板连不上后台");
   click(env, env.doc.getElementById("reloadDialogAccept"));
-  await env.waitFor(() => env.doc.getElementById("reloadResult").textContent.includes("已从磁盘应用配置") && env.doc.getElementById("conntext").textContent === "面板已连接后台", 2000);
+  const toastEl = env.doc.getElementById("copyToast");
+  await env.waitFor(() => !toastEl.hidden && toastEl.textContent.includes("已重新加载 config.yaml") && env.doc.getElementById("conntext").textContent === "面板已连接后台", 2000);
   await env.settle(10);
   assertConnected(env, "after reload recovery");
-  assert.ok(env.doc.getElementById("notice").textContent.includes("已从磁盘应用配置"), "reload success notice survives reconnect poll: " + JSON.stringify(env.doc.getElementById("notice").textContent));
+  assert.equal(env.doc.getElementById("reloadResult").textContent, "", "clean reload uses only toast, not topbar reloadResult");
+  assert.ok(!env.doc.getElementById("notice").textContent.includes("已重新加载 config.yaml"), "clean reload not duplicated into #notice");
 
   // Later user feedback replaces an owned render notice -> successful render poll must not wipe it.
   const titleEl = env.doc.getElementById("dashFlowTitle");
@@ -568,6 +570,194 @@ await test("有按钮内短反馈的复制（接入提示条）只改按钮文�
   await env.settle(10);
   assert.equal(toast.hidden, true, "onboarding copy never pops a duplicate floating toast");
   assert.equal(env.doc.getElementById("notice").hidden, true, "onboarding copy success never pops top banner");
+});
+
+function settingsFixtureWithBackoff(backoff, rev) {
+  const settings = { retry: { mode: "connect", max_attempts: 3, backoff } };
+  return {
+    revision: rev, settings, active_settings: settings, restart_required: {}, pending_restart: [],
+    fields: [{ path: "retry.mode", effect: "hot" }, { path: "retry.max_attempts", effect: "hot" }, { path: "retry.backoff", effect: "hot" }],
+  };
+}
+async function openReloadFromSettings(env) {
+  const doc = env.doc;
+  click(env, doc.getElementById("settingsButton")); await env.settle(30);
+  const navTo = async sec => { click(env, Array.from(doc.querySelectorAll(".settings-nav-item")).find(b => b.dataset.section === sec)); await env.settle(15); };
+  await navTo("config");
+  click(env, doc.getElementById("settingsReloadDisk")); await env.settle(10);
+  assert.equal(doc.getElementById("reloadDialog").open, true);
+  click(env, doc.getElementById("reloadDialogAccept"));
+  await env.waitFor(() => !doc.getElementById("reloadDialog").open && !doc.getElementById("copyToast").hidden && doc.getElementById("copyToast").textContent.includes("已重新加载 config.yaml"), 2000);
+  await env.settle(20);
+  return navTo;
+}
+
+await test("重读→编辑→提交：重载成功后无设置草稿时刷新设置值与基线版本、保留当前分区，后续保存不412", async () => {
+  const g = freshGroup("reload-cfg", [freshUpstream("up1", 10, "reload-cfg")]);
+  const env = await bootPanel({ indexFile: INDEX, status: statusOf([g], { revision: '"cfg1"' }), stats: statsOf([]) });
+  let rev = '"cfg1"', backoff = "100ms";
+  const puts = [];
+  interceptFetch(env, async (p, init, base, url) => {
+    const method = String(init.method || "GET").toUpperCase();
+    if (p === "/settings" && method === "GET") return resp(settingsFixtureWithBackoff(backoff, rev));
+    if (p === "/reload" && method === "POST") { backoff = "200ms"; rev = '"cfg2"'; return resp({ ok: true }); }
+    if (p === "/settings" && method === "PUT") {
+      const ifMatch = init.headers?.["If-Match"] || init.headers?.["if-match"];
+      const body = JSON.parse(init.body || "{}");
+      puts.push({ ifMatch, body });
+      if (ifMatch !== rev) return resp({ error: "revision mismatch" }, 412);
+      if (body.retry?.backoff !== undefined) backoff = body.retry.backoff;
+      rev = '"cfg3"';
+      return resp({ ok: true, revision: '"cfg3"', pending_restart: [] });
+    }
+    return undefined;
+  });
+  await openReloadFromSettings(env);
+  const doc = env.doc, $ = id => doc.getElementById(id);
+  assert.equal($("reloadDialogError").hidden, true, "reload itself had no error");
+  assert.equal(doc.querySelector(".settings-nav-item.selected")?.dataset.section, "config", "current settings section preserved after reload refresh");
+
+  // Move to connect section: refreshed baseline value (200ms, not pre-reload 100ms) must be shown
+  click(env, Array.from(doc.querySelectorAll(".settings-nav-item")).find(b => b.dataset.section === "connect"));
+  await env.settle(20);
+  assert.equal($("setting-retry-backoff").value, "200ms", "settings value refreshed from post-reload GET /settings");
+
+  // Edit and submit -> If-Match must be the NEW post-reload revision (cfg2), not stale cfg1
+  const input = $("setting-retry-backoff");
+  input.value = "300ms"; env.emit(input, "input", {}); await env.settle(5);
+  click(env, $("settingsSave")); await env.settle(50);
+  assert.equal(puts.length, 1, "one settings PUT sent");
+  assert.equal(puts[0].ifMatch, '"cfg2"', "PUT uses refreshed post-reload baseline ticket");
+  assert.deepEqual(puts[0].body, { retry: { backoff: "300ms" } });
+  assert.equal($("conflictDialog").open, false, "no 412 conflict after reload refresh");
+  assert.equal($("settingsError").hidden, true, "no save error shown");
+});
+
+await test("重读后异步刷新防串稿与失败降级：不覆盖新草稿、不借新票盲写、不把刷新失败伪装成重载失败", async () => {
+  // A. Delayed GET /settings response arrives AFTER user typed a new draft -> must not overwrite draft nor rebind its ticket
+  const g = freshGroup("reload-race", [freshUpstream("up1", 10, "reload-race")]);
+  const env = await bootPanel({ indexFile: INDEX, status: statusOf([g], { revision: '"r1"' }), stats: statsOf([]) });
+  let rev = '"r1"', backoff = "100ms", holdNextSettingsGet = false, releaseGet = null, putAttempt = null;
+  interceptFetch(env, async (p, init) => {
+    const method = String(init.method || "GET").toUpperCase();
+    if (p === "/settings" && method === "GET") {
+      if (holdNextSettingsGet) {
+        holdNextSettingsGet = false;
+        const snapshot = settingsFixtureWithBackoff(backoff, rev); // served snapshot taken now (before later edits)
+        await new Promise(resolve => { releaseGet = () => { releaseGet = null; resolve(); }; });
+        return resp(snapshot);
+      }
+      return resp(settingsFixtureWithBackoff(backoff, rev));
+    }
+    if (p === "/reload" && method === "POST") { backoff = "200ms"; rev = '"r2"'; return resp({ ok: true }); }
+    if (p === "/settings" && method === "PUT") {
+      putAttempt = { ifMatch: init.headers?.["If-Match"] || init.headers?.["if-match"], body: JSON.parse(init.body || "{}") };
+      return resp({ error: "revision mismatch" }, 412);
+    }
+    return undefined;
+  });
+  // Arm the hold just before reload accept's follow-up GET /settings (holds the FIRST GET after reload POST)
+  const $ = id => env.doc.getElementById(id);
+  click(env, $("settingsButton")); await env.settle(30);
+  click(env, Array.from(env.doc.querySelectorAll(".settings-nav-item")).find(b => b.dataset.section === "config")); await env.settle(15);
+  click(env, $("settingsReloadDisk")); await env.settle(10);
+  holdNextSettingsGet = true;
+  click(env, $("reloadDialogAccept"));
+  await env.waitFor(() => typeof releaseGet === "function" && !env.doc.getElementById("reloadDialog").open, 2000);
+
+  // While refresh GET is in flight (dialog already closed), user switches to connect and types a new draft
+  click(env, Array.from(env.doc.querySelectorAll(".settings-nav-item")).find(b => b.dataset.section === "connect")); await env.settle(15);
+  const inp = $("setting-retry-backoff");
+  inp.value = "333ms"; env.emit(inp, "input", {}); await env.settle(10);
+  releaseGet(); releaseGet = null;
+  await env.settle(30);
+  assert.equal($("setting-retry-backoff").value, "333ms", "late refresh response never overwrites user draft typed in flight");
+
+  // Draft stays on its original pre-reload ticket (not borrowed r2 ticket); backend 412s safely and draft survives
+  click(env, $("settingsSave")); await env.settle(50);
+  assert.ok(putAttempt, "save attempted");
+  assert.equal(putAttempt.ifMatch, '"r1"', "no borrowed fresh ticket grafted onto in-flight draft");
+  assert.equal($("conflictDialog").open, true, "stale draft ticket fails closed via 412 conflict dialog");
+  assert.equal($("setting-retry-backoff").value, "333ms", "draft preserved after 412");
+
+  // B. Follow-up settings GET fails after successful reload -> reload NOT marked failed; later save keeps old ticket and 412s (no blind write)
+  const gB = freshGroup("reload-fail", [freshUpstream("up1", 10, "reload-fail")]);
+  const envB = await bootPanel({ indexFile: INDEX, status: statusOf([gB], { revision: '"b1"' }), stats: statsOf([]) });
+  let revB = '"b1"', failPostReloadSettingsGet = false, putsB = [];
+  interceptFetch(envB, async (p, init) => {
+    const method = String(init.method || "GET").toUpperCase();
+    if (p === "/settings" && method === "GET") {
+      if (failPostReloadSettingsGet) return resp({ error: "settings read temporarily unavailable" }, 500);
+      return resp(settingsFixtureWithBackoff("100ms", revB));
+    }
+    if (p === "/reload" && method === "POST") { revB = '"b2"'; failPostReloadSettingsGet = true; return resp({ ok: true }); }
+    if (p === "/settings" && method === "PUT") {
+      const ifMatch = init.headers?.["If-Match"] || init.headers?.["if-match"];
+      putsB.push({ ifMatch, body: JSON.parse(init.body || "{}") });
+      if (ifMatch !== revB) return resp({ error: "revision mismatch" }, 412);
+      return resp({ ok: true, revision: '"b3"' });
+    }
+    return undefined;
+  });
+  await openReloadFromSettings(envB);
+  const docB = envB.doc, $b = id => docB.getElementById(id);
+  assert.equal($b("reloadResult").textContent, "", "clean reload leaves topbar reloadResult empty (no duplicate status)");
+  assert.equal($b("reloadResult").classList.contains("bad"), false, "reloadResult not styled as failure");
+  assert.equal($b("reloadDialogError").hidden, true, "no reload error box for settings refresh failure");
+  assert.equal($b("copyToast").hidden, false, "clean reload feedback lives in floating toast");
+  assert.equal($b("copyToast").textContent, "已重新加载 config.yaml");
+  assert.ok(!$b("notice").textContent.includes("已重新加载 config.yaml"), "clean reload not duplicated into notice");
+  assert.ok($b("settingsResult").textContent.includes("设置值暂未自动刷新"), "settings refresh failure surfaced in settings result area only");
+
+  click(envB, Array.from(docB.querySelectorAll(".settings-nav-item")).find(b => b.dataset.section === "connect")); await envB.settle(15);
+  const inB = $b("setting-retry-backoff");
+  inB.value = "400ms"; envB.emit(inB, "input", {}); await envB.settle(5);
+  click(envB, $b("settingsSave")); await envB.settle(50);
+  assert.equal(putsB.length, 1);
+  assert.equal(putsB[0].ifMatch, '"b1"', "save after failed refresh carries paired old ticket, not borrowed post-reload ticket");
+  assert.equal($b("conflictDialog").open, true, "stale baseline fails closed via 412 instead of blind write");
+  assert.equal($b("setting-retry-backoff").value, "400ms", "user draft preserved after failed refresh + 412");
+});
+
+await test("重读失败再干净成功：清掉旧重读错误且不写永久状态，仅用 2s toast 且保留真故障通知", async () => {
+  const g = freshGroup("reload-retry", [freshUpstream("u1", 10, "reload-retry")]);
+  const env = await bootPanel({
+    indexFile: INDEX, status: statusOf([g], { revision: '"r1"' }), stats: statsOf([statsGroup("reload-retry", [])]),
+  });
+  let reloadFail = true, status503 = false;
+  interceptFetch(env, (p) => {
+    if (p === "/reload") return reloadFail ? resp({ error: "reload boom" }, 500) : resp({ ok: true });
+    if (p === "/status" && status503) return resp({ error: "kernel unavailable" }, 503);
+    return undefined;
+  });
+  const doc = env.doc, res = doc.getElementById("reloadResult"), rerr = doc.getElementById("reloadDialogError"), toast = doc.getElementById("copyToast"), noticeEl = doc.getElementById("notice");
+
+  click(env, doc.getElementById("reloadDialogAccept")); await env.settle(20);
+  assert.ok(res.textContent.includes("reload boom") && res.classList.contains("bad"), "failure shown in reloadResult: " + res.textContent);
+  assert.equal(rerr.hidden, false, "failure error box shown");
+
+  // Install fake timers only now (after boot & first failure settled).
+  const timers = new Map(); let tid = 0;
+  env.sandbox.setTimeout = (fn, ms) => { const id = ++tid; timers.set(id, { fn, ms }); return id; };
+  env.sandbox.clearTimeout = id => { timers.delete(id); };
+
+  reloadFail = false; status503 = true; // genuine status fault happens during post-reload poll
+  click(env, doc.getElementById("reloadDialogAccept"));
+  await env.waitFor(() => !doc.getElementById("reloadDialog").open && !toast.hidden, 2000);
+  await env.settle(12);
+  assert.equal(res.textContent, "", "old reload failure text cleared and no permanent success text written");
+  assert.equal(res.classList.contains("bad"), false, "stale bad class cleared");
+  assert.equal(rerr.hidden, true, "old dialog error box hidden");
+  assert.equal(toast.textContent, "已重新加载 config.yaml", "clean reload feedback is floating toast only");
+  assert.ok(noticeEl.textContent.includes("HTTP 503"), "genuine status fault kept in #notice: " + noticeEl.textContent);
+
+  // Expire toast via its own 2s timer: toast disappears, genuine fault untouched.
+  const t = Array.from(timers.values()).find(x => x.ms === 2000);
+  assert.ok(t, "2s toast timer scheduled");
+  t.fn(); await env.settle(4);
+  assert.equal(toast.hidden, true, "toast auto-disappears after ~2s without permanent residue");
+  assert.ok(noticeEl.textContent.includes("HTTP 503"), "toast timer did not clear genuine fault notice");
+  assert.equal(res.textContent, "");
 });
 
 console.log(`\n通过 ${passed} / ${passed + failed}`);

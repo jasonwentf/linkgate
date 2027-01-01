@@ -81,7 +81,6 @@ h3 { font-size: 14px; font-weight: 600; }
 .brand-mark svg { width: 18px; height: 18px; }
 .brand-name { font-size: 15px; font-weight: 600; letter-spacing: -.3px; line-height: 1.3; }
 .brand > div:nth-child(2) { min-width: 0; }
-.brand-sub { font-size: 11px; color: var(--muted); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #collapseSidebar { margin-left: auto; }
 .nav-item, .service-item { width: 100%; min-height: 0; padding: 6px 10px; margin: 1px 0; text-align: left; background: transparent; justify-content: flex-start; gap: 10px; border-radius: var(--r-ctl); color: var(--text); }
 .nav-item:hover, .service-item:hover { background: var(--hover); }
@@ -127,7 +126,6 @@ h3 { font-size: 14px; font-weight: 600; }
 .toolbar .sidebar-toggle { margin-left: -6px; }
 .breadcrumb { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; min-width: 0; }
 .breadcrumb span:last-child { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toolbar > #reload { margin-right: -10px; }
 .content { max-width: 1120px; padding: 16px 32px 48px; margin: 0 auto; }
 
 /* Single-row top navigation on narrow windows */
@@ -651,7 +649,7 @@ dialog::backdrop { background: rgba(0,0,0,.28); }
   .topnav::-webkit-scrollbar { display: none; }
   .toolbar { min-height: 48px; flex-wrap: nowrap; overflow: hidden; }
   .breadcrumb { display: none; }
-  .toolbar #openYaml, .toolbar #reload { font-size: 12px; padding: 4px 8px; }
+  .toolbar #openYaml { font-size: 12px; padding: 4px 8px; }
   .content { padding: 8px 20px 32px; }
 
   .ov-row-detail { padding: 4px 16px 14px; }
@@ -1038,7 +1036,6 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
 }
 
 
-.toolbar > #reload { margin-right: 0; }
 .toolbar-prefs { display: flex; align-items: center; gap: 4px; flex: none; margin-left: 2px; margin-right: -6px; }
 .toolbar-prefs .lang-select { min-height: 30px; height: 30px; padding: 3px 25px 3px 8px; font-size: 12px; color: var(--muted); background-color: transparent; border-radius: var(--r-ctl); max-width: 132px; background-position: calc(100% - 13px) 52%, calc(100% - 9px) 52%; }
 .toolbar-prefs .lang-select:hover { background-color: var(--hover); color: var(--text); }
@@ -1051,7 +1048,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
 <body>
 <div class="shell" id="shell">
   <aside class="sidebar" aria-label="服务导航">
-    <div class="brand"><div class="brand-mark" id="brandMark"></div><div><div class="brand-name">Linkgate</div><div class="brand-sub">本地入口，多条线路。</div></div><button id="collapseSidebar" class="icon quiet" aria-label="收起服务导航" title="收起服务导航"></button></div>
+    <div class="brand"><div class="brand-mark" id="brandMark"></div><div><div class="brand-name">Linkgate</div></div><button id="collapseSidebar" class="icon quiet" aria-label="收起服务导航" title="收起服务导航"></button></div>
     <button class="nav-item" id="dashboardButton" type="button"><span class="nav-icon" id="dashboardIcon"></span>概览</button>
     <label class="search"><span id="searchIcon"></span><input id="search" type="search" placeholder="搜索服务" aria-label="搜索服务"></label>
     <details class="services-disclosure" id="serviceDisclosure" open><summary>服务 <span id="serviceCount">0</span></summary><nav class="service-list" id="serviceList" aria-label="选择服务"></nav></details>
@@ -1060,7 +1057,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   </aside>
   <main class="workspace">
     <nav class="topnav" id="topnav" aria-label="窄窗快捷导航"><button class="topnav-item" id="topnavOverview" type="button">概览</button><span id="topnavServices" style="display:contents"></span><button class="topnav-item" id="topnavSettings" type="button">设置</button></nav>
-    <div class="toolbar"><button class="icon quiet sidebar-toggle" id="expandSidebar" aria-label="展开服务导航" title="展开服务导航"></button><div class="breadcrumb"><span>Linkgate</span><span aria-hidden="true">/</span><span id="breadcrumb">概览</span></div><span class="spacer"></span><span id="reloadResult" class="result" role="status"></span><button class="quiet" id="openYaml" type="button" title="直接编辑整份配置文件（YAML）">编辑 YAML</button><button class="quiet" id="reload" type="button" title="应用磁盘上的 config.yaml 到运行中的服务（不是导入迁移文件，也不是刷新面板；改文本配置请用「编辑 YAML」）">从磁盘应用配置</button><div class="toolbar-prefs" id="toolbarPrefs" role="group" aria-label="语言与主题"><select class="lang-select" id="langSelect" aria-label="界面语言" title="界面语言"><option value="browser">跟随浏览器</option><option value="zh">简体中文</option><option value="en">English</option></select><button type="button" class="icon quiet theme-toggle" id="themeToggle" aria-label="切换到深色主题" title="切换到深色主题"></button></div></div>
+    <div class="toolbar"><button class="icon quiet sidebar-toggle" id="expandSidebar" aria-label="展开服务导航" title="展开服务导航"></button><div class="breadcrumb"><span>Linkgate</span><span aria-hidden="true">/</span><span id="breadcrumb">概览</span></div><span class="spacer"></span><span id="reloadResult" class="result" role="status"></span><button class="quiet" id="openYaml" type="button" title="直接编辑整份配置文件（YAML）">编辑 YAML</button><div class="toolbar-prefs" id="toolbarPrefs" role="group" aria-label="语言与主题"><select class="lang-select" id="langSelect" aria-label="界面语言" title="界面语言"><option value="browser">跟随浏览器</option><option value="zh">简体中文</option><option value="en">English</option></select><button type="button" class="icon quiet theme-toggle" id="themeToggle" aria-label="切换到深色主题" title="切换到深色主题"></button></div></div>
     <div class="content">
       <div class="notice" id="notice" role="status" hidden></div>
       <div class="dashboard-summary" id="stagedOrderBar" hidden><span id="stagedOrderText">有未保存的服务顺序调整（仅本窗口预览）</span><label id="sharedSortModeLabel" for="sharedSortModeSelect">共享排序方式</label><select id="sharedSortModeSelect" aria-label="共享排序方式"><option value="manual">手动顺序</option><option value="recent">最近调用</option><option value="added">添加顺序</option></select><button id="stagedOrderSave" class="primary small" type="button">保存服务顺序</button><button id="stagedOrderCancel" class="quiet small" type="button">放弃调整</button></div>
@@ -1113,7 +1110,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
 </dialog>
 <div class="copy-toast" id="copyToast" role="status" aria-live="polite" hidden></div>
 <dialog id="confirmation" aria-labelledby="confirmTitle"><div class="dialog-head"><h2 id="confirmTitle"></h2></div><div class="confirm-copy"><p id="confirmCopy"></p><div id="confirmExtra" class="field-hint" hidden></div><div id="confirmError" class="error-box form-error" role="alert" hidden></div></div><div class="dialog-foot"><button id="confirmCancel" type="button">取消</button><button id="confirmSecondary" type="button" hidden></button><button id="confirmDelete" class="danger" type="button">删除</button></div></dialog>
-<dialog id="reloadDialog" aria-labelledby="reloadDialogTitle"><div class="dialog-head"><h2 id="reloadDialogTitle">从磁盘应用配置？</h2></div><div class="confirm-copy"><p id="reloadDialogCopy"></p><div class="error-box form-error" id="reloadDialogError" role="alert" hidden></div></div><div class="dialog-foot"><button id="reloadDialogCancel" type="button">取消</button><button id="reloadDialogAccept" class="primary" type="button">从磁盘应用配置</button></div></dialog>
+<dialog id="reloadDialog" aria-labelledby="reloadDialogTitle"><div class="dialog-head"><h2 id="reloadDialogTitle">重新加载 config.yaml？</h2></div><div class="confirm-copy"><p id="reloadDialogCopy"></p><div class="error-box form-error" id="reloadDialogError" role="alert" hidden></div></div><div class="dialog-foot"><button id="reloadDialogCancel" type="button">取消</button><button id="reloadDialogAccept" class="primary" type="button">重新加载 config.yaml</button></div></dialog>
 <dialog id="conflictDialog" aria-labelledby="conflictTitle"><div class="dialog-head"><h2 id="conflictTitle">另一窗口改过配置</h2></div><div class="confirm-copy"><p id="conflictCopy"></p><div id="conflictDiff" class="mono" style="margin-top:10px;max-height:40vh;overflow:auto;white-space:pre-wrap;background:var(--field);padding:10px;border-radius:var(--r-ctl)" hidden></div></div><div class="dialog-foot"><button id="conflictDiffBtn" type="button">查看差异</button><button id="conflictRetryBtn" type="button" hidden>核对后重试本次操作</button><button id="conflictKeepBtn" class="primary" type="button">保留草稿</button></div></dialog>
 <dialog id="riskDialog" aria-labelledby="riskTitle" aria-describedby="riskCopy"><div class="dialog-head"><h2 id="riskTitle">跳过服务器证书验证？</h2></div><div class="confirm-copy"><p id="riskCopy">连接仍然加密，但无法确认服务器身份，凭据和内容可能被截取或篡改。Linkgate 不再核实对端是不是真正的服务器。网络路径上的冒充者可以出示任意证书，读取或篡改这条线路上的请求头、凭据（API Key、Cookie 等）和请求与响应正文。探针成功也不能证明身份可信。</p><p class="risk-note">仅供临时诊断，排查完请关闭。长期做法是修复服务端证书，或为私有 CA 配置 tls_ca_file、为别名连接配置 tls_server_name。</p></div><div class="dialog-foot"><button id="riskCancel" type="button">保持验证</button><button id="riskAccept" class="danger" type="button">我了解风险，跳过验证</button></div></dialog>
 <dialog id="discard" aria-labelledby="discardTitle"><div class="dialog-head"><h2 id="discardTitle">放弃未保存的修改？</h2></div><div class="confirm-copy"><p id="discardCopy"></p></div><div class="dialog-foot"><button id="discardCancel" type="button">继续编辑</button><button id="discardAccept" class="danger" type="button">放弃修改</button></div></dialog>
@@ -1142,13 +1139,11 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "粘贴工具当前的地址，可同时添加备用线路": "Paste the URL your tool uses now; backup route optional",
     "先建本机端口，稍后补线路": "Create local port first, add routes later",
     "从 Linkgate 导出的 JSON 中选择服务，先预览": "Choose from a Linkgate-exported JSON; preview first",    // 1. 静态骨架、通用按钮与无障碍名称
-    "本地入口，多条线路。": "One local entry, multiple routes.",
     "概览": "Overview",
     "服务": "Services",
     "添加服务": "Add service",
     "设置": "Settings",
     "编辑 YAML": "Edit YAML",
-    "从磁盘应用配置": "Apply config from disk",
     "有未保存的服务顺序调整（仅本窗口预览）": "Unsaved service order changes (preview in this window only)",
     "保存服务顺序": "Save service order",
     "放弃调整": "Discard reorder",
@@ -1193,7 +1188,6 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "这里只是本地预览，不会向目标地址发请求；查询参数按工具实际请求原样带上。": "Local preview only; no requests are sent to the target URL. Query parameters are passed through as your tool sends them.",
     "创建并生成本机地址": "Create and generate local URL",
     "删除": "Delete",
-    "从磁盘应用配置？": "Apply config from disk?",
     "另一窗口改过配置": "Another window changed the config",
     "查看差异": "View differences",
     "核对后重试本次操作": "Recheck and retry this operation",
@@ -1221,7 +1215,6 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "窄窗快捷导航": "Quick navigation for narrow windows",
     "展开服务导航": "Expand service navigation",
     "直接编辑整份配置文件（YAML）": "Edit the entire config file (YAML) directly",
-    "读取磁盘上的配置文件并应用到运行中服务（不是刷新面板数据）": "Apply the config.yaml on disk to running services (not importing a migration file, not refreshing the panel; edit text with Edit YAML)",
     "本服务事件类型": "Service event type filter",
     "事件流": "Event stream",
     "全局面板": "Bottom panel",
@@ -1778,6 +1771,9 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "请求方法只能包含字母、数字或标准符号（如 GET、HEAD）": "Method can only contain letters, digits or standard symbols (e.g. GET, HEAD)",
     "状态码必须为 0（继承）或 100–599 的整数": "Status code must be 0 (inherit) or an integer from 100–599",
     "可选预设或直接填写自定义标签": "Pick a preset or type a custom tag",
+    "保留客户端 Host": "Keep client Host",
+    "证书服务器名": "TLS server name",
+    "私有 CA 文件": "Private CA file",
     "保留客户端 Host（keep_client_host）": "Keep client Host (keep_client_host)",
     "开启后优先于上方 Host 覆盖": "Overrides the Host override above when enabled",
     "探针类型": "Probe type",
@@ -2002,7 +1998,6 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "旧版兼容字段（仅在未设置新版字段时生效）": "Legacy compatibility fields (used only when newer fields are unset)",
     "存储与隐私": "Storage & privacy",
     "编辑整份配置 YAML": "Edit full config YAML",
-    "从磁盘应用配置…": "Apply config from disk…",
     "整份 YAML 覆盖全部服务与线路：保存前先纯预览影响，只有移除服务或新关闭证书身份校验才需再次确认，全程核对初读版本防止覆盖他处改动。若你只想调整某个服务或线路，请回到概览或该服务详情编辑。": "Full YAML replaces all services and routes: saving previews impact purely in memory first; a second confirmation is needed only when removing services or newly disabling certificate verification, and the initial version is checked throughout to prevent overwriting changes from elsewhere. To adjust a single service or route, edit from Overview or its service details instead.",
     "导出服务配置": "Export service configs",
     "导入服务配置": "Import service configs",
@@ -2059,16 +2054,15 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "草稿内容在确认前已变化或窗口已关闭，已取消保存；草稿保留。": "Draft changed or window closed before confirmation; save canceled and draft kept.",
     "配置已保存并应用": "Config saved and applied",
     "未保存 · 草稿已保留": "Unsaved · draft kept",
-    "读取磁盘上的 config.yaml 并应用到当前运行的后台服务（不是刷新面板数据）。": "Reads config.yaml from disk and applies it to running backend services (not importing a migration file, not refreshing panel data; use Edit YAML to edit config text).",
-    "磁盘上的设置会替换当前运行配置；同线路且目标未变的临时暂停会保留，改名、换目标或配置禁用的线路按新配置处理。保存为重启后生效的项需重启进程。": "Settings on disk replace the running config; temporary pauses with unchanged route and target are kept, while renamed, retargeted, or config-disabled routes follow the new config. Items saved as restart-required need a process restart.",
-    "磁盘上的设置会替换当前运行配置；旧内核重载可能按文件设置恢复已临时暂停的线路。": "Settings on disk replace the running config; reloading on an old kernel may restore temporarily paused routes from file settings.",
-    "注意：你有未保存的 YAML 草稿。重载不会替你保存或丢弃草稿；草稿内容会保留，但磁盘配置变化后旧版本草稿不能直接覆盖，需要先查看差异。": "Note: you have an unsaved YAML draft. Reload neither saves nor discards it; the draft text is kept, but an old-base draft cannot overwrite changed disk config directly and you must view differences first.",
+    "用当前 config.yaml 更新运行中的服务。": "Update running services with the current config.yaml.",
+    "目标未变的临时暂停会保留，需重启的设置仍要重启进程。": "Temporary pauses are kept for unchanged targets; restart-required settings still need a process restart.",
+    "旧内核重载可能恢复已临时暂停的线路，需重启项仍要重启进程。": "Legacy kernel reload may restore paused routes; restart-required settings still need a process restart.",
+    "未保存的 YAML 草稿会保留，重载后需核对差异。": "Unsaved YAML draft will be kept; review differences before saving after reload.",
     "应用中": "Applying",
-    "已从磁盘应用配置": "Applied config from disk",
-    "已从磁盘应用配置；你的 YAML 草稿仍保留（基于旧版本，保存前需核对差异）": "Applied config from disk; your YAML draft is still kept (based on older revision, check differences before saving)",
-    "；未保存的 YAML 草稿已保留": "; unsaved YAML draft kept",
-    "（目标未变的临时暂停已保留）": " (temporary pauses with unchanged targets kept)",
-    "（请核对临时暂停状态）": " (please check temporary pause states)",
+    "已重新加载 config.yaml": "Reloaded config.yaml",
+    "已重新加载 config.yaml；YAML 草稿仍保留，保存前需核对差异": "Reloaded config.yaml; YAML draft kept, review differences before saving",
+    "在外部编辑配置文件后，点此重新读取": "Re-read after editing the config file externally",
+    "设置值暂未自动刷新，请重新进入设置后再保存。": "Settings were not auto-refreshed; re-enter Settings before saving.",
 
     // 8. 按服务导入导出迁移与错误码
     "需要填写监听端口": "Listen port required",
@@ -2458,7 +2452,6 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "多条规则按顺序匹配，第一条命中即生效。规则只改变优先尝试的线路，不改变换线与重试规则。": "Rules match in order and the first hit applies. Rules only change preferred route order; they never change failover or retry behavior.",
     "展开线路摘要": "Expand route summary",
     "已配置日志文件": "log file configured",
-    "应用磁盘上的 config.yaml 到运行中的服务（不是导入迁移文件，也不是刷新面板；改文本配置请用「编辑 YAML」）": "Apply config.yaml from disk to running services (not importing a migration file and not refreshing the panel; use Edit YAML to edit config text)",
     "按优先级选路；带图钉标记的调用方命中 UA 规则，优先落到所示线路（标记按调用方类别推断，内核以原始 UA 匹配）。下图为自启动以来各调用方的最终落点；UA 为自报身份，不代表认证。无落点记录中含「结果未知」时：没有收到上游响应，可能已处理，请先确认结果，不要直接重发。": "Routes by priority; callers with a pin icon hit a UA rule and prefer the shown route (pin inferred from caller class; kernel matches raw UA). Below shows final destinations per caller since startup; UA is self-reported, not authentication. When \"Outcome unknown\" appears in destinations: no upstream response was received and processing may have happened. Confirm results first; do not resend blindly.",
     "收起线路摘要": "Collapse route summary",
     "无可用线路": "no available route",
@@ -2476,12 +2469,13 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "粘贴原服务地址可一次创建主备线路（主线与备用）；「只创建本地入口」只先建本地端口，稍后在该服务页补线路。": "Paste an original service URL to create primary and backup routes in one step; \"Create local entry only\" creates just the local port so you can add routes later on its page.",
     "网络请求失败": "Network request failed",
     "语言与主题": "Language & theme",
-    "读取磁盘上的 config.yaml 并应用到当前运行的后台服务（不是导入迁移文件，也不是刷新面板数据；修改配置文本请用「编辑 YAML」，按服务导入请用「配置与迁移」）。": "Reads config.yaml from disk and applies it to running backend services (not importing a migration file and not refreshing panel data; use Edit YAML to edit config text, and Import in Config & migration to add services from a migration file).",
     "这些调用方优先走本线路：": "These callers prefer this route:",
     "配置阈值": "configured threshold",
     "面板界面渲染异常（后台已连接，每 2 秒自动重试恢复）": "Panel UI render error (backend still connected; retrying automatically every 2s)",
     "）。前三种不区分大小写。": " for case-insensitive). The first three match case-insensitively.",
-    "：子串 = UA 中包含即可；": ": substring = contained in UA; "
+    "：子串 = UA 中包含即可；": ": substring = contained in UA; ",
+    "重新加载 config.yaml": "Reload config.yaml",
+    "重新加载 config.yaml？": "Reload config.yaml?"
   }));
   const I18N_COMPILED = [
     ["^1 次请求$", "1 request"],
@@ -3402,7 +3396,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   const hasTime = t => t && !String(t).startsWith("0001-");
   const ms = (v, t) => hasTime(t) ? `${v || 0} ms` : "—";
   function dateTime(t) { const d = new Date(t); if (isNaN(d)) return "—"; const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; }
-  function updateConnection(ok, message) { connected = ok; $("conndot").className = "dot " + (ok ? "ok" : "err"); setText($("conntext"), message); $("reload").disabled = !ok || mutationBusy; $("openYaml").disabled = !ok; $("addService").disabled = !ok || mutationBusy; }
+  function updateConnection(ok, message) { connected = ok; $("conndot").className = "dot " + (ok ? "ok" : "err"); setText($("conntext"), message); const sr = $("settingsReloadDisk"); if (sr) sr.disabled = !ok || mutationBusy; $("openYaml").disabled = !ok; $("addService").disabled = !ok || mutationBusy; }
   $("brandMark").append(icon("network")); $("searchIcon").append(icon("search")); $("dashboardIcon").append(icon("dashboard")); $("addServiceIcon").append(icon("plus")); $("settingsIcon").append(icon("settings"));
   $("dashboardButton").onclick = () => selectView(null);
   const topnavButtons = new Map();
@@ -5873,7 +5867,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         maxIdleInp.title = "0 或留空继承全局";
         field(adv, "disable_compression", "禁用响应压缩", tov.disable_compression == null ? "" : String(tov.disable_compression), { select: [["", "继承全局设置"], ["true", "开启"], ["false", "关闭"]] });
       } else {
-        field(basic, "kind", "通道类型", original.kind || (name ? "" : "direct"), { placeholder: "direct", hint: "可选预设或直接填写自定义标签" });
+        field(basic, "kind", "通道类型", original.kind || (name ? "" : "direct"), { placeholder: "direct" }).title = "可选预设或直接填写自定义标签";
         const kindList = make("datalist"); kindList.id = "field-kind-options";
         [["zt", "ZeroTier"], ["ts", "Tailscale"], ["cf", "Cloudflare"], ["frp", "FRP"], ["direct", "Direct"]].forEach(([v, text]) => { const o = make("option"); o.value = v; o.setAttribute("label", text); kindList.append(o); });
         editor.fields.kind.input.setAttribute("list", kindList.id); editor.fields.kind.input.parentNode.append(kindList);
@@ -5883,8 +5877,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         switchText.append(make("span", null, "启用线路"), make("p", null, "保存到配置，重启后仍生效")); enabled.append(switchText, sw); basic.append(enabled);
         field(basic, "comment", "备注", original.comment, { wide: true, multiline: true }); const adv = advanced(root);
         field(adv, "host", "Host 覆盖", original.host, { wide: true, placeholder: "留空使用 URL 主机名" });
-        const kh = make("div", "field wide"), khLabel = make("label", "filter"), khBox = make("input"), khHint = make("span", "field-hint"); khBox.type = "checkbox"; khBox.id = "field-keep_client_host"; khBox.checked = original.keep_client_host === true; khHint.id = "hint-keep_client_host"; khBox.setAttribute("aria-describedby", khHint.id);
-        khLabel.append(khBox, "保留客户端 Host（keep_client_host）"); khHint.textContent = "开启后优先于上方 Host 覆盖"; kh.append(khLabel, khHint); adv.append(kh); editor.keepHostBox = khBox;
+        const kh = make("div", "field wide"), khLabel = make("label", "filter"), khBox = make("input"); khBox.type = "checkbox"; khBox.id = "field-keep_client_host"; khBox.checked = original.keep_client_host === true; khBox.title = khLabel.title = "开启后优先于上方 Host 覆盖"; khLabel.append(khBox, "保留客户端 Host"); kh.append(khLabel); adv.append(kh); editor.keepHostBox = khBox;
         headerEditor(adv, "headers", "线路附加请求头", original.headers);
         field(adv, "max_body_bytes", "请求体上限（字节）", original.max_body_bytes || "", { placeholder: "0", hint: "0 / 留空不限制" });
         // 三态：缺失 = 跟随通道默认（null，提交时不输出或用 null 恢复继承）；[] = 显式关闭；列表 = 整表替换。
@@ -5896,14 +5889,14 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         field(adv, "probe_type", "探针类型", bp.type || "", { select: [["", "跟随全局设置"], ["http", "HTTP"], ["tcp_connect", "TCP 连接（tcp_connect）"]] });
         field(adv, "probe_timeout", "探针超时", bp.timeout || "", { placeholder: "0s / 留空 = 继承" });
         field(adv, "probe_path", "探针路径", bp.path || "", { placeholder: "如 /health；留空继承" });
-        field(adv, "probe_method", "探针方法", bp.method || "", { placeholder: "如 GET；留空继承", hint: "非 GET/HEAD 保存前需确认" });
+        field(adv, "probe_method", "探针方法", bp.method || "", { placeholder: "如 GET；留空继承" }).title = "非 GET/HEAD 保存前需确认";
         field(adv, "probe_expect_status", "探针期望状态码", bp.expect_status ? String(bp.expect_status) : "", { placeholder: "0 / 留空 = 继承默认" });
         field(adv, "probe_suppress_on_recent_success", "流量繁忙时跳过周期探针", suppress == null ? "" : String(suppress), { select: [["", "跟随全局设置"], ["true", "开启"], ["false", "关闭"]] });
         field(adv, "health_path", "健康检查路径", original.health_path, { wide: true, placeholder: "如 /health；留空继承", hint: "若 YAML 中设置了 probe.path，它优先于此项" });
         field(adv, "connect_timeout", "建连超时", original.connect_timeout, { placeholder: "如 2s；留空继承" });
         field(adv, "response_header_timeout", "响应头超时", original.response_header_timeout, { placeholder: "如 900s；留空继承" });
-        field(adv, "tls_server_name", "证书服务器名（tls_server_name）", original.tls_server_name || "", { wide: true, placeholder: "留空使用 URL 主机名", hint: "别名连接填预期证书名，清空即恢复默认" });
-        field(adv, "tls_ca_file", "私有 CA 文件（tls_ca_file）", original.tls_ca_file || "", { wide: true, readonly: true, placeholder: "未配置（仅本地 YAML 可设）", hint: "仅本地 YAML 配置路径，此处只读" });
+        field(adv, "tls_server_name", "证书服务器名", original.tls_server_name || "", { wide: true, placeholder: "留空使用 URL 主机名" }).title = "别名连接填预期证书名，清空即恢复默认";
+        field(adv, "tls_ca_file", "私有 CA 文件", original.tls_ca_file || "", { wide: true, readonly: true, placeholder: "未配置（仅本地 YAML 可设）" }).title = "仅本地 YAML 配置路径，此处只读";
         // Identity verification: turning it off always goes through the risk dialog first.
         const tls = make("div", "field wide"), tlsLabel = make("label", "filter"), tlsBox = make("input"), tlsHint = make("span", "field-hint"); tlsBox.type = "checkbox"; tlsBox.id = "field-tls_insecure_skip_verify"; tlsHint.id = "hint-tls_insecure_skip_verify"; tlsBox.setAttribute("aria-describedby", tlsHint.id);
         tlsBox.checked = original.tls_insecure_skip_verify === true; tlsLabel.append(tlsBox, "跳过服务器证书验证（tls_insecure_skip_verify）"); tls.append(make("label", null, "证书验证"), tlsLabel, tlsHint); adv.append(tls); editor.insecureBox = tlsBox;
@@ -6746,8 +6739,10 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       const mig = make("fieldset", "settings-section"), row = make("div", "migration-actions");
       const yamlBtn = button("编辑整份配置 YAML", "primary", () => openYAMLFromSettings());
       yamlBtn.id = "settingsOpenYaml"; yamlBtn.type = "button";
-      const reloadBtn = button("从磁盘应用配置…", null, () => openReloadDialog());
+      const reloadBtn = button("重新加载 config.yaml", null, () => openReloadDialog());
       reloadBtn.id = "settingsReloadDisk"; reloadBtn.type = "button";
+      reloadBtn.title = "在外部编辑配置文件后，点此重新读取";
+      reloadBtn.disabled = !connected || mutationBusy;
       row.append(yamlBtn, reloadBtn);
       mig.append(make("legend", null, "配置与迁移"), row);
       fields.append(mig);
@@ -7120,30 +7115,62 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       throw e;
     } finally { yamlCommitting = false; cfgBusy = false; mutationBusy = false; $("cfgtext").readOnly = false; loading($("cfgsave"), false, "校验并保存"); $("cfgread").disabled = false; if (savedOk && !cfgDirty && $("yamlDialog").open && !yamlDiscardPending) await loadYAML($("cfgtext").value); await poll(); }
   }
+  let settingsReloadSyncGen = 0;
+  async function refreshSettingsAfterReload() {
+    const st = settingsState, dataBefore = settingsData;
+    if (!settingsView || !st || !dataBefore) return;
+    const gen = ++settingsReloadSyncGen, revBefore = dataBefore.revision;
+    try {
+      const fresh = await api("/settings");
+      if (gen !== settingsReloadSyncGen || !settingsView || settingsState !== st || settingsData !== dataBefore || dataBefore.revision !== revBefore) return;
+      if (settingsDirty() || settingsSectionHasAnyDraft() || st.busy || settingsSaveInflight || mutationBusy) return;
+      settingsData = fresh;
+      st.baseRevision = fresh?.revision || null;
+      settingsSectionDrafts = new Map(); settingsDraftRevs = new Map(); settingsSectionOrig.clear();
+      st.inputs.clear(); // avoid pairing old DOM values with fresh settingsData in pre-render draft snapshot
+      $("settingsError").hidden = true;
+      renderSettingsSectionBody(settingsSection);
+      syncSettingsChrome();
+    } catch (_) {
+      if (gen !== settingsReloadSyncGen || !settingsView || settingsState !== st || settingsData !== dataBefore) return;
+      // Reload itself succeeded; only the follow-up settings read failed. Keep old values paired with their own
+      // old baseline ticket so a later save fails closed via If-Match/412 instead of borrowing a new ticket.
+      $("settingsResult").dataset.savedMsg = "";
+      $("settingsResult").textContent = "设置值暂未自动刷新，请重新进入设置后再保存。";
+    }
+  }
   function openReloadDialog() {
     if (mutationBusy || cfgBusy) return;
     if (settingsDirty()) { notice("设置中有未保存的草稿，请先保存本区或还原后再操作。", true); return; }
-    const notes = ["读取磁盘上的 config.yaml 并应用到当前运行的后台服务（不是导入迁移文件，也不是刷新面板数据；修改配置文本请用「编辑 YAML」，按服务导入请用「配置与迁移」）。"];
-    notes.push(hasConfiguredFlag() ? "磁盘上的设置会替换当前运行配置；同线路且目标未变的临时暂停会保留，改名、换目标或配置禁用的线路按新配置处理。保存为重启后生效的项需重启进程。" : "磁盘上的设置会替换当前运行配置；旧内核重载可能按文件设置恢复已临时暂停的线路。");
-    if (cfgDirty) notes.push("注意：你有未保存的 YAML 草稿。重载不会替你保存或丢弃草稿；草稿内容会保留，但磁盘配置变化后旧版本草稿不能直接覆盖，需要先查看差异。");
+    const hasRoutes = (lastStatus?.groups || []).some(g => (g.upstreams || []).length > 0);
+    const notes = ["用当前 config.yaml 更新运行中的服务。"];
+    if (hasRoutes) notes.push(hasConfiguredFlag() ? "目标未变的临时暂停会保留，需重启的设置仍要重启进程。" : "旧内核重载可能恢复已临时暂停的线路，需重启项仍要重启进程。");
+    if (cfgDirty) notes.push("未保存的 YAML 草稿会保留，重载后需核对差异。");
     $("reloadDialogCopy").textContent = notes.join("\n");
     $("reloadDialogError").hidden = true;
     $("reloadDialog").showModal(); $("reloadDialogCancel").focus();
   }
-  $("reload").onclick = openReloadDialog;
   $("reloadDialogCancel").onclick = () => $("reloadDialog").close();
   $("reloadDialog").addEventListener("cancel", e => { if (mutationBusy) e.preventDefault(); });
   $("reloadDialogAccept").onclick = async () => {
     if (mutationBusy || cfgBusy) return;
-    mutationBusy = true; loading($("reloadDialogAccept"), true, "应用中"); $("reloadDialogCancel").disabled = true; $("reload").disabled = true; $("reloadResult").textContent = "";
+    mutationBusy = true; loading($("reloadDialogAccept"), true, "应用中"); $("reloadDialogCancel").disabled = true; const srb = $("settingsReloadDisk"); if (srb) srb.disabled = true; $("reloadResult").textContent = ""; $("reloadResult").className = "result"; $("reloadDialogError").hidden = true;
+    let reloaded = false;
     try {
       await api("/reload", { method: "POST" });
-      $("reloadResult").textContent = "已从磁盘应用配置"; $("reloadResult").className = "result good";
-      if (cfgDirty) { $("cfgstate").textContent = "已从磁盘应用配置；你的 YAML 草稿仍保留（基于旧版本，保存前需核对差异）"; }
-      configChanged(); notice("已从磁盘应用配置" + (cfgDirty ? "；未保存的 YAML 草稿已保留" : (hasConfiguredFlag() ? "（目标未变的临时暂停已保留）" : "（请核对临时暂停状态）")));
+      configChanged();
+      if (cfgDirty) {
+        const draftMsg = "已重新加载 config.yaml；YAML 草稿仍保留，保存前需核对差异";
+        $("cfgstate").textContent = draftMsg;
+        notice(draftMsg);
+      } else {
+        showCopyToast("已重新加载 config.yaml");
+      }
       $("reloadDialog").close();
+      reloaded = true;
     } catch (e) { $("reloadDialogError").textContent = e.message; $("reloadDialogError").hidden = false; $("reloadResult").textContent = e.message; $("reloadResult").className = "result bad"; }
-    finally { mutationBusy = false; loading($("reloadDialogAccept"), false, "从磁盘应用配置"); $("reloadDialogCancel").disabled = false; updateConnection(connected, $("conntext").textContent); await poll(); }
+    finally { mutationBusy = false; loading($("reloadDialogAccept"), false, "重新加载 config.yaml"); $("reloadDialogCancel").disabled = false; updateConnection(connected, $("conntext").textContent); await poll(); }
+    if (reloaded) await refreshSettingsAfterReload();
   };
   /*
    * Linkgate 配置迁移界面（原生 HTML/CSS/JS，无三方依赖，可直接内嵌进单 HTML 面板）。

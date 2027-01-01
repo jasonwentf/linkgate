@@ -129,7 +129,8 @@ await test("Top-right language dropdown placement, a11y names, browser-local sto
   assert.ok(prefs && prefs.parentNode === toolbar);
   const kids = Array.from(toolbar.children);
   assert.equal(kids[kids.length - 1], prefs, "controls are rightmost in toolbar");
-  assert.equal(kids[kids.length - 2].id, "reload");
+  assert.equal(kids[kids.length - 2].id, "openYaml");
+  assert.equal(doc.getElementById("reload"), null, "disk reload button removed from topbar");
   assert.equal(doc.getElementById("langToggle"), null, "old EN/中 toggle button removed");
   const topSel = doc.getElementById("langSelect");
   assert.ok(topSel && topSel.tagName === "SELECT", "topbar language control is a compact select dropdown");
@@ -257,33 +258,99 @@ await test("Settings drafts & If-Match baseline survive switches; settings selec
   assert.equal(langSel.value, "browser", "settings select synced back to follow-browser");
 });
 
-await test("YAML dirty draft, topbar Apply-from-disk confirmation & distinction copy, draft retained after apply", async () => {
+await test("Settings reload entry: short bilingual title/tooltip, affirmative copy with dirty-only note and new success text", async () => {
   const env = await bootPanel(richOptions());
   const doc = env.doc, $ = id => doc.getElementById(id);
-  assert.equal($("reload").textContent, "Apply config from disk");
-  assert.ok($("reload").title.includes("not importing a migration file") && $("reload").title.includes("Edit YAML"));
-  env.click($("openYaml")); await env.settle(30);
-  const draftText = "groups:\n  - name: 草稿服务\n";
-  $("cfgtext").value = draftText; env.emit($("cfgtext"), "input", {}); await env.settle(5);
-  assert.equal($("cfgstate").textContent, "Unsaved");
-  switchTo(env, "zh"); await env.settle(10);
-  assert.equal($("cfgtext").value, draftText);
-  assert.equal($("yamlTitle").textContent, "编辑配置 YAML");
-  switchTo(env, "en"); await env.settle(10);
-  assert.equal($("yamlTitle").textContent, "Edit config YAML");
+  assert.equal($("reload"), null, "reload button no longer in topbar");
+  env.click($("settingsButton")); await env.settle(30);
+  const openCfgSection = async () => {
+    const nav = Array.from(doc.querySelectorAll(".settings-nav-item")).find(b => b.dataset.section === "config");
+    assert.ok(nav, "config & migration nav item present");
+    env.click(nav); await env.settle(20);
+  };
+  await openCfgSection();
+  assert.equal($("settingsReloadDisk").textContent, "Reload config.yaml");
+  assert.equal($("settingsReloadDisk").title, "Re-read after editing the config file externally");
 
-  env.click($("reload")); await env.settle(10);
+  // Clean (no YAML draft): affirmative sentence + temp-pause/restart exception only, no draft or teaching text
+  env.click($("settingsReloadDisk")); await env.settle(10);
   assert.equal($("reloadDialog").open, true);
+  assert.equal($("reloadDialogTitle").textContent, "Reload config.yaml?");
+  assert.equal($("reloadDialogAccept").textContent, "Reload config.yaml");
   assertNoCjk($("reloadDialogCopy").textContent, "reload confirmation copy");
-  assert.ok($("reloadDialogCopy").textContent.includes("not importing a migration file"));
-  assert.ok($("reloadDialogCopy").textContent.includes("Edit YAML"));
+  assert.equal($("reloadDialogCopy").textContent, "Update running services with the current config.yaml.\nTemporary pauses are kept for unchanged targets; restart-required settings still need a process restart.");
+  assert.ok(!/migration|unsaved YAML|draft/i.test($("reloadDialogCopy").textContent), "no migration teaching or draft note when draft clean");
   env.click($("reloadDialogCancel")); await env.settle(5);
   assert.equal(env.mutations.filter(m => m.path === "/reload").length, 0);
-  env.click($("reload")); await env.settle(5);
+
+  env.click($("settingsReloadDisk")); await env.settle(5);
   env.click($("reloadDialogAccept")); await env.settle(40);
   assert.equal(env.mutations.filter(m => m.path === "/reload" && m.method === "POST").length, 1);
-  assert.equal($("cfgtext").value, draftText, "dirty YAML preserved after disk reload applied");
+  assert.equal($("settingsReloadDisk").textContent, "Reload config.yaml", "button label restored after reload");
+  assert.equal($("reloadResult").textContent, "", "clean reload writes no permanent topbar status");
+  assert.equal($("reloadResult").classList.contains("bad"), false);
+  assert.equal($("copyToast").hidden, false, "clean reload shows 2s floating toast");
+  assert.equal($("copyToast").textContent, "Reloaded config.yaml");
+  assert.ok(!$("notice").textContent.includes("Reloaded config.yaml"), "clean reload not duplicated into #notice");
+
+  switchTo(env, "zh"); await env.settle(10);
+  assert.equal($("settingsReloadDisk").textContent, "重新加载 config.yaml");
+  assert.equal($("settingsReloadDisk").title, "在外部编辑配置文件后，点此重新读取");
+  env.click($("settingsReloadDisk")); await env.settle(10);
+  assert.equal($("reloadDialogTitle").textContent, "重新加载 config.yaml？");
+  assert.equal($("reloadDialogCopy").textContent, "用当前 config.yaml 更新运行中的服务。\n目标未变的临时暂停会保留，需重启的设置仍要重启进程。");
+  assert.ok(!$("reloadDialogCopy").textContent.includes("草稿"), "clean zh dialog has no draft note");
+  env.click($("reloadDialogCancel")); await env.settle(5);
+
+  // Unsaved settings drafts still block reload (protection preserved after moving into Settings).
+  const connNav = Array.from(doc.querySelectorAll(".settings-nav-item")).find(b => b.dataset.section === "connect");
+  env.click(connNav); await env.settle(20);
+  const input = $("setting-retry-backoff");
+  input.value = "275ms"; env.emit(input, "input", {}); await env.settle(5);
+  await openCfgSection();
+  env.click($("settingsReloadDisk")); await env.settle(10);
+  assert.equal($("reloadDialog").open, false, "reload blocked while settings draft unsaved");
+  assert.ok($("notice").textContent.includes("草稿"), "draft guard notice shown: " + $("notice").textContent);
 });
+
+await test("Reload confirmation copy: zero routes omits redundant pause/restart notes; with routes keeps compatibility branch", async () => {
+  const openReloadCopy = async (env) => {
+    const doc = env.doc;
+    env.click(doc.getElementById("settingsButton")); await env.settle(30);
+    const nav = Array.from(doc.querySelectorAll(".settings-nav-item")).find(b => b.dataset.section === "config");
+    env.click(nav); await env.settle(20);
+    env.click(doc.getElementById("settingsReloadDisk")); await env.settle(10);
+    assert.equal(doc.getElementById("reloadDialog").open, true);
+    return doc.getElementById("reloadDialogCopy").textContent;
+  };
+  // 1) Zero services: single concise sentence, no pause or redundant restart boilerplate.
+  const base = richOptions();
+  const e0 = await bootPanel({ ...base, status: statusOf([], { revision: '"r0"' }), stats: statsOf([]), config: { ...base.config, groups: [] } });
+  const en0 = await openReloadCopy(e0);
+  assert.equal(en0, "Update running services with the current config.yaml.");
+  assert.ok(!/pause|legacy|restart/i.test(en0));
+  switchTo(e0, "zh"); await env_settle(e0);
+  const zh0 = e0.doc.getElementById("reloadDialogCopy").textContent;
+  assert.equal(zh0, "用当前 config.yaml 更新运行中的服务。");
+  assert.ok(!zh0.includes("暂停") && !zh0.includes("旧内核") && !zh0.includes("重启"));
+
+  // 2) One service with zero routes: also just the concise sentence.
+  const emptySvc = service("empty", [], { listen: "127.0.0.1:19091" });
+  const base2 = richOptions();
+  const e1 = await bootPanel({ ...base2, status: statusOf([emptySvc], { revision: '"r1"' }), stats: statsOf([statsGroup("empty", [])]), config: { ...base2.config, groups: [emptySvc] } });
+  const en1 = await openReloadCopy(e1);
+  assert.equal(en1, "Update running services with the current config.yaml.");
+
+  // 3) Has routes on legacy kernel (no configured_enabled flag): legacy pause compatibility rule kept.
+  const legacyUps = upstream("u1", { url: "http://legacy.example.com/v1" }); delete legacyUps.configured_enabled;
+  const legSvc = service("legacy", [legacyUps], { listen: "127.0.0.1:19092" });
+  const base3 = richOptions();
+  const eLeg = await bootPanel({ ...base3, status: statusOf([legSvc], { revision: '"r2"' }), stats: statsOf([statsGroup("legacy", [])]), config: { ...base3.config, groups: [legSvc] } });
+  const enLeg = await openReloadCopy(eLeg);
+  assert.ok(enLeg.includes("Legacy kernel reload may restore paused routes"), "with routes keeps legacy compatibility wording: " + enLeg);
+});
+
+function env_settle(env) { return env.settle(10); }
 
 await test("Theme quick button (light/dark), follow-system select and system change stay linked without losing state", async () => {
   const env = await bootPanel(richOptions({ theme: "system", lang: "en" }));
