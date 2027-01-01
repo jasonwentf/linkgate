@@ -57,63 +57,6 @@ func (s trayUpdateStatus) downloading() bool {
 	return s.Download != nil && s.Download.State == "downloading"
 }
 
-func (s trayUpdateStatus) workflowMenuText() (string, bool) {
-	if s.LocalAction != "" {
-		switch s.LocalAction {
-		case "confirm":
-			return "读取在途数并等待本机确认…", true
-		case "handoff":
-			return "已交给本机执行器；正在预检和采样原运行状态…", true
-		case "cancel":
-			return "正在取消下载；原服务继续运行…", true
-		case "download":
-			return "正在请求下载…", true
-		}
-	}
-	if s.Notice != "" {
-		return s.Notice, true
-	}
-	if s.Transaction != nil && (s.Transaction.Phase != app.UpdateCommitted && s.Transaction.Phase != app.UpdateRestored || s.State != "available" || s.Latest == s.Transaction.Candidate.Version) {
-		version := "v" + s.Transaction.Candidate.Version
-		switch s.Transaction.Phase {
-		case app.UpdateSnapshotReady:
-			return "更新 " + version + " · 离线快照已就绪", true
-		case app.UpdateSwitching:
-			return "更新 " + version + " · 正在切换，将中断转发请求", true
-		case app.UpdateVerifying:
-			return "更新 " + version + " · 正在核验版本、配置和原令牌健康", true
-		case app.UpdateRestoring:
-			return "更新失败 · 正在从离线快照恢复原版本", true
-		case app.UpdateCommitted:
-			return "更新成功 · " + version + " 已通过健康验收", true
-		case app.UpdateRestored:
-			return "更新未提交 · 原版本及运行状态已恢复并核验", true
-		case app.UpdateManualRepair:
-			return "更新未完成 · 需要手工修复；请保留更新快照，不要重复安装", true
-		}
-	}
-	if s.Download != nil {
-		switch s.Download.State {
-		case "downloading":
-			if s.Download.Total > 0 {
-				return fmt.Sprintf("正在下载 · %d%%（%.1f / %.1f MiB）", min(100, s.Download.Received*100/s.Download.Total), float64(s.Download.Received)/(1<<20), float64(s.Download.Total)/(1<<20)), true
-			}
-			return "正在下载 · 读取官方校验清单…", true
-		case "verified":
-			if s.Download.Candidate != nil {
-				return "已下载并校验 · v" + s.Download.Candidate.Version, true
-			}
-		case "canceled":
-			return "下载已取消 · 原服务未中断", true
-		case "error":
-			if s.Download.Error != nil {
-				return "下载失败 · " + s.Download.Error.Kind + "；可重新检查后重试", true
-			}
-		}
-	}
-	return "", false
-}
-
 // eligibility runs the platform ownership/qualification check once per decision.
 func (s trayUpdateStatus) eligibility(settings localSettings, connected bool) (action, label, notice string) {
 	if !connected || s.LocalAction != "" || s.installing() {

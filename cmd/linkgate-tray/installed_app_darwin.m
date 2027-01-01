@@ -237,31 +237,27 @@ void linkgate_run_app(void) {
     }
 }
 
-void linkgate_panel_warning(int reason) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (warningVisible) return;
-        warningVisible = YES;
-        NSAlert *alert = [[NSAlert alloc] init];
-        alert.messageText = @"未能打开 Linkgate 面板";
-        switch (reason) { // panelOpenFailure in installed_panel.go
-            case 1:
-                alert.informativeText = @"系统未能打开默认浏览器。请检查默认浏览器设置，然后重新双击 Linkgate。";
-                break;
-            case 2:
-                alert.informativeText = @"后台正在更新或恢复。请等操作完成，再重新双击 Linkgate。";
-                break;
-            default:
-                alert.informativeText = @"暂时无法核实后台连接。请点菜单栏 Linkgate 图标查看原因，选择「重试连接」；如刚改过管理端口，请先确认当前端口。连接恢复后可重新双击 Linkgate。";
-                break;
-        }
-        [alert addButtonWithTitle:@"好"];
-        if (@available(macOS 14.0, *)) {
-            [NSApp activate];
-        } else {
-            [NSApp activateIgnoringOtherApps:YES];
-        }
-        [alert runModal];
-        [alert release];
-        warningVisible = NO;
-    });
+void linkgate_panel_warning(const char *title, const char *body, const char *dismiss) {
+    @autoreleasepool {
+        // Take copies before dispatch; Go frees the UTF-8 arguments on return.
+        NSString *message = [NSString stringWithUTF8String:title];
+        NSString *detail = [NSString stringWithUTF8String:body];
+        NSString *button = [NSString stringWithUTF8String:dismiss];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (warningVisible || NSApp.modalWindow != nil) return;
+            warningVisible = YES;
+            NSAlert *alert = [[NSAlert alloc] init];
+            alert.messageText = message;
+            alert.informativeText = detail;
+            [alert addButtonWithTitle:button];
+            if (@available(macOS 14.0, *)) {
+                [NSApp activate];
+            } else {
+                [NSApp activateIgnoringOtherApps:YES];
+            }
+            [alert runModal];
+            [alert release];
+            warningVisible = NO;
+        });
+    }
 }

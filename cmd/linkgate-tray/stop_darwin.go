@@ -6,42 +6,20 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
 )
 
 func init() {
 	prepareStopKernel = prepareDarwinStop
-	confirmStopKernel = confirmDarwinStop
+	confirmStopKernel = func(ctx context.Context) (bool, error) { return confirmDarwinStopDialog(ctx) }
 }
 
-const darwinStopPrompt = `try
-	set answer to display alert "停止转发并退出菜单栏？" message "正在转发的请求可能中断，新请求将无法通过。此操作不会卸载后台服务；如果保留登录登记，下次登录仍可能启动。若只想关闭菜单栏，请取消并选择‘退出托盘’。" as warning buttons {"取消", "停止转发"} default button "取消" cancel button "取消" giving up after 60
-	if gave up of answer is false and button returned of answer is "停止转发" then return "stop"
-	return "cancel"
-on error number -128
-	return "cancel"
-end try`
-
-func confirmDarwinStop(ctx context.Context) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, 65*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "/usr/bin/osascript", "-e", darwinStopPrompt).Output()
-	if err != nil {
-		return false, fmt.Errorf("无法显示停止确认: %w", err)
-	}
-	switch strings.TrimSpace(string(out)) {
-	case "stop":
-		return true, nil
-	case "cancel":
-		return false, nil
-	default:
-		return false, fmt.Errorf("停止确认结果无效，未停止转发")
-	}
+// Fail closed if a native dialog provider is unavailable.
+var confirmDarwinStopDialog = func(context.Context) (bool, error) {
+	return false, fmt.Errorf("无法显示停止确认")
 }
 
 func prepareDarwinStop(ctx context.Context, t *tray) (func() error, error) {

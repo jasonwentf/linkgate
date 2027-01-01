@@ -298,16 +298,13 @@ var statusText = map[string]string{
 
 func groupSummary(g group) string {
 	if g.Active == "" {
-		return g.Name + " · 无可用线路"
+		return g.Name + " · " + trayCopy("无可用线路", "No available route")
 	}
 	for _, u := range g.Upstreams {
 		if u.Name != g.Active {
 			continue
 		}
-		st := statusText[u.Status]
-		if st == "" {
-			st = u.Status
-		}
+		st := trayServiceStatus(u.Status)
 		line := fmt.Sprintf("%s · %s %s", g.Name, u.Name, st)
 		if u.LastProbeLatency > 0 {
 			line += fmt.Sprintf(" %dms", u.LastProbeLatency)
@@ -327,19 +324,20 @@ func servicesSummary(groups []group) string {
 			}
 		}
 	}
-	return fmt.Sprintf("%d 个服务 · %d 正常", len(groups), normal)
+	copy := trayCopy("%d 个服务 · %d 正常", "%d services · %d healthy")
+	if len(groups) == 1 {
+		copy = trayCopy(copy, "%d service · %d healthy")
+	}
+	return fmt.Sprintf(copy, len(groups), normal)
 }
 
 func groupTooltip(g group) string {
 	parts := make([]string, 0, len(g.Upstreams))
 	for _, u := range g.Upstreams {
-		st := statusText[u.Status]
-		if st == "" {
-			st = u.Status
-		}
+		st := trayServiceStatus(u.Status)
 		parts = append(parts, u.Name+" "+st)
 	}
-	return strings.Join(parts, "，")
+	return strings.Join(parts, trayCopy("，", ", "))
 }
 
 func formatUptime(sec int64) string {
@@ -483,6 +481,7 @@ type tray struct {
 	mTitle            *trayMenuRow
 	mRegistration     *trayMenuRow
 	iconTooltip       string
+	writeIconTooltip  func(string)
 	keepAuthenticated bool
 	activeSettings    localSettings
 	activeGeneration  string
@@ -509,6 +508,11 @@ type tray struct {
 	mUpdateNote       *trayMenuRow
 	mQuit             *trayMenuRow
 	mQuitStop         *trayMenuRow
+	language          *trayLanguageMenu
+	localizedRows     []func()
+	connectionCopy    func(bool)
+	transientInfo     func() string
+	lastUpdate        trayUpdateMenu
 }
 
 func newLocalHTTPClient(timeout time.Duration) *http.Client {
@@ -550,6 +554,7 @@ func (t *tray) panelURL() string {
 }
 
 func (t *tray) onReady() {
+	t.setupLanguage()
 	if runtime.GOOS == "darwin" {
 		systray.SetTemplateIcon(iconMac, iconMac)
 	} else {
@@ -562,12 +567,12 @@ func (t *tray) onReady() {
 	}
 	t.setIconTooltip("Linkgate")
 
-	t.mTitle = addTrayMenu("Linkgate 菜单栏 · "+version, "")
+	t.mTitle = t.addBilingualMenu("Linkgate 菜单栏 · "+version, "Linkgate menu bar · "+version, "", "")
 	t.mTitle.Disable()
-	t.mInfo = addTrayMenu("未连接", "")
+	t.mInfo = addTrayMenu(trayCopy("未连接", "Disconnected"), "")
 	t.mInfo.Disable()
 	if registrationText != nil {
-		t.mRegistration = addTrayMenu("下次登录：登记未核实", "仅显示后台内核的登录登记，不代表当前正在转发")
+		t.mRegistration = addTrayMenu(trayCopy("下次登录：登记未核实", "Next sign-in: registration unverified"), trayCopy(registrationTooltipZH, registrationTooltipEN))
 		t.mRegistration.Disable()
 	}
 	for i := 0; i < detailedServiceRows; i++ {
@@ -576,29 +581,29 @@ func (t *tray) onReady() {
 		m.Hide()
 		t.mGroups = append(t.mGroups, m)
 	}
-	t.mServices = addTrayMenu("服务", "展开查看所有服务的当前线路")
+	t.mServices = addTrayMenu(trayCopy("服务", "Services"), trayCopy(servicesTooltipZH, servicesTooltipEN))
 	t.mServices.Hide()
-	t.mRetry = addTrayMenu("重试连接", "立即重新拉取内核状态")
+	t.mRetry = t.addBilingualMenu("重试连接", "Retry Connection", "立即重新拉取内核状态", "Check the background service again now")
 	if runtime.GOOS == "windows" {
 		t.mRetry.SetTooltip("重试连接；仅在管理端口空闲时启动内核")
 	}
 	if bundleTray() {
-		t.mRestore = addTrayMenu("恢复后台服务", "仅恢复本安装的 LaunchAgent；不会恢复已明确卸载的服务")
+		t.mRestore = t.addBilingualMenu("恢复后台服务", "Restore Background Service", "仅恢复本安装的 LaunchAgent；不会恢复已明确卸载的服务", "Restore only this installation’s LaunchAgent; do not restore an explicitly uninstalled service")
 		t.mRestore.Hide()
 		t.mRestoreInfo = addTrayMenu("", "")
 		t.mRestoreInfo.Disable()
 		t.mRestoreInfo.Hide()
 	}
 	systray.AddSeparator()
-	t.mPanel = addTrayMenu("打开面板", "")
-	t.mReload = addTrayMenu("重新加载配置", "让内核重新读取配置文件并热加载")
-	t.mConfig = addTrayMenu("打开配置文件", t.settings.configPath)
+	t.mPanel = t.addBilingualMenu("打开面板", "Open Panel", "", "")
+	t.mReload = t.addBilingualMenu("重新加载配置", "Reload Configuration", "让内核重新读取配置文件并热加载", "Apply the configuration file without restarting the background service")
+	t.mConfig = t.addBilingualMenu("打开配置文件", "Open Configuration File", t.settings.configPath, t.settings.configPath)
 	systray.AddSeparator()
-	t.mUpdate = addTrayMenu("检查更新", "检查正式版；不会自动下载或安装")
+	t.mUpdate = t.addBilingualMenu("检查更新", "Check for Updates", "检查正式版；不会自动下载或安装", "Check for stable releases without downloading or installing")
 	t.mUpdateInfo = addTrayMenu("", "")
 	t.mUpdateInfo.Disable()
 	t.mUpdateInfo.Hide()
-	t.mRelease = addTrayMenu("", "在默认浏览器打开发布页")
+	t.mRelease = addTrayMenu("", trayCopy("在默认浏览器打开发布页", "Open the release page in your default browser"))
 	t.mRelease.Hide()
 	t.mUpdateAction = addTrayMenu("", "")
 	t.mUpdateAction.Hide()
@@ -606,9 +611,10 @@ func (t *tray) onReady() {
 	t.mUpdateNote.Disable()
 	t.mUpdateNote.Hide()
 	systray.AddSeparator()
-	t.mQuit = addTrayMenu("退出托盘", "只退出托盘，内核继续运行")
+	t.addLanguageMenu()
+	t.mQuit = t.addBilingualMenu("退出托盘", "Quit Menu Bar App", "只退出托盘，内核继续运行", "Quit the menu bar app and leave forwarding running")
 	if runtime.GOOS != "darwin" || bundleTray() {
-		t.mQuitStop = addTrayMenu("停止转发并退出…", "中断正在转发的请求；不会卸载登录登记")
+		t.mQuitStop = t.addBilingualMenu("停止转发并退出…", "Stop Forwarding and Quit…", "中断正在转发的请求；不会卸载登录登记", "Interrupt forwarded requests without removing the sign-in registration")
 	}
 
 	go t.loop()
@@ -627,6 +633,9 @@ const (
 	updateWorkflow
 	quitTray
 	quitAndStop
+	useSystemLanguage
+	useChinese
+	useEnglish
 )
 
 // systray delivers over unbuffered channels and drops clicks if nobody is
@@ -641,6 +650,7 @@ func (t *tray) captureClicks(ctx context.Context) <-chan trayAction {
 	if t.mQuitStop != nil {
 		stopClicks = t.mQuitStop.ClickedCh
 	}
+	system, chinese, english := t.language.clicks()
 	go func() {
 		for {
 			var action trayAction
@@ -667,6 +677,12 @@ func (t *tray) captureClicks(ctx context.Context) <-chan trayAction {
 				action = quitTray
 			case <-stopClicks:
 				action = quitAndStop
+			case <-system:
+				action = useSystemLanguage
+			case <-chinese:
+				action = useChinese
+			case <-english:
+				action = useEnglish
 			}
 			select {
 			case queue <- action:
@@ -697,9 +713,32 @@ func (t *tray) loop() {
 	if t.appPanel != nil {
 		finderOpen = t.appPanel.wake
 	}
+	type stopConfirmation struct {
+		stop func() error
+		err  error
+	}
+	var stopResult <-chan stopConfirmation
 	for {
+		finder, poll, updates := finderOpen, tick.C, (<-chan trayUpdateStatus)(updateResults)
+		if stopResult != nil {
+			// Leave the modal loop alone but continue to accept Quit Menu Bar App.
+			finder, poll, updates = nil, nil, nil
+		}
 		select {
-		case <-finderOpen:
+		case result := <-stopResult:
+			stopResult = nil
+			if result.err == nil && result.stop != nil {
+				result.err = result.stop() // Recheck ownership and stop on the tray loop.
+				if result.err == nil {
+					trayLog("内核已停止，退出托盘")
+					systray.Quit()
+					return
+				}
+			}
+			if result.err != nil {
+				t.showStopFailure(result.err)
+			}
+		case <-finder:
 			t.appPanel.begin(time.Now())
 			updating := update.installing() || update.LocalAction == "confirm"
 			if !updating {
@@ -708,7 +747,8 @@ func (t *tray) loop() {
 				t.showUpdate(update)
 			}
 			t.appPanel.advance(t, updating)
-		case <-tick.C:
+		case <-poll:
+			t.updateLanguage("")
 			wasConnected := t.connected
 			t.refresh(runtime.GOOS == "darwin" && !update.installing())
 			if t.appPanel != nil {
@@ -726,7 +766,7 @@ func (t *tray) loop() {
 				c, previous, settings, connected := *t.cli, update, t.updateSettings(), t.connected
 				go func() { updateResults <- refreshTrayUpdate(ctx, c, previous, settings, connected) }()
 			}
-		case update = <-updateResults:
+		case update = <-updates:
 			busyUpdate = false
 			if update.LocalAction != "handoff" {
 				handoffAt = time.Time{}
@@ -740,7 +780,16 @@ func (t *tray) loop() {
 			trayLog("更新检查结果：state=%q kind=%q", update.State, kind)
 			t.showUpdate(update)
 		case action := <-clicks:
+			if stopResult != nil && action != quitTray {
+				continue
+			}
 			switch action {
+			case useSystemLanguage:
+				t.updateLanguage(trayLanguageSystem)
+			case useChinese:
+				t.updateLanguage(trayLanguageChinese)
+			case useEnglish:
+				t.updateLanguage(trayLanguageEnglish)
 			case retryConnection:
 				if update.installing() || update.LocalAction == "confirm" {
 					continue
@@ -764,7 +813,9 @@ func (t *tray) loop() {
 				}
 				if err != nil {
 					trayLog("打开面板失败")
-					t.setInfo("打开面板失败: " + err.Error())
+					t.setLocalizedInfo(func() string {
+						return trayCopy("打开面板失败: ", "Couldn’t open the panel: ") + trayReason(err)
+					})
 				}
 			case reloadConfig:
 				if !t.connected || update.installing() || update.LocalAction == "confirm" {
@@ -773,15 +824,19 @@ func (t *tray) loop() {
 				trayLog("菜单：重新加载配置")
 				if err := t.cli.reload(); err != nil {
 					trayLog("重新加载配置失败")
-					t.setInfo("重新加载失败: " + err.Error())
+					t.setLocalizedInfo(func() string {
+						return trayCopy("重新加载失败: ", "Couldn’t reload configuration: ") + trayReason(err)
+					})
 				} else {
-					t.setInfo("配置已重新加载")
+					t.setLocalizedInfo(func() string { return trayCopy("配置已重新加载", "Configuration reloaded") })
 				}
 			case showConfig:
 				trayLog("菜单：打开配置文件")
 				if err := openConfigFile(t.settings.configPath); err != nil {
 					trayLog("打开配置文件失败")
-					t.setInfo("打开配置文件失败: " + err.Error())
+					t.setLocalizedInfo(func() string {
+						return trayCopy("打开配置文件失败: ", "Couldn’t open the configuration file: ") + trayReason(err)
+					})
 				}
 			case checkUpdate:
 				if !t.connected || busyUpdate || update.State == "checking" || update.installing() || update.downloading() {
@@ -814,7 +869,8 @@ func (t *tray) loop() {
 					trayLog("菜单：打开发布页")
 					if err := openDefault(link); err != nil {
 						trayLog("打开发布页失败")
-						t.mUpdateInfo.SetTitle("无法打开发布页，请重试")
+						t.lastUpdate.releaseFailed = true
+						t.mUpdateInfo.SetTitle(trayCopy("无法打开发布页，请重试", "Couldn’t open the release page. Try again."))
 					}
 				}
 			case quitTray:
@@ -822,6 +878,7 @@ func (t *tray) loop() {
 					continue
 				}
 				trayLog("菜单：只退出托盘")
+				cancel() // Invalidate a queued or visible native confirmation before quitting.
 				systray.Quit()
 				return
 			case quitAndStop:
@@ -829,10 +886,26 @@ func (t *tray) loop() {
 					continue
 				}
 				trayLog("菜单：退出并停止内核")
+				if runtime.GOOS == "darwin" && prepareStopKernel != nil {
+					stop, err := prepareStopKernel(ctx, t)
+					if err != nil {
+						t.showStopFailure(err)
+						continue
+					}
+					result := make(chan stopConfirmation, 1)
+					stopResult = result
+					go func() {
+						ok, err := confirmStopKernel(ctx)
+						if !ok || err != nil || ctx.Err() != nil {
+							stop = nil
+						}
+						result <- stopConfirmation{stop: stop, err: err}
+					}()
+					continue
+				}
 				stopped, err := stopPreparedAfterConfirmation(ctx, t, confirmStopKernel, prepareStopKernel)
 				if err != nil {
-					trayLog("内核未停止")
-					t.setInfo("停止失败：" + err.Error())
+					t.showStopFailure(err)
 				}
 				if !stopped {
 					continue
@@ -845,45 +918,14 @@ func (t *tray) loop() {
 	}
 }
 
-func (t *tray) showUpdate(s trayUpdateStatus) {
-	info, release := s.menuText()
-	if !t.connected || s.State == "checking" || s.installing() || s.downloading() || s.LocalAction != "" {
-		t.mUpdate.Disable()
-	} else {
-		t.mUpdate.Enable()
-	}
-	t.mUpdateInfo.SetTitle(truncate(info, 88))
-	t.mUpdateInfo.SetTooltip(info)
-	if info == "" {
-		t.mUpdateInfo.Hide()
-	} else {
-		t.mUpdateInfo.Show()
-	}
-	_, label, note := s.eligibility(t.updateSettings(), t.connected)
-	if label != "" {
-		t.mUpdateAction.SetTitle(label)
-		t.mUpdateAction.Show()
-	} else {
-		t.mUpdateAction.Hide()
-	}
-	if note != "" {
-		t.mUpdateNote.SetTitle(truncate(note, 88))
-		t.mUpdateNote.SetTooltip(note)
-		t.mUpdateNote.Show()
-	} else {
-		t.mUpdateNote.Hide()
-	}
-	if release == "" {
-		t.mRelease.Hide()
-	} else {
-		t.mRelease.SetTitle(release)
-		t.mRelease.Show()
-	}
-}
-
 func (t *tray) setRestoreNotice(message string) {
 	t.restoreNotice = message
-	if t.mRestoreInfo != nil {
+	t.renderRestoreNotice()
+}
+
+func (t *tray) renderRestoreNotice() {
+	if t.mRestoreInfo != nil && t.restoreNotice != "" {
+		message := trayDiagnostic(t.restoreNotice)
 		t.mRestoreInfo.SetTitle(truncate(message, 88))
 		t.mRestoreInfo.SetTooltip(message)
 		t.mRestoreInfo.Show()
@@ -935,6 +977,11 @@ func (t *tray) setInfo(s string) {
 	t.mInfo.SetTooltip(s)
 }
 
+func (t *tray) showStopFailure(err error) {
+	trayLog("内核未停止")
+	t.setLocalizedInfo(func() string { return trayCopy("停止失败：", "Forwarding was not stopped: ") + trayReason(err) })
+}
+
 func stopPreparedAfterConfirmation(ctx context.Context, t *tray, confirm func(context.Context) (bool, error), prepare func(context.Context, *tray) (func() error, error)) (bool, error) {
 	if prepare == nil {
 		prepare = func(_ context.Context, t *tray) (func() error, error) {
@@ -957,7 +1004,11 @@ func stopPreparedAfterConfirmation(ctx context.Context, t *tray, confirm func(co
 
 func (t *tray) setIconTooltip(value string) {
 	if t.iconTooltip != value {
-		systray.SetTooltip(value)
+		if t.writeIconTooltip != nil {
+			t.writeIconTooltip(value)
+		} else {
+			systray.SetTooltip(value)
+		}
 		t.iconTooltip = value
 	}
 }
@@ -1006,99 +1057,14 @@ func (t *tray) refresh(allowBootstrap bool) {
 	}
 	t.connected = err == nil
 	t.updateRestoreMenu(err != nil)
+	registration := ""
 	if t.mRegistration != nil {
-		t.mRegistration.SetTitle(registrationText(t))
+		registration = registrationText(t)
 	}
-	if err != nil {
-		msg := "未连接：" + shortErr(err)
-		if t.settings.configErr != nil {
-			msg = "配置不可用：" + t.settings.configErr.Error()
-		} else if !isUnauthorizedError(err) {
-			if t.settings.tokenErr != nil && !(runtime.GOOS == "windows" && t.bootstrapNotice != "") {
-				msg = "未连接：" + t.settings.tokenErr.Error()
-			}
-			if t.bootstrapNotice != "" {
-				msg = t.bootstrapNotice
-			}
-		}
-		if t.keepAuthenticated && t.activeGeneration == "" && t.settings.configErr == nil {
-			msg += "\n" + darwinColdPortHelp
-		}
-		t.setInfo(msg)
-		for _, m := range t.mGroups {
-			m.Hide()
-		}
-		t.mServices.Hide()
-		t.mRetry.Show()
-		t.panelTap.target.Store(nil)
-		t.mPanel.Disable()
-		t.mReload.Disable()
-		t.setIconTooltip(msg)
-		return
+	if err == nil {
+		t.bootstrapNotice = ""
 	}
-
-	t.bootstrapNotice = ""
-	ver := st.Version
-	if ver == "" {
-		ver = "未核实"
-	}
-	pending := ""
-	if len(st.PendingRestart) > 0 || (t.keepAuthenticated && t.clientSettingsChanged()) {
-		pending = " · 有设置待重启"
-	}
-	t.mInfo.SetTitle("后台内核 · " + ver + pending)
-	t.mInfo.SetTooltip(st.ConfigPath)
-	t.mRetry.Hide()
-	t.mPanel.Enable()
-	if runtime.GOOS == "windows" {
-		t.panelTap.target.Store(t.mPanel.item)
-	}
-	t.mReload.Enable()
-
-	tips := []string{"Linkgate " + ver, servicesSummary(st.Groups)}
-	seen := make(map[string]bool, len(st.Groups))
-	for _, g := range st.Groups {
-		line := groupSummary(g)
-		tips = append(tips, line)
-		seen[g.Name] = true
-		m := t.serviceRows[g.Name]
-		if m == nil {
-			m = wrapTrayMenu(t.mServices.item.AddSubMenuItem(truncate(line, 72), groupTooltip(g)), truncate(line, 72), groupTooltip(g))
-			m.Disable()
-			t.serviceRows[g.Name] = m
-		}
-		m.SetTitle(truncate(line, 72))
-		m.SetTooltip(groupTooltip(g))
-		m.Show()
-	}
-	for name, m := range t.serviceRows {
-		if !seen[name] {
-			m.Hide()
-		}
-	}
-	if len(st.Groups) > detailedServiceRows {
-		for _, m := range t.mGroups {
-			m.Hide()
-		}
-		t.mServices.SetTitle(servicesSummary(st.Groups))
-		t.mServices.Show()
-	} else {
-		t.mServices.Hide()
-		for i, m := range t.mGroups {
-			if i == 0 && len(st.Groups) == 0 {
-				m.SetTitle("暂无服务 · 在面板中添加")
-				m.SetTooltip("")
-				m.Show()
-			} else if i < len(st.Groups) {
-				m.SetTitle(truncate(groupSummary(st.Groups[i]), 72))
-				m.SetTooltip(groupTooltip(st.Groups[i]))
-				m.Show()
-			} else {
-				m.Hide()
-			}
-		}
-	}
-	t.setIconTooltip(strings.Join(tips, "\n"))
+	t.setConnectionCopy(st, err, registration)
 }
 
 func isUnauthorizedError(err error) bool {
