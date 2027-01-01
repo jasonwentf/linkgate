@@ -166,6 +166,95 @@ func TestPeriodicSuppressionSkipsHistoryButManualProbeStillRuns(t *testing.T) {
 	}
 }
 
+func TestSuppressionTriStateResolvesPriorityInScheduler(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		global      bool
+		globalProbe *bool
+		line        *bool
+		wantHits    int32
+	}{
+		{name: "global probe true overrides top-level false", global: false, globalProbe: boolPtr(true)},
+		{name: "global probe false overrides top-level true", global: true, globalProbe: boolPtr(false), wantHits: 1},
+		{name: "line false overrides global probe true", global: false, globalProbe: boolPtr(true), line: boolPtr(false), wantHits: 1},
+		{name: "line true overrides global probe false", global: false, globalProbe: boolPtr(false), line: boolPtr(true)},
+		{name: "line false overrides top-level true", global: true, line: boolPtr(false), wantHits: 1},
+		{name: "line true overrides top-level false", global: false, line: boolPtr(true)},
+		{name: "nil global probe inherits top-level true", global: true},
+		{name: "nil global probe inherits top-level false", global: false, globalProbe: nil, wantHits: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var hits atomic.Int32
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				hits.Add(1)
+				_, _ = io.WriteString(w, "ok")
+			}))
+			defer upstream.Close()
+			up := UpstreamConfig{Name: "line", URL: upstream.URL, Probe: ProbeConfig{SuppressOnRecentSuccess: tc.line}}
+			cfg := testConfig(up)
+			cfg.Health.Enabled = true
+			cfg.Health.Interval = Duration{15 * time.Second}
+			cfg.Health.SuppressOnRecentSuccess = tc.global
+			cfg.Health.Probe.SuppressOnRecentSuccess = tc.globalProbe
+			_, store, events := testEngine(t, cfg)
+			monitor := NewHealthMonitor(cfg, store, events, testLogger())
+			store.RecordProbeResult("test", "line", ProbeResult{OK: true, Reach: true, Class: "healthy"}, false)
+			store.RecordQualifiedSuccess(cfg, "test", "line")
+
+			monitor.probeAll(context.Background())
+			if got := hits.Load(); got != tc.wantHits {
+				t.Fatalf("scheduled probe requests = %d, want %d", got, tc.wantHits)
+			}
+		})
+	}
+}
+
+func TestGlobalProbeSuppressionHotReloadResumesScheduledProbes(t *testing.T) {
+	var hits atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer upstream.Close()
+	cfg := testConfig(UpstreamConfig{Name: "line", URL: upstream.URL})
+	cfg.Health.Enabled = true
+	cfg.Health.Interval = Duration{15 * time.Second}
+	cfg.Health.SuppressOnRecentSuccess = false
+	cfg.Health.Probe.SuppressOnRecentSuccess = boolPtr(true)
+	_, store, events := testEngine(t, cfg)
+	monitor := NewHealthMonitor(cfg, store, events, testLogger())
+	store.RecordProbeResult("test", "line", ProbeResult{OK: true, Reach: true, Class: "healthy"}, false)
+	store.RecordQualifiedSuccess(cfg, "test", "line")
+	monitor.probeAll(context.Background())
+	if hits.Load() != 0 {
+		t.Fatalf("enabled global probe suppression did not skip the scheduled probe; hits=%d", hits.Load())
+	}
+
+	clone := func(source *Config) *Config {
+		next := *source
+		next.Groups = append([]GroupConfig(nil), source.Groups...)
+		next.Groups[0].Upstreams = append([]UpstreamConfig(nil), source.Groups[0].Upstreams...)
+		return &next
+	}
+	off := clone(cfg)
+	off.Health.Probe.SuppressOnRecentSuccess = boolPtr(false)
+	store.Load(off, Thresholds{FailThreshold: off.Health.FailThreshold, RecoverThreshold: off.Health.RecoverThreshold}, store)
+	monitor.Update(off)
+	monitor.probeAll(context.Background())
+	if hits.Load() != 1 {
+		t.Fatalf("disabled global probe suppression did not probe the next scheduler round; hits=%d", hits.Load())
+	}
+
+	on := clone(off)
+	on.Health.Probe.SuppressOnRecentSuccess = boolPtr(true)
+	store.Load(on, Thresholds{FailThreshold: on.Health.FailThreshold, RecoverThreshold: on.Health.RecoverThreshold}, store)
+	monitor.Update(on)
+	monitor.probeAll(context.Background())
+	if hits.Load() != 1 {
+		t.Fatalf("re-enabled global probe suppression did not skip the next scheduler round; hits=%d", hits.Load())
+	}
+}
+
 func TestSuppressionSwitchHotReloadAppliesToNextSchedulerRound(t *testing.T) {
 	var hits atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

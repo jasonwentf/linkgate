@@ -113,7 +113,7 @@ func (m *HealthMonitor) probeAll(ctx context.Context) {
 				if !lastProbe.IsZero() && time.Since(lastProbe) < cfg.Health.Cooldown.Or(20*time.Second) {
 					continue
 				}
-			} else if cfg.Health.SuppressOnRecentSuccess || u.Probe.SuppressOnRecentSuccess != nil && *u.Probe.SuppressOnRecentSuccess {
+			} else if suppressOnRecentSuccess(cfg, u) {
 				if m.store.ShouldSuppressProbe(cfg, g.Name, u, time.Now()) {
 					continue
 				}

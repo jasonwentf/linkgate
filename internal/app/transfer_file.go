@@ -258,10 +258,7 @@ func projectTransferRoute(cfg *Config, u UpstreamConfig, keep transferKeep, s *t
 	}
 	p, policy := effectiveProbe(cfg, u)
 	r.Probe = transferProbe{Type: p.Type, Timeout: p.Timeout, TimeoutSource: policy.ProbeTimeoutSource,
-		SuppressOnRecentSuccess: boolPtr(cfg.Health.SuppressOnRecentSuccess)}
-	if u.Probe.SuppressOnRecentSuccess != nil {
-		r.Probe.SuppressOnRecentSuccess = u.Probe.SuppressOnRecentSuccess
-	}
+		SuppressOnRecentSuccess: boolPtr(suppressOnRecentSuccess(cfg, u))}
 	if p.Type == "http" {
 		r.Probe.ExpectStatus = p.ExpectStatus
 		switch p.Method {
