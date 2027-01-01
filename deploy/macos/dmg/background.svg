@@ -1,57 +1,57 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 420" width="660" height="420">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FCFDFE"/>
-      <stop offset="1" stop-color="#F2F4F8"/>
+    <linearGradient id="bgLight" x1="0" y1="0" x2="0" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FDFEFF"/>
+      <stop offset="1" stop-color="#F2F5F9"/>
     </linearGradient>
-    <radialGradient id="glow" cx="330" cy="192" r="190" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0F9D8F" stop-opacity="0.055"/>
-      <stop offset="0.65" stop-color="#0F9D8F" stop-opacity="0.018"/>
+    <radialGradient id="centerGlow" cx="330" cy="192" r="185" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0F9D8F" stop-opacity="0.065"/>
+      <stop offset="0.6" stop-color="#0F9D8F" stop-opacity="0.018"/>
       <stop offset="1" stop-color="#0F9D8F" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#FBFCFD"/>
+    <linearGradient id="tealFlow" x1="244" y1="192" x2="416" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#14B8A6"/>
+      <stop offset="0.5" stop-color="#0F9D8F"/>
+      <stop offset="1" stop-color="#0D8579"/>
     </linearGradient>
-    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#14A99A"/>
-      <stop offset="1" stop-color="#0C8C80"/>
-    </linearGradient>
-    <filter id="plateShadow" x="-30%" y="-30%" width="160%" height="180%">
-      <feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#1B2A3A" flood-opacity="0.055"/>
-      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#1B2A3A" flood-opacity="0.04"/>
-    </filter>
-    <filter id="markShadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#0F9D8F" flood-opacity="0.14"/>
-    </filter>
-    <g id="routeMark" fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <!-- 两个相背的横 Y 在弧线相接处对接；左端箭头向左、右端箭头向右，共 2 个箭头 -->
-      <path d="M6.4 12C8.6 12 9.6 4.9 12 4.9C14.4 4.9 15.4 12 17.6 12"/>
-      <path d="M6.4 12C8.6 12 9.6 19.1 12 19.1C14.4 19.1 15.4 12 17.6 12"/>
-      <path d="M6.4 12H2.1"/>
-      <path d="M4.2 10.2L2 12L4.2 13.8"/>
-      <path d="M17.6 12H21.9"/>
-      <path d="M19.8 10.2L22 12L19.8 13.8"/>
-    </g>
   </defs>
 
-  <rect x="0" y="0" width="660" height="420" fill="url(#bg)"/>
-  <rect x="0" y="0" width="660" height="420" fill="url(#glow)"/>
+  <rect x="0" y="0" width="660" height="420" fill="url(#bgLight)"/>
+  <rect x="0" y="0" width="660" height="420" fill="url(#centerGlow)"/>
 
-  <!-- 真实 Finder 图标留白框：左 Linkgate.app / 右 Applications（各 136×136，真实图标 128 居中） -->
-  <rect x="100" y="124" width="136" height="136" rx="32" fill="#FFFFFF" fill-opacity="0.88" stroke="#20242B" stroke-opacity="0.05" stroke-width="1" filter="url(#plateShadow)"/>
-  <rect x="424" y="124" width="136" height="136" rx="32" fill="#FFFFFF" fill-opacity="0.88" stroke="#20242B" stroke-opacity="0.05" stroke-width="1" filter="url(#plateShadow)"/>
+  <!-- Finder 图标底槽：真实 Linkgate.app / Applications 由 Finder 绘制并居中于此 -->
+  <rect x="98" y="122" width="140" height="140" rx="34" fill="#E6EEF2" fill-opacity="0.38"/>
+  <rect x="422" y="122" width="140" height="140" rx="34" fill="#E6EEF2" fill-opacity="0.38" stroke="#0F9D8F" stroke-opacity="0.22" stroke-width="1.2" stroke-dasharray="5 5"/>
 
-  <!-- 中间双向线路：对齐左右图标中心 y=192，两端箭头分别指向两框 -->
-  <g transform="translate(330 192) scale(7.5) translate(-12 -12)" stroke="url(#teal)" stroke-width="2" filter="url(#markShadow)">
-    <use href="#routeMark"/>
+  <!-- 头部 -->
+  <text x="330" y="54" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', sans-serif" font-size="20" font-weight="650" letter-spacing="-0.2" fill="#182026">Linkgate</text>
+  <text x="330" y="77" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif" font-size="12.5" font-weight="450" fill="#596372">本地多线路容灾代理  ·  Local Failover Proxy</text>
+
+  <!-- 中部双向桥：线路 1 实线 / 线路 2 虚线 -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M245.5 192 L267 192" stroke="url(#tealFlow)" stroke-width="2.2"/>
+    <path d="M252.5 186 L245 192 L252.5 198" stroke="url(#tealFlow)" stroke-width="2.3"/>
+    <path d="M267 192 C286 192 292 158 330 158 C368 158 374 192 393 192" stroke="url(#tealFlow)" stroke-width="2.5"/>
+    <path d="M267 192 C286 192 292 226 330 226 C368 226 374 192 393 192" stroke="#94A3B8" stroke-opacity="0.72" stroke-width="2" stroke-dasharray="4 4"/>
+    <path d="M393 192 L414.5 192" stroke="url(#tealFlow)" stroke-width="2.2"/>
+    <path d="M407.5 186 L415 192 L407.5 198" stroke="url(#tealFlow)" stroke-width="2.3"/>
   </g>
 
-  <!-- 头部：Linkgate + 一句克制产品用途 -->
-  <text x="330" y="50" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'PingFang SC', sans-serif" font-size="17" font-weight="600" letter-spacing="0.2" fill="#20242B">Linkgate</text>
-  <text x="330" y="74" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'PingFang SC', sans-serif" font-size="12.5" font-weight="500" fill="#596372" letter-spacing="0.1">一个本机地址，主备两条线路。 · One local address. Primary and backup routes.</text>
+  <!-- 节点环 -->
+  <circle cx="267" cy="192" r="3.4" fill="#FFFFFF" stroke="#0F9D8F" stroke-width="1.8"/>
+  <circle cx="393" cy="192" r="3.4" fill="#FFFFFF" stroke="#0F9D8F" stroke-width="1.8"/>
 
-  <!-- 底部：中英文拖入指引 -->
-  <text x="330" y="322" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'PingFang SC', sans-serif" font-size="15" font-weight="600" fill="#20242B" letter-spacing="0.2">将 Linkgate 拖入 Applications</text>
-  <text x="330" y="344" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'PingFang SC', sans-serif" font-size="12.5" font-weight="500" fill="#596372" letter-spacing="0.1">Drag Linkgate into Applications</text>
+  <!-- 线路标签 -->
+  <g>
+    <circle cx="309" cy="144" r="2.8" fill="#10B981"/>
+    <text x="334" y="148" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif" font-size="12" font-weight="550" fill="#0F766E">线路 1</text>
+  </g>
+  <g>
+    <circle cx="309" cy="242" r="2.6" fill="#94A3B8"/>
+    <text x="334" y="246" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif" font-size="12" font-weight="500" fill="#64748B">线路 2</text>
+  </g>
+
+  <!-- 底部拖入指引 -->
+  <text x="330" y="340" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif" font-size="14.5" font-weight="600" fill="#1E293B" letter-spacing="0.2">拖入 Applications 完成安装</text>
+  <text x="330" y="362" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif" font-size="12" font-weight="450" fill="#64748B">Drag Linkgate into Applications</text>
 </svg>
