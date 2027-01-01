@@ -1004,7 +1004,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
 
 .toolbar > #reload { margin-right: 0; }
 .toolbar-prefs { display: flex; align-items: center; gap: 4px; flex: none; margin-left: 2px; margin-right: -6px; }
-.toolbar-prefs .lang-toggle { min-height: 30px; min-width: 32px; padding: 3px 7px; font-size: 12px; font-weight: 600; }
+.toolbar-prefs .lang-select { min-height: 30px; height: 30px; padding: 3px 25px 3px 8px; font-size: 12px; color: var(--muted); background-color: transparent; border-radius: var(--r-ctl); max-width: 132px; background-position: calc(100% - 13px) 52%, calc(100% - 9px) 52%; }
+.toolbar-prefs .lang-select:hover { background-color: var(--hover); color: var(--text); }
 .toolbar-prefs .theme-toggle { min-width: 30px; min-height: 30px; }
 .entry-choices { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 4px 22px; }
 .entry-choice { display: flex; flex-direction: column; align-items: center; max-width: 230px; }
@@ -1023,7 +1024,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   </aside>
   <main class="workspace">
     <nav class="topnav" id="topnav" aria-label="窄窗快捷导航"><button class="topnav-item" id="topnavOverview" type="button">概览</button><span id="topnavServices" style="display:contents"></span><button class="topnav-item" id="topnavSettings" type="button">设置</button></nav>
-    <div class="toolbar"><button class="icon quiet sidebar-toggle" id="expandSidebar" aria-label="展开服务导航" title="展开服务导航"></button><div class="breadcrumb"><span>Linkgate</span><span aria-hidden="true">/</span><span id="breadcrumb">概览</span></div><span class="spacer"></span><span id="reloadResult" class="result" role="status"></span><button class="quiet" id="openYaml" type="button" title="直接编辑整份配置文件（YAML）">编辑 YAML</button><button class="quiet" id="reload" type="button" title="应用磁盘上的 config.yaml 到运行中的服务（不是导入迁移文件，也不是刷新面板；改文本配置请用「编辑 YAML」）">从磁盘应用配置</button><div class="toolbar-prefs" id="toolbarPrefs" role="group" aria-label="语言与主题"><button type="button" class="quiet lang-toggle" id="langToggle" aria-label="切换中英文界面语言" title="切换中英文界面语言">EN</button><button type="button" class="icon quiet theme-toggle" id="themeToggle" aria-label="切换到深色主题" title="切换到深色主题"></button></div></div>
+    <div class="toolbar"><button class="icon quiet sidebar-toggle" id="expandSidebar" aria-label="展开服务导航" title="展开服务导航"></button><div class="breadcrumb"><span>Linkgate</span><span aria-hidden="true">/</span><span id="breadcrumb">概览</span></div><span class="spacer"></span><span id="reloadResult" class="result" role="status"></span><button class="quiet" id="openYaml" type="button" title="直接编辑整份配置文件（YAML）">编辑 YAML</button><button class="quiet" id="reload" type="button" title="应用磁盘上的 config.yaml 到运行中的服务（不是导入迁移文件，也不是刷新面板；改文本配置请用「编辑 YAML」）">从磁盘应用配置</button><div class="toolbar-prefs" id="toolbarPrefs" role="group" aria-label="语言与主题"><select class="lang-select" id="langSelect" aria-label="界面语言" title="界面语言"><option value="browser">跟随浏览器</option><option value="zh">简体中文</option><option value="en">English</option></select><button type="button" class="icon quiet theme-toggle" id="themeToggle" aria-label="切换到深色主题" title="切换到深色主题"></button></div></div>
     <div class="content">
       <div class="notice" id="notice" role="status" hidden></div>
       <div class="dashboard-summary" id="stagedOrderBar" hidden><span id="stagedOrderText">有未保存的服务顺序调整（仅本窗口预览）</span><button id="stagedOrderSave" class="primary small" type="button">保存服务顺序</button><button id="stagedOrderCancel" class="quiet small" type="button">放弃调整</button></div>
@@ -1092,7 +1093,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   const $ = id => document.getElementById(id);
   const eventText = { start: "启动", request: "请求", failover: "换线路", health: "健康", probe: "测试", config: "配置" };
   const icons = { network: "M3 4h7v6H3z M14 14h7v6h-7z M6.5 10v7H14 M10 7h7.5v7", server: "M4 3h16v7H4z M4 14h16v7H4z M7 6.5h.01 M7 17.5h.01", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13 M16 16l5 5", sidebar: "M3 4h18v16H3z M9 4v16", edit: "M15 4l5 5 M4 20l5-1L21 7l-5-5L4 14z", trash: "M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7", close: "M6 6l12 12 M18 6L6 18", up: "M6 14l6-6 6 6", down: "M6 10l6 6 6-6", copy: "M9 8h11v13H9z M15 8V3H4v13h5", settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z", dashboard: "M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z", plus: "M12 5v14 M5 12h14", maximize: "M6 12l6-6 6 6 M6 18l6-6 6 6", restore: "M6 6l6 6 6-6 M6 12l6 6 6-6", spin: "M21 12a9 9 0 1 1-3-6 M21 3v6h-6", pin: "M9 3h6 M10 3v6l-3 4h10l-3-4V3 M12 13v8", sun: "M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6l1.4 1.4 M17 17l1.4 1.4 M18.4 5.6L17 7 M7 17l-1.4 1.4 M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0", moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" };
-  const preferences = { read(k, fallback) { try { return JSON.parse(localStorage.getItem("linkgate." + k)) ?? fallback; } catch (_) { return fallback; } }, write(k,v) { try { localStorage.setItem("linkgate." + k, JSON.stringify(v)); } catch (_) {} } };
+  const preferences = { read(k, fallback) { try { return JSON.parse(localStorage.getItem("linkgate." + k)) ?? fallback; } catch (_) { return fallback; } }, write(k,v) { try { localStorage.setItem("linkgate." + k, JSON.stringify(v)); } catch (_) {} }, remove(k) { try { localStorage.removeItem("linkgate." + k); } catch (_) {} } };
   let panelSort = prefEnumLocal("sort", ["config", "recent", "volume"]), settingsView = false, settingsSection = "appearance";
   function prefEnumLocal(k, allowed) { try { const v = JSON.parse(localStorage.getItem("linkgate." + k)); return allowed.includes(v) ? v : allowed[0]; } catch (_) { return allowed[0]; } }
   let overviewLayout = prefEnumLocal("overviewLayout", ["list", "cards"]), orderAdjustMode = false;
@@ -2370,6 +2371,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "点击查看规则": "Click to view rules",
     "版本不匹配": "version mismatch",
     "界面语言": "Language",
+    "跟随浏览器": "Follow browser",
     "目标 URL（必填补录）": "Target URL (input required)",
     "目标 URL（必填，须含非根路径）": "Target URL (required, must include non-root path)",
     "目标 URL（手动填写优先）": "Target URL (typed input wins)",
@@ -2652,7 +2654,12 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (!bl) return "zh"; // environments without navigator.language (offline test shims) keep Chinese default
     return bl.toLowerCase().slice(0, 2) === "zh" ? "zh" : "en";
   }
-  let lang = resolveLang(preferences.read("lang", null));
+  function readLangPref() {
+    const saved = preferences.read("lang", null);
+    return saved === "zh" || saved === "en" ? saved : "browser";
+  }
+  let langPref = readLangPref();
+  let lang = resolveLang(langPref === "browser" ? null : langPref);
   function translateEn(s, depth) {
     const level = depth || 0;
     if (level > 8) return s; // safety guard against pathological self-nesting in custom templates
@@ -2957,13 +2964,10 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     return row;
   }
   function syncLangToggle() {
-    const btn = $("langToggle");
-    if (btn) {
-      btn.textContent = lang === "zh" ? "EN" : "中";
-      btn.title = "切换中英文界面语言";
-      btn.setAttribute("aria-label", "切换中英文界面语言");
+    for (const id of ["langSelect", "setting-lang"]) {
+      const sel = $(id);
+      if (sel && sel.value !== langPref) sel.value = langPref;
     }
-    const sel = $("setting-lang"); if (sel) sel.value = lang;
     if (document.documentElement) {
       try { document.documentElement.lang = lang === "zh" ? "zh-CN" : "en"; document.documentElement.setAttribute("data-lang", lang); } catch (_) {}
     }
@@ -2979,10 +2983,14 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     btn.setAttribute("aria-label", labelZh);
     btn.setAttribute("aria-pressed", String(dark));
   }
-  function setLang(next) {
-    if (next !== "zh" && next !== "en") return;
-    lang = next;
-    preferences.write("lang", lang);
+  function setLang(next, persist = true) {
+    if (next !== "browser" && next !== "zh" && next !== "en") return;
+    langPref = next;
+    if (persist) {
+      if (next === "browser") preferences.remove("lang");
+      else preferences.write("lang", next);
+    }
+    lang = resolveLang(next === "browser" ? null : next);
     refreshBoundElements();
     syncLangToggle();
     syncThemeButton();
@@ -3013,12 +3021,17 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     };
     if (document.body) walk(document.body);
     ["cfgtext", "conflictDiff", "qsPrevOrig", "qsPrevLocal", "qsPrevTarget", "qsPrevBackup"].forEach(id => { const el = $(id); if (el) noI18n(el); });
-    const langBtn = $("langToggle");
-    if (langBtn) langBtn.onclick = () => setLang(lang === "zh" ? "en" : "zh");
+    const langSel = $("langSelect");
+    if (langSel) langSel.onchange = () => setLang(langSel.value);
     const themeBtn = $("themeToggle");
     if (themeBtn) themeBtn.onclick = () => applyTheme(isDarkSurface() ? "light" : "dark");
     syncLangToggle();
     syncThemeButton();
+    try {
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener("languagechange", () => { if (langPref === "browser") setLang("browser", false); });
+      }
+    } catch (_) {}
     try {
       if (typeof matchMedia === "function") {
         const mql = matchMedia("(prefers-color-scheme: dark)");
@@ -3031,6 +3044,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   try {
     window.LinkgateI18n = {
       get lang() { return lang; },
+      get langPref() { return langPref; },
       setLang, t, resolveLang,
       stats: () => ({ tracked: trackedRefs.length, titleWrites: nativeTitleWrites, textWrites: nativeTextWrites, dictSize: Object.keys(I18N_ZH_EN).length, patternCount: I18N_COMPILED.length, protoless: Object.getPrototypeOf(I18N_ZH_EN) === null, frozen: Object.isFrozen(I18N_ZH_EN) })
     };
@@ -6248,8 +6262,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     acField.append(acLabel, swatches);
     const langField = make("div", "field"), langLabel = make("label", null, "界面语言"); langLabel.htmlFor = "setting-lang";
     const langSel = make("select"); langSel.id = "setting-lang"; langSel.setAttribute("aria-label", "界面语言");
-    [["zh", "中文"], ["en", "English"]].forEach(([v, text]) => { const o = make("option", null, text); o.value = v; langSel.append(o); });
-    langSel.value = lang; langSel.onchange = () => setLang(langSel.value);
+    [["browser", "跟随浏览器"], ["zh", "简体中文"], ["en", "English"]].forEach(([v, text]) => { const o = make("option", null, text); o.value = v; langSel.append(o); });
+    langSel.value = langPref; langSel.onchange = () => setLang(langSel.value);
     langField.append(langLabel, langSel);
     fields.append(themeField, langField, ovField, acField); sec.append(fields); container.append(sec);
   }
