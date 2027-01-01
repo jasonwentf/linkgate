@@ -614,6 +614,30 @@ await test("新词条中英文安全：英文界面下字段、提示、错误�
   assert.deepEqual(env.errors, []);
 });
 
+await test("近期线路字段收短标签与低价值静态 hint：无括号键名与常驻解释，改由 title 承载并中英可译", async () => {
+  const up = makeUp("main", { keep_client_host: true, tls_server_name: "sni.example.com", tls_ca_file: "/etc/ca.pem" });
+  const { env, $ } = await bootUpEditor(up, { prefs: { lang: "zh" } });
+  await openEdit(env, $, "main");
+  const labelOf = inp => ((inp.parentNode.tagName === "LABEL" ? inp.parentNode : inp.parentNode.querySelector("label"))?.textContent || "");
+  assert.equal(labelOf($("field-keep_client_host")), "保留客户端 Host", "keep_client_host label has no key suffix");
+  assert.equal(labelOf($("field-tls_server_name")), "证书服务器名", "tls_server_name label has no key suffix");
+  assert.equal(labelOf($("field-tls_ca_file")), "私有 CA 文件", "tls_ca_file label has no key suffix");
+  const allText = $("editorFields").textContent;
+  assert.ok(!allText.includes("开启后优先于上方 Host 覆盖") && !allText.includes("非 GET/HEAD 保存前需确认") && !allText.includes("别名连接填预期证书名") && !allText.includes("可选预设或直接填写自定义标签"), "low-value hints not rendered as persistent text");
+  assert.equal($("field-tls_server_name").title, "别名连接填预期证书名，清空即恢复默认");
+  assert.equal($("field-tls_ca_file").title, "仅本地 YAML 配置路径，此处只读");
+
+  $("langSelect").value = "en";
+  env.emit($("langSelect"), "change", {});
+  await env.settle(10);
+  assert.equal(labelOf($("field-keep_client_host")), "Keep client Host");
+  assert.equal(labelOf($("field-tls_server_name")), "TLS server name");
+  assert.equal(labelOf($("field-tls_ca_file")), "Private CA file");
+  assert.equal($("field-tls_server_name").title, "Expected cert name for alias connections; clear to reset");
+  assert.equal($("field-tls_ca_file").title, "Local YAML file path; read-only here");
+  assert.equal($("field-keep_client_host").title, "Overrides the Host override above when enabled");
+});
+
 const checkTlsBoxConfirm = async (env, $) => {
   const box = $("field-tls_insecure_skip_verify");
   setCheck(env, box, true);

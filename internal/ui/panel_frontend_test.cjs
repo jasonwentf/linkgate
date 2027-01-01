@@ -525,24 +525,49 @@ test("Backend without revision blocks whole-config PUT, keeps draft and shows up
   assert.ok(h.t.cfgDirty(), "draft kept");
 });
 
-test("Disk reload button explains effects in confirmation dialog and preserves unsaved YAML draft", async () => {
+test("Disk reload entry lives in Settings with clear label; dialog preserves unsaved YAML draft", async () => {
   const st = makeState(), srv = makeServer(st);
   const h = createHarness(srv.fn, {}, path.join(__dirname, "assets", "index.html"));
   await h.settle(50);
-  assert.equal(h.$("reload").textContent, "从磁盘应用配置");
-  h.$("openYaml").click();
+  assert.equal(h.$("reload"), null, "disk reload button removed from topbar");
+  h.$("settingsButton").onclick();
+  await h.settle(60);
+  const cfgNav = Array.from(h.document.querySelectorAll(".settings-nav-item")).find(b => b.dataset.section === "config");
+  assert.ok(cfgNav, "settings config & migration nav present");
+  cfgNav.click();
   await h.settle(30);
-  h.$("cfgtext").value += "# draft\n";
-  h.$("cfgtext").dispatchEvent({ type: "input" });
-  h.$("reload").onclick();
+  assert.equal(h.$("settingsReloadDisk").textContent, "重新加载 config.yaml");
+  assert.equal(h.$("settingsReloadDisk").title, "在外部编辑配置文件后，点此重新读取");
+  h.$("settingsReloadDisk").click();
   assert.ok(h.$("reloadDialog").open);
-  assert.ok(h.$("reloadDialogCopy").textContent.includes("草稿"));
-  assert.ok(h.$("reloadDialogCopy").textContent.includes("临时暂停"));
-  await h.$("reloadDialogAccept").onclick();
-  await h.settle(40);
-  assert.ok(srv.calls.some(([u, o]) => String(u).includes("/reload") && o.method === "POST"));
-  assert.ok(h.t.cfgDirty(), "YAML draft still dirty after disk reload");
-  assert.ok(h.$("cfgtext").value.endsWith("# draft\n"), "draft content untouched");
+  assert.equal(h.$("reloadDialogTitle").textContent, "重新加载 config.yaml？");
+  const cleanCopy = h.$("reloadDialogCopy").textContent;
+  assert.ok(cleanCopy.includes("用当前 config.yaml 更新运行中的服务。") && cleanCopy.includes("临时暂停") && cleanCopy.includes("重启"));
+  assert.ok(!cleanCopy.includes("不是导入迁移") && !cleanCopy.includes("草稿"), "clean dialog has neither migration teaching nor draft note: " + cleanCopy);
+  h.$("reloadDialogCancel").onclick();
+  assert.equal(h.$("reloadDialog").open, false, "cancel closes reload dialog");
+  assert.ok(!srv.calls.some(([u, o]) => String(u).includes("/reload") && o.method === "POST"), "cancel sends no POST /reload");
+
+  // Dirty YAML draft guard & retention when reload dialog is opened directly (openSettings blocks while cfgDirty).
+  const h2 = createHarness(makeServer(makeState()).fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h2.settle(50);
+  h2.$("openYaml").click();
+  await h2.settle(30);
+  h2.$("cfgtext").value += "# draft\n";
+  h2.$("cfgtext").dispatchEvent({ type: "input" });
+  h2.t.openReloadDialog();
+  assert.ok(h2.$("reloadDialog").open);
+  const dirtyCopy = h2.$("reloadDialogCopy").textContent;
+  assert.ok(dirtyCopy.includes("未保存的 YAML 草稿会保留") && dirtyCopy.includes("用当前 config.yaml 更新运行中的服务。"), "dirty-only draft note appended: " + dirtyCopy);
+  assert.ok(!dirtyCopy.includes("不是导入迁移"), "dirty dialog also free of migration teaching");
+  await h2.$("reloadDialogAccept").onclick();
+  await h2.settle(40);
+  assert.ok(h2.calls.some(([u, o]) => String(u).includes("/reload") && o.method === "POST"));
+  assert.ok(h2.t.cfgDirty(), "YAML draft still dirty after reload");
+  assert.ok(h2.$("cfgtext").value.endsWith("# draft\n"), "draft content untouched");
+  assert.equal(h2.$("reloadResult").textContent, "", "reloadResult not written as duplicate status on dirty reload either");
+  assert.ok(h2.$("notice").textContent.includes("已重新加载 config.yaml") && h2.$("notice").textContent.includes("草稿"), "dirty reload notice keeps draft warning: " + h2.$("notice").textContent);
+  assert.ok(h2.$("cfgstate").textContent.includes("已重新加载 config.yaml") && h2.$("cfgstate").textContent.includes("核对差异"), "cfgstate keeps reload result + draft diff warning: " + h2.$("cfgstate").textContent);
 });
 
 
@@ -1411,6 +1436,20 @@ test("Quick-create feedback: single visible copy surface, clean before/after req
   assert.equal(h.$("notice").hidden, true, "clicking copy does not re-surface top banner");
   assert.equal(h.$("copyToast").hidden, true, "button with inline short feedback does not pop a second floating toast");
   assert.equal(h.$("qsOnboardingStatus").textContent, "此入口已收到 2 次请求", "status text unchanged by copy");
+});
+
+test("Sidebar brand keeps mark and name without slogan or dead brand-sub style/dictionary entry", async () => {
+  const st = makeState(), srv = makeServer(st);
+  const h = createHarness(srv.fn, {}, path.join(__dirname, "assets", "index.html"));
+  await h.settle(30);
+  const brand = h.document.querySelector(".brand");
+  assert.ok(brand, "brand container kept");
+  assert.ok(h.$("brandMark"), "brand icon mark kept");
+  assert.equal(brand.querySelector(".brand-name")?.textContent, "Linkgate", "brand name kept");
+  assert.equal(brand.querySelector(".brand-sub"), null, "slogan element removed");
+  assert.equal(brand.textContent, "Linkgate", "brand text has only Linkgate");
+  const html = fs.readFileSync(path.join(__dirname, "assets", "index.html"), "utf8");
+  assert.ok(!html.includes(".brand-sub") && !html.includes("本地入口，多条线路") && !html.includes("One local entry, multiple routes."), "no unused CSS or zh/en slogan strings");
 });
 
 (async () => {
