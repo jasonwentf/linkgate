@@ -62,7 +62,7 @@ func TestDarwinTerminalExpiresAfterLiveOwnerOnlyChanges(t *testing.T) {
 			if change == "removed" {
 				f.loaded = false
 				f.tray.activeGeneration = "previous authenticated generation"
-				if started, err := f.ensure(); started || err == nil || !strings.Contains(err.Error(), "未启动") || len(f.calls) != 0 || f.state.terminal != nil {
+				if started, err := f.ensure(); started || err == nil || err.Error() != darwinRegisteredNotStarted || len(f.calls) != 0 || f.state.terminal != nil {
 					t.Fatalf("removed foreign job must not authorize silent start: %v %v", started, err)
 				}
 			} else {

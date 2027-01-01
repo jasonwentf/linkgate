@@ -32,6 +32,8 @@ func trayServiceStatus(value string) string {
 
 const darwinColdPortHelpEN = "If you saved a new management port but haven’t restarted, check the port in the old panel URL, then open the menu bar app with -admin 127.0.0.1:<old-port> (use [::1] for IPv6). Linkgate won’t scan ports or save credentials."
 
+const darwinRegisteredNotStarted = "后台未运行。请从「应用程序」重新打开 Linkgate 并确认启动。"
+
 func trayConnectionReason(err error) string {
 	if !trayEnglish.Load() {
 		return shortErr(err)
@@ -148,10 +150,10 @@ var trayFixedDiagnostics = map[string]string{
 	"配置不存在，未启动服务":                                  "Configuration file not found; the service was not started",
 	"无法识别安装状态，未修改服务":                               "Installation state could not be determined; service unchanged",
 	"安装或卸载操作正在进行，暂不恢复内核":                           "Installation or uninstallation is in progress; the service was not restored",
-	"启动失败：本安装的后台服务注册已移除，请在托盘菜单选择“恢复后台服务”；不会自动重装":                                "Couldn’t start: Registration for this installation was removed. Choose Restore Background Service from the menu. Linkgate won’t reinstall it automatically.",
-	"管理端口已占用或无法确认空闲，未启动服务":                                                      "The management port is in use or cannot be confirmed free; the service was not started",
-	"启动失败：内核运行中但管理接口不可用，不会停止或重装服务":                                              "Couldn’t connect: The background service is running but its management interface is unavailable. Linkgate won’t stop or reinstall it.",
-	"已有后台登记但未加载；旧端口可能仍有手工启动的内核，未自动启动。请先确认旧面板或用 -admin 指定旧端口；确认无旧实例后再按原安装方式显式启动": "The service is registered but not loaded. A manually started service might still be using the old port. Check the old panel or pass the old port with -admin. Once you know no old instance is running, start it using the original installation method.",
+	"启动失败：本安装的后台服务注册已移除，请在托盘菜单选择“恢复后台服务”；不会自动重装": "Couldn’t start: Registration for this installation was removed. Choose Restore Background Service from the menu. Linkgate won’t reinstall it automatically.",
+	"管理端口已占用或无法确认空闲，未启动服务":                       "The management port is in use or cannot be confirmed free; the service was not started",
+	"启动失败：内核运行中但管理接口不可用，不会停止或重装服务":               "Couldn’t connect: The background service is running but its management interface is unavailable. Linkgate won’t stop or reinstall it.",
+	darwinRegisteredNotStarted:                       "Service isn’t running. Reopen Linkgate from Applications and confirm.",
 	"内核已被显式卸载，停止恢复":                                  "The background service was explicitly uninstalled; recovery stopped",
 	"请查看配置目录中的 kernel.log":                           "Check kernel.log in the configuration directory",
 	"正在核验并恢复后台服务…":                                   "Verifying and restoring the background service…",
