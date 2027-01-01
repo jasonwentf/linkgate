@@ -353,7 +353,11 @@ func noDarwinResumeKernel(procs []unix.KinfoProc, uid uint32, self int, kernel o
 
 func darwinResumePortsFree(addresses []string) bool {
 	for i, addr := range addresses {
-		if darwinPortUnavailableFor(addr, i > 0, darwinExclusiveBind) {
+		probe := darwinExclusiveBind
+		if darwinLiteralLoopback(addr) {
+			probe = darwinResumeBind
+		}
+		if darwinPortUnavailableFor(addr, i > 0, probe) {
 			return false
 		}
 	}
