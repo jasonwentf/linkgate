@@ -1731,6 +1731,16 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "如 2s；留空继承": "e.g. 2s; blank inherits",
     "响应头超时": "Response header timeout",
     "如 900s；留空继承": "e.g. 900s; blank inherits",
+    "路径模式": "Path mode",
+    "默认（原有前缀）": "Default (legacy prefix)",
+    "原有前缀（legacy）": "Legacy prefix (legacy)",
+    "分段裁剪（segments）": "Segment-aware strip (segments)",
+    "path_mode 决定前缀裁剪规则；默认与 legacy 相同。已有模式保持原值，不强制切换。": "path_mode sets prefix stripping; default equals legacy. The existing mode is kept unless you change it.",
+    "每主机最大空闲连接数": "Max idle conns per host",
+    "禁用响应压缩": "Disable response compression",
+    "留空或填 0s 继承全局": "Blank or 0s inherits global",
+    "0 或留空继承全局": "0 or blank inherits global",
+    "请填写非负整数，0 表示继承": "Enter a non-negative whole number; 0 inherits",
     "通道类型": "Channel type",
     "直连 · direct": "Direct · direct",
     "支持 HTTP / HTTPS，可包含路径前缀": "Supports HTTP / HTTPS and path prefixes",
@@ -1763,6 +1773,32 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "已跳过验证：连接仍加密，但不核实服务器身份，凭据和正文可能被冒充者读取。仅供临时诊断，排查完请取消勾选。": "Verification skipped: connection stays encrypted, but server identity is not verified and credentials/bodies could be read by impostors. For temporary diagnosis only; uncheck after troubleshooting.",
     "当前 URL 为 HTTP，此项不起作用。": "Current URL is HTTP, so this has no effect.",
     "默认验证证书。私有 CA 请在 YAML 中配置 tls_ca_file，别名连接配置 tls_server_name，而不是关闭验证。": "Certificates are verified by default. For private CAs configure tls_ca_file in YAML and tls_server_name for alias connections instead of disabling verification.",
+    "通道类型不能含控制字符": "Channel tag cannot contain control characters",
+    "不能含空白或控制字符": "Cannot contain spaces or control characters",
+    "请求方法只能包含字母、数字或标准符号（如 GET、HEAD）": "Method can only contain letters, digits or standard symbols (e.g. GET, HEAD)",
+    "状态码必须为 0（继承）或 100–599 的整数": "Status code must be 0 (inherit) or an integer from 100–599",
+    "可选预设或直接填写自定义标签": "Pick a preset or type a custom tag",
+    "保留客户端 Host（keep_client_host）": "Keep client Host (keep_client_host)",
+    "开启后优先于上方 Host 覆盖": "Overrides the Host override above when enabled",
+    "探针类型": "Probe type",
+    "探针超时": "Probe timeout",
+    "0s / 留空 = 继承": "0s / blank = inherit",
+    "探针路径": "Probe path",
+    "探针方法": "Probe method",
+    "如 GET；留空继承": "e.g. GET; blank inherits",
+    "非 GET/HEAD 保存前需确认": "Non-GET/HEAD requires confirmation on save",
+    "探针期望状态码": "Probe expected status",
+    "0 / 留空 = 继承默认": "0 / blank = inherit default",
+    "证书服务器名（tls_server_name）": "TLS server name (tls_server_name)",
+    "别名连接填预期证书名，清空即恢复默认": "Expected cert name for alias connections; clear to reset",
+    "私有 CA 文件（tls_ca_file）": "Private CA file (tls_ca_file)",
+    "未配置（仅本地 YAML 可设）": "Not set (local YAML only)",
+    "仅本地 YAML 配置路径，此处只读": "Local YAML file path; read-only here",
+    "确认使用非 GET/HEAD 探针方法？": "Use a non-GET/HEAD probe method?",
+    "非 GET/HEAD 方法可能对探测路径对应的接口产生写入或状态变更等副作用。保存仅更新探针配置，不会立即发起真实探测。": "Non-GET/HEAD methods can cause write or state-changing side effects on the probed endpoint. Saving only updates probe config and does not run a probe immediately.",
+    "了解风险，继续保存": "I understand the risk, continue saving",
+    "确认继承探针方法的全局设置？": "Confirm probe method inherited from global settings?",
+    "当前无法可靠确认全局探针方法，继承后可能使用非 GET/HEAD 方法并产生副作用。保存仅更新配置，不会立即发起真实探测。": "Global probe method cannot be reliably confirmed right now and may resolve to a non-GET/HEAD method with side effects. Saving only updates config and does not run a probe immediately.",
     "此线路由配置禁用，临时恢复无效。请勾选「启用线路」并点「保存」写入配置后才会启用。": "Disabled in config; temporary resume has no effect. Check \"Route enabled\" and click \"Save\" to write it to config.",
     "表单里的修改尚未保存，放弃后无法恢复。": "Changes in this form are unsaved and cannot be recovered once discarded.",
     "当前后台未返回配置版本标识，无法保证不覆盖他人修改，本次未保存（表单草稿已保留）。": "The backend did not return a config version tag, so overwriting others' changes cannot be prevented. Not saved (form draft kept).",
@@ -5727,12 +5763,16 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   $("quickServiceForm").addEventListener("submit", e => { e.preventDefault(); submitQuickService(); });
 
   // ---------- Structured editors ----------
+  const SVC_TO_DURATION_LABELS = { connect_timeout: "建连超时", tls_handshake_timeout: "TLS 握手超时", response_header_timeout: "响应头超时", stream_idle_timeout: "流式空闲超时", upload_idle_timeout: "上传空闲超时", idle_conn_timeout: "空闲连接超时", reconnect_after_idle: "空闲后重连等待", keep_alive: "TCP Keep-Alive 间隔", response_header_warn_after: "响应头慢告警时间" };
+  const SVC_TO_DURATION_KEYS = Object.keys(SVC_TO_DURATION_LABELS);
+  const SVC_TO_KEYS = [...SVC_TO_DURATION_KEYS, "max_idle_conns_per_host", "disable_compression"];
   function field(container, id, label, value = "", options = {}) {
     const wrap = make("div", "field" + (options.wide ? " wide" : "")), lab = make("label", null, label); lab.htmlFor = "field-" + id;
     const input = make(options.multiline ? "textarea" : options.select ? "select" : "input"); input.id = lab.htmlFor;
     if (options.select) { options.select.forEach(([v, text]) => { const o = make("option", null, text); o.value = v; input.append(o); }); }
     else { if (!options.multiline) input.type = options.type || "text"; input.autocomplete = "off"; if (options.placeholder) input.placeholder = options.placeholder; }
     input.value = value ?? ""; input.readOnly = !!options.readonly; input.disabled = !!options.disabled;
+    if (options.readonly) input.setAttribute("readonly", "");
     const hint = make("span", "field-hint", options.hint), error = make("span", "field-error"); error.id = "error-" + id; error.hidden = true; input.setAttribute("aria-describedby", error.id);
     if (options.hint) { hint.id = "hint-" + id; input.setAttribute("aria-describedby", hint.id + " " + error.id); }
     wrap.append(lab, input); if (options.hint) wrap.append(hint); wrap.append(error); container.append(wrap);
@@ -5745,6 +5785,20 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     editor.headers[id] = { rows, error };
   }
   function advanced(container) { const d = make("details", "form-advanced"), fields = make("div", "fields"); d.append(make("summary", null, "高级设置"), fields); container.append(d); return fields; }
+  // Target identity for single-use TLS skip-verify authorization: URL, effective Host inputs, SNI and enablement.
+  function routeRiskKey(v) { return JSON.stringify([String(v.url || "").trim(), String(v.host || "").trim(), v.keep_client_host === true, String(v.tls_server_name || "").trim(), v.enabled === true]); }
+  // Mirror Go effectiveProbeType / effectiveProbe: line probe.type > global health.probe.type > http;
+  // method only applies to http probes: line probe.method > global health.probe.method > legacy health.probe_method > GET.
+  // If global baseline is not from the same verified initial revision, only line-explicit values are certain.
+  function effectiveRouteMethodInfo(out, gp, reliable) {
+    const lt = String(out.probe_type || "").trim(), lm = String(out.probe_method || "").trim();
+    if (lt === "tcp_connect") return { known: true, highRisk: false };
+    const typeKnown = !!lt || reliable, effType = lt || (gp && gp.type) || "http";
+    if (typeKnown && effType === "tcp_connect") return { known: true, highRisk: false };
+    const methodKnown = !!lm || reliable, effMethod = lm || (gp && (gp.method || gp.legacyMethod)) || "GET";
+    const mu = effMethod.toUpperCase();
+    return { known: typeKnown && methodKnown, highRisk: mu !== "GET" && mu !== "HEAD" };
+  }
   function readValues(validate) {
     let valid = true; const out = {}, fail = (id, message) => { valid = false; const f = editor.fields[id]; f.error.textContent = message; f.error.hidden = false; f.input.setAttribute("aria-invalid", "true"); };
     Object.entries(editor.fields).forEach(([id, f]) => { out[id] = f.input.value.trim(); if (validate) { f.error.hidden = true; f.input.removeAttribute("aria-invalid"); } });
@@ -5753,13 +5807,18 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       if (editor.type === "service") {
         const match = /^(?:\[[^\]]+\]|[^:\s]*):(\d+)$/.exec(out.listen);
         if (!match || +match[1] < 1 || +match[1] > 65535) fail("listen", "格式应为 host:port，端口必须为 1–65535");
+        if (out.max_idle_conns_per_host && (!/^\d+$/.test(out.max_idle_conns_per_host) || !Number.isSafeInteger(Number(out.max_idle_conns_per_host)))) fail("max_idle_conns_per_host", "请填写非负整数，0 表示继承");
       } else {
         try { const u = new URL(out.url); if (!["http:","https:"].includes(u.protocol) || !u.hostname || (u.port && (+u.port < 1 || +u.port > 65535))) throw new Error(); } catch (_) { fail("url", "请填写有效的 HTTP 或 HTTPS URL（端口 1–65535）"); }
         if (!/^-?\d+$/.test(out.priority) || !Number.isSafeInteger(Number(out.priority))) fail("priority", "优先级必须是整数，数字越小越优先");
         if (out.max_body_bytes && (!/^\d+$/.test(out.max_body_bytes) || !Number.isSafeInteger(Number(out.max_body_bytes)))) fail("max_body_bytes", "请填写非负整数（字节），0 表示不限制");
         if (!editor.statusesOff?.checked && out.failure_statuses && out.failure_statuses.split(/[,，\s]+/).filter(Boolean).some(v => !/^\d+$/.test(v) || +v < 100 || +v > 599)) fail("failure_statuses", "状态码必须为 100–599，用逗号分隔");
+        if (out.kind && /[\x00-\x1f\x7f]/.test(out.kind)) fail("kind", "通道类型不能含控制字符");
+        if (out.tls_server_name && /[\s\x00-\x1f\x7f]/.test(out.tls_server_name)) fail("tls_server_name", "不能含空白或控制字符");
+        if (out.probe_method && !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(out.probe_method)) fail("probe_method", "请求方法只能包含字母、数字或标准符号（如 GET、HEAD）");
+        if (out.probe_expect_status !== "" && (!/^\d+$/.test(out.probe_expect_status) || (Number(out.probe_expect_status) !== 0 && (Number(out.probe_expect_status) < 100 || Number(out.probe_expect_status) > 599)))) fail("probe_expect_status", "状态码必须为 0（继承）或 100–599 的整数");
       }
-      ["connect_timeout", "response_header_timeout"].forEach(id => { if (out[id] && !/^(?:0|(?:\d+(?:\.\d*)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h)(?:(?:\d+(?:\.\d*)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h))*)$/.test(out[id])) fail(id, "使用非负时长，如 2s、90s、1m30s"); });
+      (editor.type === "service" ? SVC_TO_DURATION_KEYS : ["connect_timeout", "response_header_timeout", "probe_timeout"]).forEach(id => { if (out[id] && !/^(?:0|(?:\d+(?:\.\d*)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h)(?:(?:\d+(?:\.\d*)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h))*)$/.test(out[id])) fail(id, "使用非负时长，如 2s、90s、1m30s"); });
     }
     Object.entries(editor.headers).forEach(([id,h]) => {
       const values = Object.create(null), names = new Set(); if (validate) h.error.hidden = true;
@@ -5771,7 +5830,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     });
     // New routes only send the TLS flag when it is switched on; edits send it when changed.
     if (editor.type === "route" && editor.insecureBox) out.tls_insecure_skip_verify = editor.insecureBox.checked ? true : editor.name ? false : null;
-    if (editor.type === "route") { out.priority = Number(out.priority); out.enabled = $("field-enabled").checked; out.max_body_bytes = Number(out.max_body_bytes || 0); out.failure_statuses = editor.statusesOff?.checked ? [] : out.failure_statuses ? out.failure_statuses.split(/[,，\s]+/).filter(Boolean).map(Number) : null; out.probe_suppress_on_recent_success = out.probe_suppress_on_recent_success === "" ? null : out.probe_suppress_on_recent_success === "true"; }
+    if (editor.type === "route") { out.priority = Number(out.priority); out.enabled = $("field-enabled").checked; out.max_body_bytes = Number(out.max_body_bytes || 0); out.failure_statuses = editor.statusesOff?.checked ? [] : out.failure_statuses ? out.failure_statuses.split(/[,，\s]+/).filter(Boolean).map(Number) : null; out.probe_suppress_on_recent_success = out.probe_suppress_on_recent_success === "" ? null : out.probe_suppress_on_recent_success === "true"; out.keep_client_host = editor.keepHostBox ? editor.keepHostBox.checked : false; out.probe_timeout = out.probe_timeout || "0s"; out.probe_expect_status = out.probe_expect_status === "" ? 0 : Number(out.probe_expect_status); }
     out.connect_timeout = out.connect_timeout || "0s"; out.response_header_timeout = out.response_header_timeout || "0s";
     return { out, valid };
   }
@@ -5784,50 +5843,72 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     $("editorSubtitle").textContent = type === "service" ? (group ? "修改这个服务的监听地址和备注。" : legacyCreate ? "只创建本地入口：先建好本地端口，稍后在服务页逐条添加线路。" : "一个本地入口，连接多条后端线路。") : "为「" + group + "」添加或调整后端入口。";
     $("editorFields").replaceChildren(make("p", "muted", "正在读取配置…")); $("editorError").hidden = true; $("editorSave").disabled = true; $("editor").showModal();
     try {
-      let original = {}, config = null;
+      let original = {}, config = null, globalProbe = null, globalProbeReliable = false;
       // Always read /config for service creation too so the POST carries the current revision (If-Match).
       config = await readConfig();
       configSnapshot.groups = config.groups || configSnapshot.groups || [];
+      if (type === "route") {
+        // Read global probe inheritance once for this draft; keep only the three method/type fields in memory.
+        try {
+          const gs = await api("/settings");
+          const sRev = gs && typeof gs.revision === "string" ? gs.revision : "", hp = gs?.settings?.health?.probe || {}, hh = gs?.settings?.health || {};
+          globalProbe = { type: String(hp.type || ""), method: String(hp.method || ""), legacyMethod: String(hh.probe_method || "") };
+          globalProbeReliable = !!(config.revision && sRev && sRev === config.revision);
+        } catch (_) { globalProbe = null; globalProbeReliable = false; }
+      }
       if (group) { const g = (config.groups || []).find(g => g.name === group); if (!g) throw new Error("服务已不存在，请刷新后重试"); original = type === "service" ? g : name ? (g.upstreams || []).find(u => u.name === name) : {}; if (!original) throw new Error("线路已不存在，请刷新后重试"); }
       if (!$("editor").open || editor !== opening) return;
-      editor.original = original; editor.revision = config.revision || null; const root = $("editorFields"); root.replaceChildren(); const basic = make("div", "fields"); root.append(basic);
+      editor.original = original; editor.revision = config.revision || null; editor.globalProbe = globalProbe; editor.globalProbeReliable = globalProbeReliable; const root = $("editorFields"); root.replaceChildren(); const basic = make("div", "fields"); root.append(basic);
       field(basic, "name", "名称", original.name || "", { readonly: !!(type === "service" ? group : name), hint: (type === "service" ? group : name) ? "名称用于标识，创建后不可修改" : "简短且易辨认的名称" });
       if (type === "service") {
         field(basic, "protocol", "协议", "http", { select: [["http", "HTTP"]], disabled: true, hint: "暂只支持 HTTP" });
         field(basic, "listen", "本地监听地址", group ? (original.listen || "127.0.0.1:") : (legacyCreate ? `127.0.0.1:${suggestListenPort(outNameSeed(), usedListenPorts()) || 18801}` : (original.listen || "127.0.0.1:")), { wide: true, placeholder: "127.0.0.1:8765", hint: "默认本机回环地址；改为 0.0.0.0 或 :端口 允许外部连接，其他设备可能访问此服务" });
         field(basic, "comment", "备注", original.comment, { wide: true, multiline: true, placeholder: "这个服务用来做什么" });
-        const pathNote = make("p", "field-hint", original.path_mode === "segments"
-          ? "路径按完整段裁剪前缀，保留编码字符，不会自动删改重复路径。"
-          : "兼容提示：此服务按原有普通前缀规则裁路径，修改前缀或上游路径后请核对转发结果。");
-        pathNote.className = "field-hint wide"; pathNote.style.gridColumn = "1 / -1"; basic.append(pathNote);
+        const pmInp = field(basic, "path_mode", "路径模式", typeof original.path_mode === "string" ? original.path_mode : "", { select: [["", "默认（原有前缀）"], ["legacy", "原有前缀（legacy）"], ["segments", "分段裁剪（segments）"]] });
+        pmInp.title = "path_mode 决定前缀裁剪规则；默认与 legacy 相同。已有模式保持原值，不强制切换。";
         const adv = advanced(root); field(adv, "strip_prefix", "去掉路径前缀", original.strip_prefix, { wide: true, placeholder: "留空则不改路径" }); headerEditor(adv, "add_headers", "服务附加请求头", original.add_headers);
-        field(adv, "connect_timeout", "建连超时", original.timeout_overrides?.connect_timeout || "", { placeholder: "继承全局设置", hint: "如 2s；留空继承" });
-        field(adv, "response_header_timeout", "响应头超时", original.timeout_overrides?.response_header_timeout || "", { placeholder: "继承全局设置", hint: "如 900s；留空继承" });
+        const tov = original.timeout_overrides || {};
+        SVC_TO_DURATION_KEYS.forEach(id => { const inp = field(adv, id, SVC_TO_DURATION_LABELS[id], tov[id] || "", { placeholder: "继承全局设置" }); inp.title = "留空或填 0s 继承全局"; });
+        const maxIdleInp = field(adv, "max_idle_conns_per_host", "每主机最大空闲连接数", tov.max_idle_conns_per_host != null ? String(tov.max_idle_conns_per_host) : "", { placeholder: "0" });
+        maxIdleInp.title = "0 或留空继承全局";
+        field(adv, "disable_compression", "禁用响应压缩", tov.disable_compression == null ? "" : String(tov.disable_compression), { select: [["", "继承全局设置"], ["true", "开启"], ["false", "关闭"]] });
       } else {
-        field(basic, "kind", "通道类型", original.kind || "direct", { select: [["zt", "ZeroTier · zt"],["ts", "Tailscale · ts"],["cf", "Cloudflare · cf"],["frp", "FRP · frp"],["direct", "直连 · direct"], ...(!original.kind && name ? [["", "未标注"]] : original.kind && !["zt","ts","cf","frp","direct"].includes(original.kind) ? [[original.kind, original.kind]] : [])] });
-        if (name && !original.kind) editor.fields.kind.input.value = "";
+        field(basic, "kind", "通道类型", original.kind || (name ? "" : "direct"), { placeholder: "direct", hint: "可选预设或直接填写自定义标签" });
+        const kindList = make("datalist"); kindList.id = "field-kind-options";
+        [["zt", "ZeroTier"], ["ts", "Tailscale"], ["cf", "Cloudflare"], ["frp", "FRP"], ["direct", "Direct"]].forEach(([v, text]) => { const o = make("option"); o.value = v; o.setAttribute("label", text); kindList.append(o); });
+        editor.fields.kind.input.setAttribute("list", kindList.id); editor.fields.kind.input.parentNode.append(kindList);
         field(basic, "url", "URL", original.url, { wide: true, placeholder: "https://backend.example.com", hint: "支持 HTTP / HTTPS，可包含路径前缀" });
         field(basic, "priority", "优先级", original.priority ?? ((currentGroup()?.upstreams || []).length+1)*10, { hint: "整数，数字越小越优先", placeholder: "10" });
         const enabled = make("label", "switch-row"), switchText = make("div"), sw = make("input", "switch"); sw.type = "checkbox"; sw.id = "field-enabled"; sw.setAttribute("role", "switch"); sw.setAttribute("aria-label", "启用线路"); sw.checked = original.enabled !== false;
         switchText.append(make("span", null, "启用线路"), make("p", null, "保存到配置，重启后仍生效")); enabled.append(switchText, sw); basic.append(enabled);
         field(basic, "comment", "备注", original.comment, { wide: true, multiline: true }); const adv = advanced(root);
-        field(adv, "host", "Host 覆盖", original.host, { wide: true, placeholder: "留空使用 URL 主机名" }); headerEditor(adv, "headers", "线路附加请求头", original.headers);
+        field(adv, "host", "Host 覆盖", original.host, { wide: true, placeholder: "留空使用 URL 主机名" });
+        const kh = make("div", "field wide"), khLabel = make("label", "filter"), khBox = make("input"), khHint = make("span", "field-hint"); khBox.type = "checkbox"; khBox.id = "field-keep_client_host"; khBox.checked = original.keep_client_host === true; khHint.id = "hint-keep_client_host"; khBox.setAttribute("aria-describedby", khHint.id);
+        khLabel.append(khBox, "保留客户端 Host（keep_client_host）"); khHint.textContent = "开启后优先于上方 Host 覆盖"; kh.append(khLabel, khHint); adv.append(kh); editor.keepHostBox = khBox;
+        headerEditor(adv, "headers", "线路附加请求头", original.headers);
         field(adv, "max_body_bytes", "请求体上限（字节）", original.max_body_bytes || "", { placeholder: "0", hint: "0 / 留空不限制" });
         // 三态：缺失 = 跟随通道默认（null，提交时不输出或用 null 恢复继承）；[] = 显式关闭；列表 = 整表替换。
         const statuses = field(adv, "failure_statuses", "故障状态码", (original.failure_statuses || []).join(", "), { placeholder: "留空 = 跟随通道默认", hint: " " }), statusesHint = $("hint-failure_statuses");
         const off = make("label", "filter"), offBox = make("input"); offBox.type = "checkbox"; offBox.id = "field-failure_statuses_off"; offBox.checked = Array.isArray(original.failure_statuses) && !original.failure_statuses.length; off.append(offBox, "显式关闭（不计任何状态码）"); statusesHint.before(off); editor.statusesOff = offBox;
         const syncStatuses = () => { const cf = editor.fields.kind.input.value === "cf"; statuses.disabled = offBox.checked; statuses.placeholder = offBox.checked ? "已关闭" : "留空 = 跟随通道默认"; statusesHint.textContent = offBox.checked ? (cf ? "已关闭，CF 默认的 524 也不再计为故障" : "已关闭，任何状态码都不计为故障") : "仅填写确定由此线路产生的状态码；留空跟随通道默认（" + (cf ? "CF 线路计 524" : "此通道不计状态码") + "）"; };
-        offBox.addEventListener("change", syncStatuses); editor.fields.kind.input.addEventListener("change", syncStatuses); syncStatuses();
-        const suppress = original.probe?.suppress_on_recent_success;
-        field(adv, "probe_suppress_on_recent_success", "流量繁忙时跳过周期探针", suppress == null ? "" : String(suppress), { select: [["", "跟随全局设置"], ["true", "开启"], ["false", "关闭"]], wide: true, hint: "仅合格的完整成功请求可抑制；每条线路最多每 5 分钟仍会实测一次。" });
+        offBox.addEventListener("change", syncStatuses); editor.fields.kind.input.addEventListener("change", syncStatuses); editor.fields.kind.input.addEventListener("input", syncStatuses); syncStatuses();
+        const bp = original.probe && typeof original.probe === "object" ? original.probe : {}, suppress = bp.suppress_on_recent_success;
+        field(adv, "probe_type", "探针类型", bp.type || "", { select: [["", "跟随全局设置"], ["http", "HTTP"], ["tcp_connect", "TCP 连接（tcp_connect）"]] });
+        field(adv, "probe_timeout", "探针超时", bp.timeout || "", { placeholder: "0s / 留空 = 继承" });
+        field(adv, "probe_path", "探针路径", bp.path || "", { placeholder: "如 /health；留空继承" });
+        field(adv, "probe_method", "探针方法", bp.method || "", { placeholder: "如 GET；留空继承", hint: "非 GET/HEAD 保存前需确认" });
+        field(adv, "probe_expect_status", "探针期望状态码", bp.expect_status ? String(bp.expect_status) : "", { placeholder: "0 / 留空 = 继承默认" });
+        field(adv, "probe_suppress_on_recent_success", "流量繁忙时跳过周期探针", suppress == null ? "" : String(suppress), { select: [["", "跟随全局设置"], ["true", "开启"], ["false", "关闭"]] });
         field(adv, "health_path", "健康检查路径", original.health_path, { wide: true, placeholder: "如 /health；留空继承", hint: "若 YAML 中设置了 probe.path，它优先于此项" });
         field(adv, "connect_timeout", "建连超时", original.connect_timeout, { placeholder: "如 2s；留空继承" });
         field(adv, "response_header_timeout", "响应头超时", original.response_header_timeout, { placeholder: "如 900s；留空继承" });
+        field(adv, "tls_server_name", "证书服务器名（tls_server_name）", original.tls_server_name || "", { wide: true, placeholder: "留空使用 URL 主机名", hint: "别名连接填预期证书名，清空即恢复默认" });
+        field(adv, "tls_ca_file", "私有 CA 文件（tls_ca_file）", original.tls_ca_file || "", { wide: true, readonly: true, placeholder: "未配置（仅本地 YAML 可设）", hint: "仅本地 YAML 配置路径，此处只读" });
         // Identity verification: turning it off always goes through the risk dialog first.
         const tls = make("div", "field wide"), tlsLabel = make("label", "filter"), tlsBox = make("input"), tlsHint = make("span", "field-hint"); tlsBox.type = "checkbox"; tlsBox.id = "field-tls_insecure_skip_verify"; tlsHint.id = "hint-tls_insecure_skip_verify"; tlsBox.setAttribute("aria-describedby", tlsHint.id);
         tlsBox.checked = original.tls_insecure_skip_verify === true; tlsLabel.append(tlsBox, "跳过服务器证书验证（tls_insecure_skip_verify）"); tls.append(make("label", null, "证书验证"), tlsLabel, tlsHint); adv.append(tls); editor.insecureBox = tlsBox;
         const syncTLS = () => { const https = /^https:/i.test(editor.fields.url.input.value.trim()); tlsHint.className = "field-hint" + (tlsBox.checked ? " risk" : ""); tlsHint.textContent = tlsBox.checked ? "已跳过验证：连接仍加密，但不核实服务器身份，凭据和正文可能被冒充者读取。仅供临时诊断，排查完请取消勾选。" + (https ? "" : "当前 URL 为 HTTP，此项不起作用。") : "默认验证证书。私有 CA 请在 YAML 中配置 tls_ca_file，别名连接配置 tls_server_name，而不是关闭验证。"; };
-        tlsBox.addEventListener("click", e => { if (!tlsBox.checked) { syncTLS(); return; } e.preventDefault(); confirmRisk(() => { tlsBox.checked = true; editor.riskConfirmedThisSession = true; syncTLS(); }); });
+        tlsBox.addEventListener("click", e => { if (!tlsBox.checked) { editor.riskAuthKey = null; syncTLS(); return; } e.preventDefault(); confirmRisk(() => { if (editor !== opening) return; tlsBox.checked = true; editor.riskAuthKey = routeRiskKey(readValues(false).out); syncTLS(); }); });
         editor.fields.url.input.addEventListener("input", syncTLS); syncTLS();
       }
       editor.initial = readValues(false).out; editor.busy = false; $("editorSave").disabled = false;
@@ -5858,21 +5939,78 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   async function submitEditorForm(authState) {
     if (!editor?.initial || editor.busy || mutationBusy) return;
     const tlsOnceAuthorized = !!(authState && authState.tlsAuthorized === true);
+    const methodOnceAuthorized = !!(authState && authState.methodAuthorized === true);
     const {out, valid} = readValues(true); $("editorError").hidden = true; if (!valid) { revealErrors(); $("editorFields").querySelector("[aria-invalid=true]")?.focus(); return; }
     const edit = editor.type === "service" ? !!editor.group : !!editor.name, payload = { name: out.name }, changed = id => !edit || JSON.stringify(out[id]) !== JSON.stringify(editor.initial[id]);
     if (editor.type === "route" && !out.tls_insecure_skip_verify) editor.tlsConfirmedForSave = false;
-    Object.keys(out).forEach(id => { if (id === "name" || id === "probe_suppress_on_recent_success" || (!edit && out[id] === null) || (editor.type === "service" && ["connect_timeout","response_header_timeout"].includes(id))) return; if (changed(id)) payload[id] = out[id]; });
-    if (editor.type === "route" && changed("probe_suppress_on_recent_success")) payload.probe = Object.assign({}, editor.original.probe || {}, { suppress_on_recent_success: out.probe_suppress_on_recent_success });
-    if (editor.type === "service" && (changed("connect_timeout") || changed("response_header_timeout"))) { payload.timeout_overrides = Object.assign({}, editor.original.timeout_overrides); ["connect_timeout","response_header_timeout"].forEach(id => { if (changed(id)) payload.timeout_overrides[id] = out[id]; }); }
+    const PROBE_KEY_BY_FIELD = { probe_type: "type", probe_path: "path", probe_method: "method", probe_timeout: "timeout", probe_expect_status: "expect_status", probe_suppress_on_recent_success: "suppress_on_recent_success" };
+    Object.keys(out).forEach(id => {
+      if (id === "name" || id === "tls_ca_file" || Object.prototype.hasOwnProperty.call(PROBE_KEY_BY_FIELD, id) || (!edit && out[id] === null) || (editor.type === "service" && (SVC_TO_KEYS.includes(id) || id === "path_mode"))) return;
+      if (changed(id)) payload[id] = out[id];
+    });
+    if (editor.type === "route") {
+      const probeChanges = {};
+      Object.entries(PROBE_KEY_BY_FIELD).forEach(([fid, key]) => { if (changed(fid)) probeChanges[key] = out[fid]; });
+      // probe is a replacement object on the API: merge baseline probe with changed controls so siblings survive.
+      if (edit) {
+        if (Object.keys(probeChanges).length) payload.probe = Object.assign({}, (editor.original.probe && typeof editor.original.probe === "object") ? editor.original.probe : {}, probeChanges);
+      } else if (out.probe_type || out.probe_path || out.probe_method || out.probe_timeout !== "0s" || out.probe_expect_status !== 0 || out.probe_suppress_on_recent_success !== null) {
+        payload.probe = { type: out.probe_type, path: out.probe_path, method: out.probe_method, timeout: out.probe_timeout || "0s", expect_status: out.probe_expect_status, suppress_on_recent_success: out.probe_suppress_on_recent_success };
+      }
+    }
+    if (editor.type === "service") {
+      if (edit ? changed("path_mode") : !!out.path_mode) payload.path_mode = out.path_mode || "";
+      if (SVC_TO_KEYS.some(k => changed(k))) {
+        const nextTO = Object.assign({}, editor.original.timeout_overrides || {});
+        SVC_TO_DURATION_KEYS.forEach(k => { if (changed(k)) nextTO[k] = out[k] || "0s"; });
+        if (changed("max_idle_conns_per_host")) nextTO.max_idle_conns_per_host = Number(out.max_idle_conns_per_host || 0);
+        if (changed("disable_compression")) nextTO.disable_compression = out.disable_compression === "" ? null : out.disable_compression === "true";
+        payload.timeout_overrides = nextTO;
+      }
+    }
     if (edit && Object.keys(payload).length === 1) { $("editor").close(); editor = null; return; }
     const ed = editor;
     if (!ed.revision && (edit || ed.type !== "service")) { $("editorError").textContent = "当前后台未返回配置版本标识，无法保证不覆盖他人修改，本次未保存（表单草稿已保留）。"; $("editorError").hidden = false; return; }
-    // TLS skip-verify authorization is per-target and single-use: it never survives a failed
-    // save or carries over to a later edit of URL / Host override / server-name override.
-    if (ed.type === "route" && out.tls_insecure_skip_verify === true && edit && !tlsOnceAuthorized) {
-      const urlChanged = changed("url"), hostChanged = changed("host"), wasOff = ed.original.enabled === false, nowOn = out.enabled === true;
-      const enablingNew = !ed.original.tls_insecure_skip_verify && !ed.riskConfirmedThisSession;
-      if (urlChanged || hostChanged || (wasOff && nowOn) || enablingNew) {
+    // Effective non-GET/HEAD probe method (including inherited global method or TCP->HTTP switch) needs confirmation.
+    const probeMethodEdited = edit ? (changed("probe_method") || changed("probe_type")) : (!!out.probe_method || !!out.probe_type);
+    const mInfo = effectiveRouteMethodInfo(out, ed.globalProbe, ed.globalProbeReliable);
+    if (ed.type === "route" && probeMethodEdited && (!mInfo.known || mInfo.highRisk) && !methodOnceAuthorized) {
+      confirmDialog(mInfo.known ? {
+        title: "确认使用非 GET/HEAD 探针方法？",
+        copy: "非 GET/HEAD 方法可能对探测路径对应的接口产生写入或状态变更等副作用。保存仅更新探针配置，不会立即发起真实探测。",
+        okText: "了解风险，继续保存",
+        danger: true,
+        onOk: () => { if (editor !== ed || !$("editor").open) return; return submitEditorForm(Object.assign({}, authState, { methodAuthorized: true })); }
+      } : {
+        title: "确认继承探针方法的全局设置？",
+        copy: "当前无法可靠确认全局探针方法，继承后可能使用非 GET/HEAD 方法并产生副作用。保存仅更新配置，不会立即发起真实探测。",
+        okText: "了解风险，继续保存",
+        danger: true,
+        onOk: () => { if (editor !== ed || !$("editor").open) return; return submitEditorForm(Object.assign({}, authState, { methodAuthorized: true })); }
+      });
+      return;
+    }
+    // TLS skip-verify authorization is per-target and single-use for create and edit alike: it never survives a failed
+    // save or carries over to a later edit of URL / effective Host / server-name override / re-enabling.
+    if (ed.type === "route" && out.tls_insecure_skip_verify === true && !tlsOnceAuthorized) {
+      const curKey = routeRiskKey(out), targetEdited = edit && (changed("url") || changed("host") || changed("keep_client_host") || changed("tls_server_name")), wasOff = edit && ed.original.enabled === false, nowOn = out.enabled === true;
+      const authFresh = !!(ed.riskAuthKey && ed.riskAuthKey === curKey);
+      if (!authFresh && (!edit || !ed.original.tls_insecure_skip_verify || targetEdited || (wasOff && nowOn))) {
+        confirmRisk(() => { if (editor !== ed || !$("editor").open) return; ed.riskAuthKey = curKey; return submitEditorForm(Object.assign({}, authState, { tlsAuthorized: true })); });
+        return;
+      }
+    }
+    // Service path identity change on existing insecure HTTPS routes re-requires risk confirmation.
+    if (ed.type === "service" && edit && !tlsOnceAuthorized) {
+      const scope = (mode, strip) => mode === "segments" ? JSON.stringify(["segments", String(strip || "").replace(/\/$/, "")]) : "";
+      const pathIdentityChanged = scope(out.path_mode, out.strip_prefix) !== scope(ed.original.path_mode, ed.original.strip_prefix);
+      const hasInsecureHttps = (ed.original.upstreams || []).some(u => {
+        if (!u || u.tls_insecure_skip_verify !== true) return false;
+        const raw = String(u.url || "").trim(); // Go u.Base() uses strings.TrimSpace before url.Parse
+        if (!/^https:\/\/[^/\s?#]+/i.test(raw)) return false;
+        try { return !!new URL(raw).hostname; } catch (_) { return false; }
+      });
+      if (pathIdentityChanged && hasInsecureHttps) {
         confirmRisk(() => { if (editor !== ed || !$("editor").open) return; submitEditorForm({ tlsAuthorized: true }); });
         return;
       }
@@ -5883,6 +6021,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       if (editor.type === "service") { selected = out.name; dashboard = false; }
       $("editor").close(); editor = null; configChanged(); notice("已保存并应用");
     } catch (err) {
+      editor.riskAuthKey = null;
       if (err.status === 412 || err.status === 428) { $("editorError").textContent = err.message + "（表单草稿已保留，请先查看差异）"; showConflict(err, { type: "editor", label: editor.type + " " + (editor.group || out.name) }); }
       else $("editorError").textContent = err.message;
       $("editorError").hidden = false; editor.busy = false;
