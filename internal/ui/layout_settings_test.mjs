@@ -395,7 +395,12 @@ await test("设置隐藏内部键与逐项立即标记；保留下一轮检查�
   };
   assert.ok(vtext(doc.getElementById("settingsFields")).includes("最多尝试次数"), "Chinese label visible");
   assert.ok(!vtext(doc.getElementById("settingsFields")).includes("retry.max_attempts"), "internal field path hidden from visible DOM by default");
-  assert.ok(doc.getElementById("settingsFields").textContent.includes("连接建立后绝不重发"), "connection-established boundary stated");
+  assert.ok(!doc.getElementById("settingsFields").textContent.includes("连接建立后绝不重发"), "connection-established boundary is not a persistent gray line");
+  const retryTipBtn = doc.getElementById("setting-retry-mode").parentNode.querySelector(".setting-info-btn");
+  assert.ok(retryTipBtn, "retry.mode has info button for boundary note");
+  click(env, retryTipBtn); await env.settle(3);
+  assert.ok(doc.getElementById("settingInfoTip") && !doc.getElementById("settingInfoTip").hidden && doc.getElementById("settingInfoTip").textContent.includes("连接建立后绝不重发"), "connection-established boundary stated in tooltip");
+  env.emit(retryTipBtn, "keydown", { key: "Escape" });
   assert.equal(doc.querySelectorAll(".effect").length, 0, "ordinary fields have no timing badges");
 
   click(env, doc.getElementById("settingsAdvancedToggle"));
@@ -424,7 +429,7 @@ await test("设置隐藏内部键与逐项立即标记；保留下一轮检查�
   await switchSettings(env, "config");
   assert.ok(doc.getElementById("settingsOpenYaml"), "config & migration section exposes whole-config YAML entry");
   assert.ok(doc.getElementById("settingsReloadDisk"), "config & migration section exposes disk reload action");
-  assert.ok(doc.getElementById("settingsFields").textContent.includes("整份 YAML 覆盖全部服务与线路"), "whole-config impact scope explained");
+  assert.equal(doc.querySelectorAll("#settingsFields .migration-note, #settingsFields .section-desc").length, 0, "config migration persistent gray descriptions removed");
 
   await switchSettings(env, "about");
   await env.waitFor(() => doc.getElementById("settingsFields").textContent.includes("尚未检查") || doc.getElementById("settingsFields").textContent.includes("已是最新") || doc.getElementById("settingsFields").textContent.includes("检查更新"), 1500);
@@ -1610,6 +1615,138 @@ await test("设置切区从顶部开始且跨区草稿保留", async () => {
   click(env, doc.getElementById("settingsCancel"));
   await env.settle(8);
   assert.equal(doc.getElementById("shell").classList.contains("settings-open"), false, "clean cancel after revert leaves settings directly");
+});
+
+await test("设置去常驻小灰说明：各区无 section-desc/migration-note/普通 field-hint，保留警示、错误与生效例外", async () => {
+  const f = makeFixture();
+  f.settings.pending_restart = ["log.file"];
+  const env = await bootPanel({ ...f, indexFile: INDEX });
+  const doc = env.doc;
+  await openSettings(env, "appearance");
+  for (const key of SECTION_KEYS) {
+    await switchSettings(env, key);
+    assert.equal(doc.querySelectorAll("#settingsFields .section-desc").length, 0, key + ": no .section-desc gray paragraphs");
+    assert.equal(doc.querySelectorAll("#settingsFields .migration-note").length, 0, key + ": no .migration-note gray paragraphs");
+    const paneDesc = doc.getElementById("settingsPaneDesc");
+    if (key === "appearance") {
+      assert.equal(paneDesc.hidden, false, "appearance keeps immediate/local effect note");
+      assert.equal(paneDesc.textContent, "更改立即生效，仅影响此浏览器。");
+    } else {
+      assert.equal(paneDesc.hidden, true, key + ": pane desc hidden");
+      assert.equal(paneDesc.textContent, "", key + ": pane desc empty");
+    }
+    const strayHints = Array.from(doc.querySelectorAll("#settingsFields .field-hint")).filter(h =>
+      !h.classList.contains("settings-field-warning") && !h.classList.contains("section-warning") && !h.closest(".settings-legacy"));
+    assert.deepEqual(strayHints.map(h => h.textContent), [], key + ": no persistent gray field-hint lines outside legacy collapsed box");
+    assert.equal(doc.querySelectorAll("#settingsFields").length, 1);
+  }
+
+  await switchSettings(env, "connect");
+  assert.ok(!doc.getElementById("settingsFields").textContent.includes("留空或 0s 保存后按默认处理"), "connect http format filler removed");
+  await switchSettings(env, "logs");
+  assert.equal(Array.from(doc.querySelectorAll("#settingsFields legend")).some(l => l.textContent === "存储与隐私"), false, "logs pure privacy description block removed");
+  assert.equal(doc.getElementById("setting-log-ring_size").parentNode.querySelector(".field-hint"), null, "log ring_size gray hint removed");
+  assert.ok(["需重启", "待重启"].includes(doc.querySelector('[aria-describedby]') && doc.getElementById("setting-log-format").getAttribute("aria-describedby") ? doc.getElementById(doc.getElementById("setting-log-format").getAttribute("aria-describedby")).textContent : ""), "restart badges preserved");
+  assert.equal(doc.getElementById(doc.getElementById("setting-log-file").getAttribute("aria-describedby")).textContent, "待重启", "pending_restart badge preserved");
+
+  await switchSettings(env, "config");
+  assert.equal(doc.querySelectorAll(".settings-field-warning").length, 2, "admin.listen and admin.token_file keep visible warnings");
+  const warnText = Array.from(doc.querySelectorAll(".settings-field-warning")).map(w => w.textContent).join("|");
+  assert.ok(warnText.includes("重启后台后，请从托盘重新打开面板") && warnText.includes("不要分享此令牌文件"), "restart/reopen and token security warnings preserved");
+  for (const id of ["settingsOpenYaml", "settingsReloadDisk", "settingsExportServices", "settingsImportServices"]) assert.ok(doc.getElementById(id), id + " action button kept");
+  await switchSettings(env, "health");
+  assert.ok(doc.querySelector(".section-warning") && doc.querySelector(".section-warning").textContent.includes("测试结果计入健康检查"), "manual probe routing side-effect warning kept");
+  assert.equal(doc.getElementById("setting-health-probe-timeout").parentNode.querySelector(".field-hint"), null, "probe timeout channel default gray note removed from field bottom");
+  await switchSettings(env, "about");
+  assert.equal(doc.querySelectorAll("#settingsFields .section-desc").length, 0, "about update network note removed");
+  assert.ok(doc.getElementById("settingsFields").textContent.includes("运行信息"), "runtime info values kept");
+});
+
+await test("设置小圆 i 提示：悬停/聚焦/触摸点击显示、Esc 与外点收起、切区清理与防裁切定位、精确响应头文案", async () => {
+  assert.ok(/\.setting-info-btn\s*\{[^}]*min-height:\s*16px[^}]*border-radius:\s*50%/.test(htmlSource), "info trigger is a small circle");
+  assert.ok(/\.setting-tooltip\s*\{[^}]*position:\s*fixed/.test(htmlSource), "tooltip bubble is fixed-positioned to escape overflow clipping");
+  const env = await bootPanel({ ...makeFixture(), indexFile: INDEX });
+  const doc = env.doc;
+  await openSettings(env, "connect");
+  const tipBtn = inputId => {
+    const input = doc.getElementById(inputId);
+    return input && input.parentNode.querySelector(".setting-info-btn");
+  };
+  const connectBtn = tipBtn("setting-http-connect_timeout"), headerBtn = tipBtn("setting-http-response_header_timeout");
+  assert.ok(connectBtn && headerBtn && connectBtn !== headerBtn, "both HTTP connect and response header timeout have info buttons");
+  assert.equal(headerBtn.tagName, "BUTTON"); assert.equal(headerBtn.type, "button");
+  assert.equal(headerBtn.textContent, "i"); assert.equal(headerBtn.title, "", "no native title tooltip to double up");
+  assert.ok(headerBtn.getAttribute("aria-label"), "accessible name present");
+
+  let tip = doc.getElementById("settingInfoTip");
+  if (tip) assert.equal(tip.hidden, true, "tooltip starts hidden");
+
+  // Hover show / leave hide
+  env.emit(headerBtn, "mouseenter");
+  tip = doc.getElementById("settingInfoTip");
+  assert.ok(tip && !tip.hidden, "hover shows tooltip");
+  assert.equal(tip.getAttribute("role"), "tooltip");
+  assert.equal(tip.parentNode, doc.body, "tooltip lives on body outside overflow:hidden settings pane");
+  assert.equal(tip.textContent, "从发出请求到收到上游响应头的最长等待时间", "exact user wording for response header timeout");
+  assert.ok(!tip.textContent.endsWith("。") && !tip.textContent.endsWith(".") && !tip.textContent.includes("不是") && !tip.textContent.includes("not "), "no negating supplement and no trailing punctuation");
+  assert.equal(headerBtn.getAttribute("aria-describedby"), tip.id, "trigger described by open tooltip");
+  assert.equal(doc.getElementById("setting-http-response_header_timeout").getAttribute("aria-describedby") || "", "", "input aria-describedby not hijacked by tooltip");
+  env.emit(headerBtn, "mouseleave");
+  assert.equal(tip.hidden, true, "mouseleave hides unpinned tooltip");
+  assert.equal(headerBtn.getAttribute("aria-describedby"), null);
+
+  // Keyboard focus show / blur hide
+  headerBtn.focus();
+  assert.equal(tip.hidden, false, "focus shows tooltip");
+  assert.equal(tip.textContent, "从发出请求到收到上游响应头的最长等待时间");
+  headerBtn.blur();
+  assert.equal(tip.hidden, true, "blur hides unpinned tooltip");
+
+  // Touch/click pins, second tap or outside click dismisses
+  click(env, connectBtn);
+  assert.equal(tip.hidden, false, "click/tap shows tooltip");
+  assert.equal(tip.textContent, "与上游建立连接的最长等待时间");
+  env.emit(connectBtn, "mouseleave");
+  assert.equal(tip.hidden, false, "click-pinned tooltip survives pointer leave for touch reading");
+  click(env, headerBtn);
+  assert.equal(tip.hidden, false, "tapping another info icon switches tooltip");
+  assert.equal(tip.textContent, "从发出请求到收到上游响应头的最长等待时间");
+  click(env, headerBtn);
+  assert.equal(tip.hidden, true, "tapping same info icon again dismisses tooltip");
+
+  // Esc closes tooltip without closing settings
+  click(env, headerBtn);
+  assert.equal(tip.hidden, false);
+  const escEv = env.emit(headerBtn, "keydown", { key: "Escape" });
+  assert.equal(tip.hidden, true, "Esc hides tooltip");
+  assert.equal(escEv.defaultPrevented, true, "Esc consumed by tooltip");
+  assert.equal(doc.getElementById("shell").classList.contains("settings-open"), true, "Esc on tooltip does not close settings");
+  assert.equal(doc.getElementById("settingsPaneTitle").textContent, "连接与换线");
+
+  // Outside click and section switch dismiss tooltip cleanly
+  click(env, headerBtn);
+  assert.equal(tip.hidden, false);
+  env.emit(doc.getElementById("settingsPaneTitle"), "click", { bubbles: true });
+  assert.equal(tip.hidden, true, "outside click dismisses tooltip");
+  click(env, headerBtn);
+  assert.equal(tip.hidden, false);
+  await switchSettings(env, "health");
+  assert.equal(tip.hidden, true, "switching section closes tooltip");
+
+  // Viewport clamping: button at bottom-right corner flips above and stays inside viewport
+  await switchSettings(env, "connect");
+  const hb2 = tipBtn("setting-http-response_header_timeout");
+  click(env, hb2);
+  assert.equal(tip.hidden, false);
+  const vw = env.sandbox.innerWidth || 1280, vh = env.sandbox.innerHeight || 900;
+  tip.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 280, bottom: 80, width: 280, height: 80 });
+  hb2.getBoundingClientRect = () => ({ x: vw - 16, y: vh - 16, left: vw - 16, right: vw, top: vh - 16, bottom: vh, width: 16, height: 16 });
+  env.emit(hb2, "keydown", { key: "Escape" });
+  click(env, hb2);
+  const left = parseFloat(tip.style.left), top = parseFloat(tip.style.top);
+  assert.ok(left >= 8 && left + 280 <= vw - 8, "tooltip horizontally clamped inside viewport: " + tip.style.left);
+  assert.ok(top >= 8 && top + 80 <= vh - 8, "tooltip near bottom flips above trigger without clipping: " + tip.style.top);
+  assert.ok(parseFloat(tip.style.maxWidth) >= 120 && parseFloat(tip.style.maxWidth) <= 320, "tooltip max-width bounded to viewport");
 });
 
 console.log(`\n通过 ${passed} / ${passed + failed}${failed ? `，失败 ${failed}` : ""}`);

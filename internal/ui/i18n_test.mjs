@@ -851,5 +851,38 @@ await test("语言下拉切换与 languagechange：不重载、不丢表单/YAML
   assert.deepEqual(env.errors, [], "no async handler errors");
 });
 
+await test("Settings info tooltips: bilingual zh/en text, exact response-header wording, live language switch without CJK or trailing period", async () => {
+  const env = await bootPanel(richOptions({ lang: "zh" }));
+  const doc = env.doc;
+  switchTo(env, "zh"); await env.settle(8);
+  env.click(doc.getElementById("settingsButton")); await env.settle(30);
+  const conn = Array.from(doc.querySelectorAll(".settings-nav-item")).find(b => b.dataset.section === "connect");
+  env.click(conn); await env.settle(20);
+  const btn = doc.getElementById("setting-http-response_header_timeout").parentNode.querySelector(".setting-info-btn");
+  assert.ok(btn, "response header timeout info button rendered");
+  btn.focus();
+  const tip = doc.getElementById("settingInfoTip");
+  assert.ok(tip && !tip.hidden);
+  assert.equal(tip.textContent, "从发出请求到收到上游响应头的最长等待时间");
+  assert.equal(btn.getAttribute("aria-label"), "响应头超时说明");
+
+  env.window.LinkgateI18n.setLang("en"); await env.settle(15);
+  assert.equal(tip.hidden, false, "programmatic language switch keeps open tooltip visible and live-updates it");
+  assert.equal(tip.textContent, "Maximum time from sending the request to receiving upstream response headers", "English exact response-header tooltip");
+  assertNoCjk(tip.textContent, "response header tooltip en");
+  assert.ok(!/[.。]$/.test(tip.textContent) && !/\bnot\b/i.test(tip.textContent), "English tooltip has no trailing punctuation or negating clause");
+  assert.equal(btn.getAttribute("aria-label"), "Response header timeout info", "button aria-label translated to English");
+
+  const connectBtn = doc.getElementById("setting-http-connect_timeout").parentNode.querySelector(".setting-info-btn");
+  env.click(connectBtn); await env.settle(5);
+  assert.equal(tip.textContent, "Maximum time to wait when establishing a connection to the upstream", "connect timeout tooltip in English");
+  assertNoCjk(tip.textContent, "connect timeout tooltip en");
+
+  env.window.LinkgateI18n.setLang("zh"); await env.settle(15);
+  assert.equal(tip.textContent, "与上游建立连接的最长等待时间", "switching back to zh retranslates open tooltip to Chinese");
+  assert.equal(connectBtn.getAttribute("aria-label"), "建连超时说明");
+  assert.equal(env.window.LinkgateI18n.lang, "zh");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

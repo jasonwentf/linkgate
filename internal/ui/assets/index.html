@@ -522,6 +522,12 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 .settings-section .label-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 18px; }
 .settings-section .label-row label { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; font-weight: 400; cursor: default; }
 .settings-section .field-key { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; letter-spacing: -.1px; }
+.settings-section .label-with-info { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.settings-section .label-with-info > label { flex: 0 1 auto; min-width: 0; }
+.setting-info-btn { width: 16px; height: 16px; min-width: 16px; min-height: 16px; padding: 0; border-radius: 50%; border: 1px solid var(--faint); background: transparent; color: var(--muted); font-size: 10px; font-weight: 600; line-height: 1; flex: none; }
+.setting-info-btn:hover, .setting-info-btn.active { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); }
+.section-warning { color: var(--warn); font-size: 12px; line-height: 1.5; margin: 0 0 12px; clear: both; }
+.setting-tooltip { position: fixed; z-index: 40; pointer-events: none; max-width: min(320px, calc(100vw - 16px)); padding: 8px 11px; border-radius: var(--r-ctl); background: var(--surface); color: var(--text); box-shadow: var(--tip-shadow), inset 0 0 0 1px var(--line); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 /* Settings view: shell, left nav, section nav and footer stay fixed; only right fields pane scrolls */
 .shell.settings-open .sidebar { overflow-y: auto; }
 .shell.settings-open .workspace { display: flex; flex-direction: column; overflow: hidden; }
@@ -1869,11 +1875,18 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "换线间隔": "Route-switch backoff",
     "最多尝试次数（含首次）": "Max attempts (incl. first)",
     "换线模式": "Route-switch mode",
-    "connect = 只在连接没建成时换线；none = 关闭换线。连接建立后绝不重发。": "connect = switch routes only before connection is established; none = disable route switching. Never replays once connected.",
-    "包含第一次尝试；1 表示不换线路。": "Includes first attempt; 1 means no route switching.",
-    "从发出请求到收到上游响应头的最长等待，不是流式传输总时长。": "Max wait from sending request until upstream response headers arrive, not total streaming duration.",
-    "同时转发（缓冲或传输中）的请求上限；排队等待的请求不计入。": "Limit on concurrently forwarding (buffering or transferring) requests; queued requests do not count.",
-    "只存在内存中，重启清零；换线、健康与配置事件保存在这里。": "Memory-only and cleared on restart; route switches, health, and config events are stored here.",
+    "与上游建立连接的最长等待时间": "Maximum time to wait when establishing a connection to the upstream",
+    "从发出请求到收到上游响应头的最长等待时间": "Maximum time from sending the request to receiving upstream response headers",
+    "只在连接未建立时换线；连接建立后绝不重发": "Routes switch only before a connection is established; never replays once connected",
+    "留空或 0s 表示不设全局值，按通道默认（CF 8s，其余 3s）；线路自己的 probe.timeout 优先": "Blank or 0s means no global value, so channel default applies (CF 8s, others 3s); a route's own probe.timeout takes precedence",
+    "同时转发（缓冲或传输中）的请求上限；排队等待的请求不计入": "Limit on concurrently forwarding (buffering or transferring) requests; queued requests do not count",
+    "只存在内存中，重启清零；换线、健康与配置事件保存在这里": "Stored in memory only and cleared on restart; route switch, health, and config events are kept here",
+    "建连超时说明": "Connect timeout info",
+    "响应头超时说明": "Response header timeout info",
+    "换线模式说明": "Failover mode info",
+    "全局探针超时说明": "Global probe timeout info",
+    "最大并发请求数说明": "Max concurrent requests info",
+    "事件环容量说明": "Event ring capacity info",
     "重启后台后，请从托盘重新打开面板（当前窗口仍连旧地址）。": "After restarting the backend, reopen the panel from the tray (this window still points to the old address).",
     "不要分享此令牌文件。": "Do not share this token file.",
     "旧字段，面板不再写入；请改用全局探针超时": "Legacy field, no longer written by panel; use global probe timeout instead",
@@ -3690,6 +3703,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     if (hint) { r.hint.replaceChildren(make("b", null, hint.short + "："), hint.what + " 下一步：" + hint.next); r.hint.hidden = false; } else r.hint.hidden = true;
   }
   function renderDetail() {
+    if (!settingsView) hideSettingTip();
     $("serviceEventSection").hidden = dashboard || settingsView;
     if (settingsView) return;
     if (dashboard) { renderDashboard(); return; }
@@ -5980,7 +5994,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   const hhmm = t => { const d = new Date(t); if (!hasTime(t) || isNaN(d)) return ""; const p = n => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}`; };
   function updateSection() {
     const root = make("fieldset", "settings-section"), row = make("div", "update-row"), version = make("span", "update-version"), check = button("检查更新", "small", () => checkUpdate());
-    root.append(make("legend", null, "软件更新"), make("p", "section-desc", "只有点「检查更新」才会联网，向 GitHub Releases 查询最新版本；不会自动下载或安装。"));
+    root.append(make("legend", null, "软件更新"));
     row.append(version, check); const result = make("div", "update-result muted"), actions = make("div", "update-actions"), meta = make("p", "update-meta");
     result.setAttribute("role", "status"); actions.hidden = true; meta.hidden = true; root.append(row, result, actions, meta);
     clearTimeout(updateBox?.timer); updateGen++; updateBox = { root, version, check, result, actions, meta, timer: null }; renderUpdate(null); return root;
@@ -6048,11 +6062,11 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   function putPath(obj, path, value) { const parts = path.split("."); let cursor = obj; parts.slice(0,-1).forEach(k => { cursor[k] ||= {}; cursor = cursor[k]; }); cursor[parts[parts.length - 1]] = value; }
   const SETTINGS_SECTIONS = [
     { key: "appearance", label: "布局与外观", desc: "更改立即生效，仅影响此浏览器。" },
-    { key: "connect", label: "连接与换线", desc: "连接超时与换线路策略。只在连接建立前换线路；连接建立后，绝不重发。" },
-    { key: "health", label: "健康检查", desc: "探针检查线路健康，不影响已建立的连接。" },
-    { key: "logs", label: "日志与资源", desc: "设置日志、事件记录与并发上限。" },
-    { key: "config", label: "配置与迁移", desc: "管理整份配置、监听与启动目录。整份保存或重载会影响所有服务与线路。" },
-    { key: "about", label: "关于更新", desc: "当前版本、检查更新与后台运行信息。" }
+    { key: "connect", label: "连接与换线", desc: "" },
+    { key: "health", label: "健康检查", desc: "" },
+    { key: "logs", label: "日志与资源", desc: "" },
+    { key: "config", label: "配置与迁移", desc: "" },
+    { key: "about", label: "关于更新", desc: "" }
   ];
   const SECTION_KEYS = SETTINGS_SECTIONS.map(x => x.key);
   const SETTING_NAMES = {
@@ -6072,15 +6086,81 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "log.max_backups": "日志保留份数", "log.max_size_bytes": "单个日志文件上限（字节）", "log.ring_size": "事件环容量",
     "retry.backoff": "换线间隔", "retry.max_attempts": "最多尝试次数（含首次）", "retry.mode": "换线模式"
   };
-  const SETTING_HINTS = {
-    "retry.mode": "connect = 只在连接没建成时换线；none = 关闭换线。连接建立后绝不重发。",
-    "retry.max_attempts": "包含第一次尝试；1 表示不换线路。",
-    "http.response_header_timeout": "从发出请求到收到上游响应头的最长等待，不是流式传输总时长。",
-    "buffer.max_concurrent": "同时转发（缓冲或传输中）的请求上限；排队等待的请求不计入。",
-    "log.ring_size": "只存在内存中，重启清零；换线、健康与配置事件保存在这里。",
+  const SETTING_TIPS = {
+    "http.connect_timeout": "与上游建立连接的最长等待时间",
+    "http.response_header_timeout": "从发出请求到收到上游响应头的最长等待时间",
+    "retry.mode": "只在连接未建立时换线；连接建立后绝不重发",
+    "health.probe.timeout": "留空或 0s 表示不设全局值，按通道默认（CF 8s，其余 3s）；线路自己的 probe.timeout 优先",
+    "buffer.max_concurrent": "同时转发（缓冲或传输中）的请求上限；排队等待的请求不计入",
+    "log.ring_size": "只存在内存中，重启清零；换线、健康与配置事件保存在这里"
+  };
+  const SETTING_TIP_ARIA = {
+    "http.connect_timeout": "建连超时说明", "http.response_header_timeout": "响应头超时说明",
+    "retry.mode": "换线模式说明", "health.probe.timeout": "全局探针超时说明",
+    "buffer.max_concurrent": "最大并发请求数说明", "log.ring_size": "事件环容量说明"
+  };
+  const SETTING_WARNINGS = {
     "admin.listen": "重启后台后，请从托盘重新打开面板（当前窗口仍连旧地址）。",
     "admin.token_file": "不要分享此令牌文件。"
   };
+  let settingTipEl = null, settingTipOwner = null, settingTipPinned = false;
+  function placeSettingTip() {
+    if (!settingTipEl || settingTipEl.hidden || !settingTipOwner) return;
+    const r = settingTipOwner.getBoundingClientRect(), tr = settingTipEl.getBoundingClientRect();
+    const vw = (typeof innerWidth === "number" && innerWidth > 0) ? innerWidth : 1024;
+    const vh = (typeof innerHeight === "number" && innerHeight > 0) ? innerHeight : 800;
+    settingTipEl.style.maxWidth = Math.max(120, Math.min(320, vw - 16)) + "px";
+    const w = Math.min(tr.width || 240, vw - 16), h = tr.height || 36, pad = 8, gap = 8;
+    let left = Math.max(pad, Math.min((r.left + r.right) / 2 - w / 2, vw - w - pad));
+    let top = r.bottom + gap;
+    if (top + h > vh - pad) top = r.top - h - gap;
+    if (top < pad) top = Math.max(pad, Math.min(r.bottom + gap, vh - h - pad));
+    settingTipEl.style.left = Math.round(left) + "px";
+    settingTipEl.style.top = Math.round(top) + "px";
+  }
+  function showSettingTip(btn, text, pinned) {
+    const tip = ensureSettingTip();
+    if (settingTipOwner && settingTipOwner !== btn) { settingTipOwner.removeAttribute("aria-describedby"); settingTipOwner.classList.remove("active"); }
+    settingTipOwner = btn; settingTipPinned = !!pinned;
+    tip.textContent = text; tip.hidden = false;
+    btn.classList.add("active"); btn.setAttribute("aria-describedby", tip.id);
+    placeSettingTip();
+  }
+  function ensureSettingTip() {
+    if (settingTipEl) return settingTipEl;
+    const tip = make("div", "setting-tooltip"); tip.id = "settingInfoTip"; tip.hidden = true;
+    tip.setAttribute("role", "tooltip"); document.body.append(tip);
+    settingTipEl = tip; return tip;
+  }
+  function hideSettingTip(forBtn) {
+    if (forBtn && settingTipOwner && settingTipOwner !== forBtn) return;
+    if (settingTipOwner) { settingTipOwner.removeAttribute("aria-describedby"); settingTipOwner.classList.remove("active"); }
+    settingTipOwner = null; settingTipPinned = false;
+    if (settingTipEl) settingTipEl.hidden = true;
+  }
+  function makeSettingTipButton(path) {
+    const text = SETTING_TIPS[path], btn = make("button", "setting-info-btn", "i");
+    btn.type = "button"; btn.setAttribute("aria-label", SETTING_TIP_ARIA[path] || "字段说明");
+    btn.addEventListener("mouseenter", () => showSettingTip(btn, text, false));
+    btn.addEventListener("mouseleave", () => { if (!settingTipPinned && document.activeElement !== btn) hideSettingTip(btn); });
+    btn.addEventListener("focus", () => showSettingTip(btn, text, false));
+    btn.addEventListener("blur", () => { if (!settingTipPinned) hideSettingTip(btn); });
+    btn.addEventListener("click", e => {
+      if (e?.preventDefault) e.preventDefault();
+      if (e?.stopPropagation) e.stopPropagation();
+      if (settingTipOwner === btn && settingTipPinned) hideSettingTip(btn);
+      else showSettingTip(btn, text, true);
+    });
+    return btn;
+  }
+  const tipEvtRoot = document.addEventListener ? document : window;
+  tipEvtRoot.addEventListener("click", e => {
+    if (settingTipOwner && !(e.target && e.target.closest && e.target.closest(".setting-info-btn"))) hideSettingTip();
+  });
+  tipEvtRoot.addEventListener("keydown", e => {
+    if (e.key === "Escape" && settingTipOwner && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); hideSettingTip(); }
+  });
+  window.addEventListener("resize", () => { if (settingTipOwner) placeSettingTip(); });
   const zeroDuration = v => !v || /^0+(?:\.0*)?(?:ns|us|µs|μs|ms|s|m|h)?$/.test(String(v).trim());
   function legacyProbeTimeout(ui) {
     const legacy = ui["health.timeout"], next = ui["health.probe.timeout"]; if (!legacy || !legacy.input || !legacy.note) return;
@@ -6095,7 +6175,6 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         legacy.note.append(`旧字段 ${old} 仍作为全局探针时限生效。建议改用上方新版探针超时。`);
         if (next) legacy.note.append(button("填入新字段", "small quiet", () => { next.input.value = old; next.input.dispatchEvent(typeof Event === "function" ? new Event("input") : { type: "input" }); next.input.focus(); }));
       }
-      if (next) next.note.textContent = "留空或 0s = 不设全局值，按通道默认（CF 8s，其余 3s）；线路自己的 probe.timeout 优先。想恢复旧版统一 3s，填 3s。";
     };
     next?.input.addEventListener("input", render); render();
   }
@@ -6247,6 +6326,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const pane = make("div", "settings-pane"), head = make("div", "settings-pane-head"), title = make("h2"); title.id = "settingsPaneTitle";
     const desc = make("p"); desc.id = "settingsPaneDesc"; head.append(title, desc);
     const body = make("div", "form-body"); body.id = "settingsBody"; body.style.paddingTop = "0";
+    body.addEventListener("scroll", () => { if (settingTipOwner) hideSettingTip(); });
     const fields = make("div"); fields.id = "settingsFields";
     const err = make("div", "error-box"); err.id = "settingsError"; err.setAttribute("role", "alert"); err.hidden = true;
     body.append(fields, err);
@@ -6339,7 +6419,9 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     else input.value = formatVal(effective);
     input.autocomplete = "off";
     const pending = data.pending_restart?.includes(f.path), timing = pending ? ["待重启", "已保存，重启后台后生效。"] : f.effect === "restart" || f.effect === "next_cycle" ? SETTING_EFFECTS[f.effect] : null;
-    const labelRow = make("div", "label-row"); labelRow.append(label);
+    const labelRow = make("div", "label-row");
+    if (SETTING_TIPS[f.path]) { const lw = make("div", "label-with-info"); lw.append(label, makeSettingTipButton(f.path)); labelRow.append(lw); }
+    else labelRow.append(label);
     let hint = null;
     if (timing) {
       hint = make("span", "effect" + (pending ? " saved" : f.effect === "restart" ? " restart" : ""), timing[0]);
@@ -6361,17 +6443,17 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       $("settingsResult").dataset.savedMsg = ""; syncSettingsChrome();
     };
     input.addEventListener("input", onEdit); input.addEventListener("change", onEdit);
-    if (SETTING_HINTS[f.path]) wrap.append(make("span", "field-hint", SETTING_HINTS[f.path]));
-    if (nullableBool) wrap.append(make("span", "field-hint", value == null ? "当前跟随全局节流设置；一旦显式开启或关闭，此项会写入配置覆盖全局值。" : "已显式覆盖全局节流设置。"));
+    if (SETTING_WARNINGS[f.path]) wrap.append(make("span", "field-hint risk settings-field-warning", SETTING_WARNINGS[f.path]));
     container.append(wrap);
     const secKey = sectionOfField(f), normInitial = formatVal(value);
     settingsState.inputs.set(f.path, { input, hint, effect: f.effect, initial: normInitial, serverInitial: normInitial, type: numeric ? "number" : nullableBool ? "boolean" : typeof value, nullableBool, section: secKey });
     return { wrap, input };
   }
   function renderSettingsSectionBody(sectionKey) {
+    hideSettingTip();
     const fields = $("settingsFields"); fields.replaceChildren();
     const meta = SETTINGS_SECTIONS.find(x => x.key === sectionKey) || SETTINGS_SECTIONS[0];
-    $("settingsPaneTitle").textContent = meta.label; $("settingsPaneDesc").textContent = meta.desc;
+    $("settingsPaneTitle").textContent = meta.label; $("settingsPaneDesc").textContent = meta.desc || ""; $("settingsPaneDesc").hidden = !meta.desc;
     const data = settingsData; if (!data) return;
     settingsState.inputs.clear();
     if (sectionKey === "appearance") { renderAppearanceSection(fields); syncSettingsChrome(); return; }
@@ -6389,7 +6471,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       if (sectionKey === "config") return "restart";
       return r;
     };
-    const groupTitles = { retry: ["换线策略", "仅在连接未建立时换线；已建立连接的请求不会重发。"], http: ["HTTP 与连接超时", "时长写法如 2s、90s、1m30s。留空或 0s 保存后按默认处理。"], health: ["健康探针", "手动测试：" + PROBE_ON_EFFECT + PROBE_OFF_EFFECT], log: ["事件与日志", ""], buffer: ["并发资源", "控制同时转发的请求数量。"], restart: ["启动资源", ""] };
+    const groupTitles = { retry: "换线策略", http: "HTTP 与连接超时", health: "健康探针", log: "事件与日志", buffer: "并发资源", restart: "启动资源" };
+    const groupWarnings = { health: "手动测试：" + PROBE_ON_EFFECT + PROBE_OFF_EFFECT };
     const fieldGroupOrder = sectionKey === "connect" ? ["retry", "http"] : sectionKey === "health" ? ["health", "legacy"] : sectionKey === "logs" ? ["log", "buffer", "other"] : sectionKey === "config" ? ["restart"] : [];
     sectionFields.forEach(f => { const g = groupOf(f); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(f); });
     // Stable task-oriented order inside groups (no alphabetical soup of unrelated toggles)
@@ -6404,7 +6487,7 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     const probeTimeoutUI = {};
     const buildInto = (target, f) => {
       const { wrap } = makeSettingField(f, data, target);
-      if (f.path === "health.timeout" || f.path === "health.probe.timeout") { const note = make("span", "field-hint"); wrap.append(note); probeTimeoutUI[f.path] = { input: $("setting-" + f.path.replaceAll(".", "-")), note, wrap }; }
+      if (f.path === "health.timeout") { const note = make("span", "field-hint"); wrap.append(note); probeTimeoutUI[f.path] = { input: $("setting-" + f.path.replaceAll(".", "-")), note, wrap }; }
     };
     for (const g of fieldList && fieldGroupOrder) {
       const list = sortInGroup(g, groups.get(g) || []); if (!list.length) continue;
@@ -6412,15 +6495,12 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
         const det = make("details", "form-advanced settings-legacy"), box = make("div", "fields"); det.append(make("summary", null, "旧版兼容字段（仅在未设置新版字段时生效）"), box);
         list.forEach(f => buildInto(box, f)); fields.append(det); continue;
       }
-      const fs = make("fieldset", "settings-section"), sub = make("div", "fields"), [t, d] = groupTitles[g] || [g, ""];
-      fs.append(make("legend", null, t)); if (d) fs.append(make("p", "section-desc", d)); sortInGroup(g, list).forEach(f => buildInto(sub, f)); fs.append(sub); fields.append(fs);
+      const fs = make("fieldset", "settings-section"), sub = make("div", "fields");
+      fs.append(make("legend", null, groupTitles[g] || g));
+      if (groupWarnings[g]) fs.append(make("p", "section-warning field-hint risk", groupWarnings[g]));
+      sortInGroup(g, list).forEach(f => buildInto(sub, f)); fs.append(sub); fields.append(fs);
     }
     legacyProbeTimeout(probeTimeoutUI);
-    if (sectionKey === "logs") {
-      const privacy = make("fieldset", "settings-section");
-      privacy.append(make("legend", null, "存储与隐私"), make("p", "section-desc", `计数、UA 聚合、探针与事件只在内存，重启清零；不记录请求内容或原始 UA。配置、.bak 备份与令牌会写盘。请求体超过 ${lastStats?.storage?.spill_threshold ?? "配置阈值"} 字节时暂存临时文件；${lastStats?.storage?.log_file_configured ? "已配置日志文件" : "未配置日志文件（系统服务管理器仍可能收集标准输出）"}。`));
-      fields.append(privacy);
-    }
     if (sectionKey === "config") {
       const mig = make("fieldset", "settings-section"), row = make("div", "migration-actions");
       const yamlBtn = button("编辑整份配置 YAML", "primary", () => openYAMLFromSettings());
@@ -6428,14 +6508,14 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
       const reloadBtn = button("从磁盘应用配置…", null, () => openReloadDialog());
       reloadBtn.id = "settingsReloadDisk"; reloadBtn.type = "button";
       row.append(yamlBtn, reloadBtn);
-      mig.append(make("legend", null, "配置与迁移"), make("p", "migration-note", "整份 YAML 覆盖全部服务与线路：保存前先纯预览影响，只有移除服务或新关闭证书身份校验才需再次确认，全程核对初读版本防止覆盖他处改动。若你只想调整某个服务或线路，请回到概览或该服务详情编辑。"), row);
+      mig.append(make("legend", null, "配置与迁移"), row);
       fields.append(mig);
       const tfSec = make("fieldset", "settings-section"), tfRow = make("div", "migration-actions");
       tfSec.id = "settingsTransferSection";
       const expBtn = button("导出服务配置", null, () => transferUI.openExport()); expBtn.id = "settingsExportServices";
       const impBtn = button("导入服务配置", "primary", () => transferUI.openImport()); impBtn.id = "settingsImportServices";
       tfRow.append(expBtn, impBtn);
-      tfSec.append(make("legend", null, "按服务导入与导出"), make("p", "section-desc", "按服务导出模板或本人迁移文件，或从迁移文件新增服务。默认不带目标地址与密钥，导入先预览核对再确认。"), tfRow);
+      tfSec.append(make("legend", null, "按服务导入与导出"), tfRow);
       fields.append(tfSec);
     }
     if (sectionKey === "about") {
