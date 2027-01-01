@@ -496,8 +496,8 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 .settings-section legend { float: none; font-size: 14px; }
 .settings-section .field-name { font-size: 13.5px; font-weight: 500; color: var(--text); white-space: normal; }
 .settings-section .field-key[hidden] { display: none !important; }
-.accent-swatches { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.accent-swatch { width: 28px; height: 28px; min-height: 28px; border-radius: 50%; padding: 0; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.accent-swatches { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.accent-swatch { flex: none; width: 28px; height: 28px; min-height: 28px; border-radius: 50%; padding: 0; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .accent-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
 .migration-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; clear: both; margin-top: 8px; }
 .migration-note { font-size: 12.5px; color: var(--muted); line-height: 1.6; margin: 6px 0 10px; clear: both; }
@@ -1216,6 +1216,12 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     "靛蓝": "Indigo",
     "青蓝": "Teal",
     "梅紫": "Plum",
+    "紫": "Purple",
+    "玫瑰": "Rose",
+    "珊瑚": "Coral",
+    "琥珀": "Amber",
+    "橄榄": "Olive",
+    "绿": "Green",
     "缺少配置版本条件，请升级内核": "Missing configuration version condition; please upgrade the kernel",
     "配置已被其他窗口或外部修改": "Config was changed by another window or externally",
     "可用": "Available",
@@ -2419,8 +2425,8 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     ["^([\\s\\S]+?) · 手动测试于 ([^\\n]+)$", "${t:1} · tested manually ${t:2}"],
     ["^文件：([^\\n]+)$", "File: $1"],
     ["^共 ([0-9]+) 个服务、([0-9]+) 条线路 · (模板模式|本人迁移模式)$", "$1 services, $2 routes · ${t:3}"],
-    ["^(蓝|靛蓝|青蓝|梅紫)（仅此浏览器）$", "${t:1} (this browser only)"],
-    ["^强调色 (蓝|靛蓝|青蓝|梅紫)$", "Accent ${t:1}"],
+    ["^(蓝|靛蓝|青蓝|梅紫|紫|玫瑰|珊瑚|琥珀|橄榄|绿)（仅此浏览器）$", "${t:1} (this browser only)"],
+    ["^强调色 (蓝|靛蓝|青蓝|梅紫|紫|玫瑰|珊瑚|琥珀|橄榄|绿)$", "Accent ${t:1}"],
     ["^([^\\n]+?) · ([0-9]+) 条线路$", "${t:1} · $2 routes"],
     ["^本服务事件 · ([^\\n]+)$", "Service events · $1"],
     ["^(可用|已降级|待测试|已停用|无启用线路|临时暂停|配置禁用) · ([A-Za-z0-9_-]+)$", "${t:1} · $2"],
@@ -3031,10 +3037,16 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
   const ACCENT_PRESETS = [
     ["blue", "蓝", "#155dbb", "#64adff", "#8cc2ff"],
     ["indigo", "靛蓝", "#4348c8", "#8f95ff", "#b0b4ff"],
-    ["teal", "青蓝", "#0c7280", "#45c4cf", "#7ad8e0"],
-    ["plum", "梅紫", "#8c3678", "#dc86cc", "#ecaad9"]
+    ["purple", "紫", "#6f2dbd", "#b98aff", "#d2b3ff"],
+    ["plum", "梅紫", "#8c3678", "#dc86cc", "#ecaad9"],
+    ["rose", "玫瑰", "#b52562", "#f47aa8", "#ffabc9"],
+    ["coral", "珊瑚", "#bf3b26", "#ff8b75", "#ffab99"],
+    ["amber", "琥珀", "#985700", "#f0b44c", "#f7ca7c"],
+    ["olive", "橄榄", "#647a12", "#b4cc5c", "#cde384"],
+    ["green", "绿", "#1b743d", "#5ed18c", "#86e3aa"],
+    ["teal", "青蓝", "#0c7280", "#45c4cf", "#7ad8e0"]
   ];
-  let accentPref = prefEnumLocal("accent", ["blue"]);
+  let accentPref = prefEnumLocal("accent", ACCENT_PRESETS.map(p => p[0]));
   function isDarkSurface() {
     const t = document.documentElement.dataset.theme || "system";
     if (t === "dark") return true;
@@ -3055,7 +3067,11 @@ dialog.lg-tf-dialog::backdrop { background: rgba(0,0,0,.32); }
     document.documentElement.style.setProperty("--accent-soft", hexToRgba(base, dark ? 0.16 : 0.09));
     document.documentElement.style.setProperty("--flow", hexToRgba(base, dark ? 0.42 : 0.38));
     document.documentElement.style.setProperty("--accent-ink", dark ? preset[4] : preset[2]);
-    document.querySelectorAll(".accent-swatch").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.accent === accentPref)));
+    document.querySelectorAll(".accent-swatch").forEach(b => {
+      b.setAttribute("aria-pressed", String(b.dataset.accent === accentPref));
+      const p = ACCENT_PRESETS.find(x => x[0] === b.dataset.accent);
+      if (p) b.style.background = dark ? p[3] : p[2];
+    });
   }
   let lastStatus = null, selected = null, detailName = null, connected = false, dashboard = true, lastStats = null;
   let events = [], lastSeq = 0, eventScope = null, startedAt = null, inflight = null;
