@@ -383,16 +383,25 @@ func (s *Store) Enabled(group, name string) bool {
 	return rt != nil && rt.Enabled
 }
 
+// suppressOnRecentSuccess resolves the tri-state throttle switch for a line:
+// line probe override, then global health.probe pointer, then top-level
+// health switch. An explicit false at any higher level wins.
+func suppressOnRecentSuccess(cfg *Config, up UpstreamConfig) bool {
+	if up.Probe.SuppressOnRecentSuccess != nil {
+		return *up.Probe.SuppressOnRecentSuccess
+	}
+	if cfg.Health.Probe.SuppressOnRecentSuccess != nil {
+		return *cfg.Health.Probe.SuppressOnRecentSuccess
+	}
+	return cfg.Health.SuppressOnRecentSuccess
+}
+
 // ShouldSuppressProbe reports whether a periodic probe may be skipped for this
 // line. State and generation checks happen atomically with store reloads.
 func (s *Store) ShouldSuppressProbe(cfg *Config, group string, up UpstreamConfig, now time.Time) bool {
 	interval := cfg.Health.Interval.Or(15 * time.Second)
 	maxProbeAge := max(5*time.Minute, interval)
-	if up.Probe.SuppressOnRecentSuccess != nil {
-		if !*up.Probe.SuppressOnRecentSuccess {
-			return false
-		}
-	} else if !cfg.Health.SuppressOnRecentSuccess {
+	if !suppressOnRecentSuccess(cfg, up) {
 		return false
 	}
 

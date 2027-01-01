@@ -217,6 +217,23 @@ func TestProbeSuppressionRouteOverrideCRUDTriState(t *testing.T) {
 	}
 }
 
+func TestTransferExportProjectsResolvedSuppressionSwitch(t *testing.T) {
+	cfg := testConfig(UpstreamConfig{Name: "line", URL: "http://line.invalid"})
+	cfg.Health.SuppressOnRecentSuccess = false
+	cfg.Health.Probe.SuppressOnRecentSuccess = boolPtr(true)
+	s := &transferService{}
+	route := projectTransferRoute(cfg, cfg.Groups[0].Upstreams[0], transferKeep{Origins: true}, s, 0)
+	if route.Probe.SuppressOnRecentSuccess == nil || !*route.Probe.SuppressOnRecentSuccess {
+		t.Fatalf("global probe suppression was not projected: %+v", route.Probe)
+	}
+	up := cfg.Groups[0].Upstreams[0]
+	up.Probe.SuppressOnRecentSuccess = boolPtr(false)
+	route = projectTransferRoute(cfg, up, transferKeep{Origins: true}, &transferService{}, 0)
+	if route.Probe.SuppressOnRecentSuccess == nil || *route.Probe.SuppressOnRecentSuccess {
+		t.Fatalf("line explicit false was not projected: %+v", route.Probe)
+	}
+}
+
 func TestHealthSuppressionSettingIsPatchableAndNextCycle(t *testing.T) {
 	m, admin, _ := managerFixture(t)
 
