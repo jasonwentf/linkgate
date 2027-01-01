@@ -103,9 +103,31 @@ func TestDarwinColdRegistrationDoesNotBootstrapUnknownOldInstance(t *testing.T) 
 	f := newDarwinBootstrapFixture(t, true)
 	f.loaded = false
 	f.tray.settings.adminListen, f.tray.settings.adminAddr = "127.0.0.1:18767", "127.0.0.1:18767"
-	for i := 0; i < 2; i++ {
-		if started, err := f.ensure(); started || err == nil || !strings.Contains(err.Error(), "旧端口") || len(f.calls) != 0 {
+	row := func() *trayMenuRow { return &trayMenuRow{menuRow: newMenuRow(new(fakeNativeMenu), "", "")} }
+	f.tray.mInfo, f.tray.mServices, f.tray.mRetry, f.tray.mPanel, f.tray.mReload = row(), row(), row(), row(), row()
+	f.tray.writeIconTooltip = func(string) {}
+	original := trayEnglish.Load()
+	t.Cleanup(func() { trayEnglish.Store(original) })
+
+	for i, tc := range []struct {
+		english bool
+		want    string
+	}{
+		{false, "未连接：后台未运行。请从「应用程序」重新打开 Linkgate 并确认启动。"},
+		{true, "Disconnected: Service isn’t running. Reopen Linkgate from Applications and confirm."},
+	} {
+		started, err := f.ensure()
+		if started || err == nil || len(f.calls) != 0 {
 			t.Fatal(started, err, f.calls)
+		}
+		trayEnglish.Store(tc.english)
+		if i == 0 {
+			f.tray.setConnectionCopy(nil, err, "")
+		} else {
+			f.tray.redrawConnectionCopy() // Switching languages redraws the same status.
+		}
+		if info := f.tray.mInfo; info.title != truncate(tc.want, 60) || info.tooltip != tc.want || f.tray.iconTooltip != tc.want {
+			t.Fatalf("English=%v: title %q, menu tooltip %q, icon tooltip %q", tc.english, info.title, info.tooltip, f.tray.iconTooltip)
 		}
 	}
 }

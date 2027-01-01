@@ -514,7 +514,7 @@ func ensureDarwinKernel(t *tray, state *darwinBootstrapState, kernel, label, age
 			return fail(fmt.Errorf("启动失败：内核运行中但管理接口不可用，不会停止或重装服务"))
 		}
 		if !loaded {
-			return false, fmt.Errorf("后台服务已登记但未启动。请从 Finder 的「应用程序」再次打开 Linkgate；若旧端口的面板仍能打开，请先确认是否另有版本在运行")
+			return false, errors.New(darwinRegisteredNotStarted)
 		}
 		if t.bootstrapPortUnavailable(ops.portUnavailable) {
 			return false, fmt.Errorf("管理端口已占用或无法确认空闲，未启动服务")
