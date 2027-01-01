@@ -3,7 +3,8 @@
 
 // Stub the Go callbacks. No AppKit application, jobs, or browser are started.
 void linkgate_app_started(void) { abort(); }
-void linkgate_finder_open(void) { abort(); }
+void linkgate_finder_open(int trusted) { abort(); }
+void linkgate_resume_answer(unsigned long long request, int start) { abort(); }
 static BOOL finder(pid_t pid) { return pid == 101; }
 static BOOL broker(pid_t pid) { return pid == 102; }
 

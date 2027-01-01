@@ -38,28 +38,34 @@ func prepareDarwinStop(ctx context.Context, t *tray) (func() error, error) {
 		if dir == "" {
 			dir = filepath.Join(home, "Library", "LaunchAgents")
 		}
-		lock, err := os.OpenFile(filepath.Join(dir, "."+darwinLaunchdLabel+".install-lock"), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
-		if err != nil {
-			return err
-		}
-		defer lock.Close()
-		info, err := lock.Stat()
-		if err != nil {
-			return err
-		}
-		st, ok := info.Sys().(*syscall.Stat_t)
-		if !ok || int(st.Uid) != os.Getuid() || st.Nlink != 1 || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 {
-			return fmt.Errorf("安装锁归属未核实，未停止")
-		}
-		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-			return fmt.Errorf("安装或卸载正在进行，未停止服务")
-		}
-		return fn()
+		return withDarwinTrayInstallLock(dir, darwinLaunchdLabel, fn)
 	}, func() error {
 		_, err := runDarwinTrayCommand("/bin/launchctl", "bootout", "gui/"+strconv.Itoa(os.Getuid())+"/"+darwinLaunchdLabel)
 		return err
 	})
 }
+
+func withDarwinTrayInstallLock(dir, label string, fn func() error) error {
+	lock, err := os.OpenFile(filepath.Join(dir, "."+label+".install-lock"), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
+	if err != nil {
+		return errDarwinTrayInstallLock
+	}
+	defer lock.Close()
+	info, err := lock.Stat()
+	if err != nil {
+		return errDarwinTrayInstallLock
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || int(st.Uid) != os.Getuid() || st.Nlink != 1 || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 {
+		return errDarwinTrayInstallLock
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return errDarwinTrayInstallLock
+	}
+	return fn()
+}
+
+var errDarwinTrayInstallLock = fmt.Errorf("无法锁定安装状态：后台正在更改或安装锁归属不明")
 
 func prepareDarwinStopTarget(identify func() (darwinAdminIdentity, error), locked func(func() error) error, stop func() error) (func() error, error) {
 	target, err := identify()

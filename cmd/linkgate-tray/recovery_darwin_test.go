@@ -13,8 +13,7 @@ import (
 
 func TestDarwinTerminalExpiresAfterMarkerAndPlistChange(t *testing.T) {
 	f := newDarwinBootstrapFixture(t, true)
-	f.loaded = false
-	f.tray.activeGeneration = "previous authenticated generation"
+	f.loaded, f.live.PID = true, 0
 	if err := os.WriteFile(f.marker, []byte("uninstalled\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -29,8 +28,7 @@ func TestDarwinTerminalExpiresAfterMarkerAndPlistChange(t *testing.T) {
 	}
 
 	f = newDarwinBootstrapFixture(t, true)
-	f.loaded = false
-	f.tray.activeGeneration = "previous authenticated generation"
+	f.loaded, f.live.PID = true, 0
 	if err := os.WriteFile(f.plist, []byte("invalid plist"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -64,18 +62,20 @@ func TestDarwinTerminalExpiresAfterLiveOwnerOnlyChanges(t *testing.T) {
 			if change == "removed" {
 				f.loaded = false
 				f.tray.activeGeneration = "previous authenticated generation"
+				if started, err := f.ensure(); started || err == nil || !strings.Contains(err.Error(), "未启动") || len(f.calls) != 0 || f.state.terminal != nil {
+					t.Fatalf("removed foreign job must not authorize silent start: %v %v", started, err)
+				}
 			} else {
 				f.live.Program, f.live.PID = "", 0
+				if started, err := f.ensure(); !started || err != nil {
+					t.Fatalf("owner-only change remained blocked: %v %v", started, err)
+				}
+				if len(f.calls) != 1 || f.calls[0][1] != "kickstart" {
+					t.Fatalf("recovery calls=%v", f.calls)
+				}
 			}
-			if started, err := f.ensure(); !started || err != nil {
-				t.Fatalf("owner-only change remained blocked: %v %v", started, err)
-			}
-			want := "bootstrap"
-			if change == "replaced" {
-				want = "kickstart"
-			}
-			if len(f.calls) != 1 || f.calls[0][1] != want || f.queries != 3 {
-				t.Fatalf("recovery calls=%v queries=%d", f.calls, f.queries)
+			if f.queries != 3 {
+				t.Fatalf("queries=%d", f.queries)
 			}
 			afterConfig, _ := os.ReadFile(f.config)
 			afterMarker, afterMarkerErr := os.ReadFile(f.marker)

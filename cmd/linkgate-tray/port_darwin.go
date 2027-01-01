@@ -13,18 +13,24 @@ import (
 // Vacancy requires a successful exclusive bind, not a refusal from HTTP or
 // even TCP. No connection is sent and the socket never enters listen mode.
 func darwinPortUnavailable(addr string) bool {
-	return darwinPortUnavailableWith(addr, func(family int, address unix.Sockaddr) error {
-		fd, err := unix.Socket(family, unix.SOCK_STREAM, unix.IPPROTO_TCP)
-		if err != nil {
-			return err
-		}
-		defer unix.Close(fd)
-		unix.CloseOnExec(fd)
-		return unix.Bind(fd, address)
-	})
+	return darwinPortUnavailableWith(addr, darwinExclusiveBind)
+}
+
+func darwinExclusiveBind(family int, address unix.Sockaddr) error {
+	fd, err := unix.Socket(family, unix.SOCK_STREAM, unix.IPPROTO_TCP)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(fd)
+	unix.CloseOnExec(fd)
+	return unix.Bind(fd, address)
 }
 
 func darwinPortUnavailableWith(addr string, bind func(int, unix.Sockaddr) error) bool {
+	return darwinPortUnavailableFor(addr, false, bind)
+}
+
+func darwinPortUnavailableFor(addr string, forwarding bool, bind func(int, unix.Sockaddr) error) bool {
 	host, port, err := net.SplitHostPort(addr)
 	p, portErr := strconv.Atoi(port)
 	if err != nil || portErr != nil || p < 1 || p > 65535 {
@@ -32,7 +38,7 @@ func darwinPortUnavailableWith(addr string, bind func(int, unix.Sockaddr) error)
 	}
 	probe := func(host string) bool {
 		ip := net.ParseIP(host)
-		if ip == nil || (!ip.IsLoopback() && !ip.IsUnspecified()) {
+		if ip == nil || (!forwarding && !ip.IsLoopback() && !ip.IsUnspecified()) {
 			return true
 		}
 		if v4 := ip.To4(); v4 != nil {

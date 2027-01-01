@@ -7,7 +7,7 @@
 #import <unistd.h>
 
 extern void linkgate_app_started(void);
-extern void linkgate_finder_open(void);
+extern void linkgate_finder_open(int trusted);
 
 static os_log_t launchLog(void) {
     static os_log_t log;
@@ -182,7 +182,7 @@ static BOOL warningVisible;
         !coldActivationIntent(self.coldEligible, defaultLaunch, activatedDuringLaunch, coldBlocked)) return;
     coldDispatched = YES;
     os_log(launchLog(), "accepted cold activation fallback");
-    linkgate_finder_open();
+    linkgate_finder_open(0);
 }
 
 - (void)openApplication:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
@@ -197,7 +197,7 @@ static BOOL warningVisible;
     if (!reopen && (coldDispatched || coldBlocked)) return;
     if (!coldWindowClosed) coldDispatched = YES;
     os_log(launchLog(), "accepted apple-event reopen=%{public}d", reopen);
-    linkgate_finder_open();
+    linkgate_finder_open(self.coldEligible && intent == IntentFinder);
 }
 
 // AppKit may consume the initial event itself during finishLaunching. The

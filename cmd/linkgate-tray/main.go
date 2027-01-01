@@ -705,8 +705,10 @@ func (t *tray) loop() {
 	var update trayUpdateStatus
 	busyUpdate := false
 	var handoffAt time.Time
+	resumeResults := make(chan installedPanelResumeResult, 1)
 	trayLog("托盘启动")
-	t.refresh(true)
+	update = localTrayTransaction(update, t.settings)
+	t.refresh(!update.installing())
 	update = localTrayTransaction(update, t.updateSettings())
 	t.showUpdate(update)
 	var finderOpen <-chan struct{}
@@ -739,18 +741,30 @@ func (t *tray) loop() {
 				t.showStopFailure(result.err)
 			}
 		case <-finder:
-			t.appPanel.begin(time.Now())
+			if t.appPanel.resuming {
+				continue
+			}
 			updating := update.installing() || update.LocalAction == "confirm"
 			if !updating {
-				// Reopen is a fresh read, not authority to reinstall or recover a service.
 				t.refresh(false)
 				t.showUpdate(update)
 			}
-			t.appPanel.advance(t, updating)
+			if updating || !t.appPanel.startResume(ctx, t, resumeResults) {
+				t.appPanel.begin(time.Now())
+				t.appPanel.advance(t, updating)
+			}
+		case result := <-resumeResults:
+			if t.appPanel.completeResume(result) {
+				updating := update.installing() || update.LocalAction == "confirm"
+				if !updating {
+					t.refresh(false)
+				}
+				t.appPanel.advance(t, updating)
+			}
 		case <-poll:
 			t.updateLanguage("")
 			wasConnected := t.connected
-			t.refresh(runtime.GOOS == "darwin" && !update.installing())
+			t.refresh(runtime.GOOS == "darwin" && !update.installing() && !t.appPanel.resumePending())
 			if t.appPanel != nil {
 				t.appPanel.advance(t, update.installing() || update.LocalAction == "confirm")
 			}
@@ -782,6 +796,13 @@ func (t *tray) loop() {
 		case action := <-clicks:
 			if stopResult != nil && action != quitTray {
 				continue
+			}
+			if t.appPanel != nil && t.appPanel.resuming {
+				switch action {
+				case quitTray, useSystemLanguage, useChinese, useEnglish:
+				default:
+					continue // Don’t start a competing service action during a Finder resume.
+				}
 			}
 			switch action {
 			case useSystemLanguage:
